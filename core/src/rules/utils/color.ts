@@ -1,4 +1,4 @@
-import { getWindow } from "./dom";
+import { composedParent, getWindow } from "./dom";
 import { parseColorFunction } from "./color-spaces";
 
 let _computedStyleCache = new WeakMap<Element, CSSStyleDeclaration>();
@@ -193,18 +193,18 @@ function _computeEffectiveBg(el: Element): [number, number, number] | null {
     const bg = style.backgroundColor;
     // Skip fully transparent
     if (bg === "transparent" || bg === "rgba(0, 0, 0, 0)" || bg === "rgba(0 0 0 / 0)") {
-      current = current.parentElement;
+      current = composedParent(current);
       continue;
     }
     const alpha = parseColorAlpha(bg);
     // Skip nearly transparent (< 1% opacity)
     if (alpha < 0.01) {
-      current = current.parentElement;
+      current = composedParent(current);
       continue;
     }
     const color = parseColor(bg);
     if (!color) {
-      current = current.parentElement;
+      current = composedParent(current);
       continue;
     }
     // Opaque background — composite any accumulated layers over it and return
@@ -213,7 +213,7 @@ function _computeEffectiveBg(el: Element): [number, number, number] | null {
     }
     // Semi-transparent — accumulate for compositing
     layers.push({ color, alpha });
-    current = current.parentElement;
+    current = composedParent(current);
   }
   // Default to white; composite any accumulated layers over it
   const white: [number, number, number] = [255, 255, 255];
@@ -304,7 +304,7 @@ export function parseGradientStops(
   return colors;
 }
 
-const MEDIA_TAGS = new Set(["IMG", "PICTURE", "VIDEO", "SVG"]);
+const MEDIA = "img, picture, video, svg";
 
 /**
  * Detects whether text may be visually overlaid on an image via CSS
@@ -322,44 +322,55 @@ export function mayBeOverImage(el: Element): boolean {
   return result;
 }
 
-function _hasMedia(child: Element): boolean {
-  if (MEDIA_TAGS.has(child.tagName)) return true;
-  return !!child.querySelector("img, picture, video, svg");
+function overlaps(el: Element, sibling: Element): boolean {
+  const text = el.getBoundingClientRect();
+  if (!text.width || !text.height) return true;
+  const other = sibling.getBoundingClientRect();
+  return (
+    other.width > 0 &&
+    other.height > 0 &&
+    text.left < other.right &&
+    other.left < text.right &&
+    text.top < other.bottom &&
+    other.top < text.bottom
+  );
 }
 
 function _checkOverImage(el: Element): boolean {
   let current: Element | null = el;
   let textIsOutOfFlow = false;
+  let branch: Element | null = null;
 
   while (current) {
-    const pos = getCachedComputedStyle(current).position;
-
-    if (pos === "absolute" || pos === "fixed") {
-      textIsOutOfFlow = true;
-    }
+    const style = getCachedComputedStyle(current);
+    const pos = style.position;
 
     // At a positioning context, check sibling branches for visual backgrounds
-    if (current !== el && pos !== "static") {
-      for (const child of current.children) {
-        if (child === el || child.contains(el)) continue;
+    if (current !== el && (pos !== "static" || textIsOutOfFlow)) {
+      for (const child of current.shadowRoot?.children ?? current.children) {
+        if (child === branch) continue;
+        const childStyle = getCachedComputedStyle(child);
+        const positioned = childStyle.position === "absolute" || childStyle.position === "fixed";
+        if (!textIsOutOfFlow && !positioned) continue;
+        if (childStyle.opacity === "0" || !overlaps(el, child)) continue;
         // Media element (direct or nested in wrapper div)
-        if (_hasMedia(child)) {
-          if (textIsOutOfFlow) return true;
-          const childPos = getCachedComputedStyle(child).position;
-          if (childPos === "absolute" || childPos === "fixed") return true;
+        if (child.matches(MEDIA)) return true;
+        for (const media of child.querySelectorAll(MEDIA)) {
+          if (overlaps(el, media)) return true;
         }
         // Positioned sibling with CSS background-image (hero/card backdrop pattern)
-        const childStyle = getCachedComputedStyle(child);
-        if (childStyle.position === "absolute" || childStyle.position === "fixed") {
-          const bgImg = childStyle.backgroundImage;
-          if (bgImg && bgImg !== "none" && bgImg !== "initial") return true;
-        }
+        const bgImg = childStyle.backgroundImage;
+        if (bgImg && bgImg !== "none" && bgImg !== "initial") return true;
       }
       // Only check the nearest positioning context for the text
-      if (textIsOutOfFlow) break;
+      if (textIsOutOfFlow && pos !== "static") break;
     }
 
-    current = current.parentElement;
+    const bg = style.backgroundColor;
+    if (bg && !isTransparent(bg) && parseColorAlpha(bg) >= 1) break;
+    if (pos === "absolute" || pos === "fixed") textIsOutOfFlow = true;
+    branch = current;
+    current = composedParent(current);
   }
   return false;
 }
@@ -450,7 +461,7 @@ export function getAccumulatedOpacity(el: Element): number {
     const style = getCachedComputedStyle(current);
     const o = parseFloat(style.opacity);
     if (!isNaN(o)) opacity *= o;
-    current = current.parentElement;
+    current = composedParent(current);
   }
   return opacity;
 }
@@ -488,7 +499,7 @@ export function hasPseudoElementBackground(el: Element): boolean {
     const style = getCachedComputedStyle(current);
     const bg = style.backgroundColor;
     if (bg && !isTransparent(bg) && parseColorAlpha(bg) >= 1) break;
-    current = current.parentElement;
+    current = composedParent(current);
   }
   return false;
 }

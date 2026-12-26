@@ -319,6 +319,22 @@ test.describe("shadow DOM auditing", () => {
     expect(ruleIds).toContain("text-alternatives/img-alt");
   });
 
+  test("reports shadow text contrast once by default and respects includeShadowDom", async ({
+    page,
+  }) => {
+    await page.setContent('<div id="host" style="color:#aaa;background:white"></div>');
+    await page.evaluate(() => {
+      document.getElementById("host")!.attachShadow({ mode: "open" }).textContent = "Caption";
+    });
+    for (const includeShadowDom of [undefined, false]) {
+      const result = await accesslintAudit(page, { includeShadowDom });
+      const matches = result.violations.filter(
+        (v) => v.ruleId === "distinguishable/color-contrast",
+      );
+      expect(matches.map((v) => v.selector)).toEqual(includeShadowDom === false ? [] : ["#host"]);
+    }
+  });
+
   test("includeShadowDom: false skips shadow DOM violations", async ({ page }) => {
     await page.setContent(SHADOW_DOM_INACCESSIBLE_HTML);
     const result = await accesslintAudit(page, { includeShadowDom: false });

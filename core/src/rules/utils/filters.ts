@@ -1,3 +1,4 @@
+import { composedParent } from "./dom";
 import { getCachedComputedStyle } from "./color";
 
 /**
@@ -58,7 +59,7 @@ export function hasUnreliableVisualEffects(el: Element): boolean {
     const backdrop = style.backdropFilter;
     if (backdrop && backdrop !== "none" && backdrop !== "initial" && !isNoopFilter(backdrop))
       return true;
-    current = current.parentElement;
+    current = composedParent(current);
   }
   return false;
 }
