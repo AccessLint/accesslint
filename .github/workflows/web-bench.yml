@@ -26,6 +26,9 @@ on:
     workflows: ["Publish @accesslint/core"]
     types: [completed]
 
+permissions:
+  contents: read
+
 env:
   TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
   TURBO_TEAM: ${{ secrets.TURBO_TEAM }}
@@ -101,6 +104,12 @@ jobs:
           name: web-bench-sample
           path: bench
 
+      - name: Record runner versions
+        run: |
+          source /etc/os-release
+          echo "BENCH_UBUNTU_VERSION=$VERSION_ID" >> "$GITHUB_ENV"
+          echo "BENCH_BUN_VERSION=$(bun --version)" >> "$GITHUB_ENV"
+
       - name: Run web benchmark (shard ${{ matrix.shard }}/${{ strategy.job-total }})
         working-directory: bench
         run: >-
@@ -121,6 +130,8 @@ jobs:
   aggregate:
     runs-on: ubuntu-latest
     needs: bench
+    outputs:
+      snapshot: ${{ steps.snapshot.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -167,6 +178,25 @@ jobs:
             bench/results/web-bench.jsonl
             bench/results/summary.json
 
+      - uses: actions/download-artifact@v8
+        with:
+          name: web-bench-sample
+          path: bench/results
+
+      - name: Prepare documentation for the standard benchmark
+        if: env.BENCH_SIZE == '5000' && env.BENCH_CONCURRENCY == '5' && env.BENCH_TIMEOUT == '15000' && env.BENCH_SEED == '42'
+        id: docs
+        working-directory: bench
+        run: node scripts/export-bench-data.mjs
+
+      - uses: actions/upload-artifact@v7
+        if: steps.docs.outcome == 'success'
+        id: snapshot
+        with:
+          name: bench-data
+          path: bench/results/bench-data.json
+          if-no-files-found: error
+
       - name: Append to job summary
         working-directory: bench
         run: |
@@ -189,3 +219,35 @@ jobs:
             "- axe-core: \(.axeViolationsTotal)",
             "- @accesslint/core: \(.alViolationsTotal)"
           ' results/summary.json >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    needs: aggregate
+    if: github.ref == 'refs/heads/main' && needs.aggregate.outputs.snapshot != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: gh-pages
+
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.aggregate.outputs.snapshot }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/snapshot
+
+      - name: Publish the latest benchmark for accesslint.com
+        run: |
+          if test -e bench-data.json && jq -e --argjson id "$GITHUB_RUN_ID" \
+            '.summary.runId | tonumber > $id' bench-data.json; then
+            echo "A newer benchmark is already published."
+            exit 0
+          fi
+          cp "$RUNNER_TEMP/snapshot/bench-data.json" bench-data.json
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add bench-data.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Publish benchmark data from run $GITHUB_RUN_ID"
+          git push

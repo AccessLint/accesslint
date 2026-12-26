@@ -99,6 +99,8 @@ const versions = {
   playwright: playwrightPackage.version,
   chromium: browser.version(),
   node: process.versions.node,
+  bun: process.env.BENCH_BUN_VERSION,
+  ubuntu: process.env.BENCH_UBUNTU_VERSION,
 };
 const context = await browser.newContext({
   ignoreHTTPSErrors: true,

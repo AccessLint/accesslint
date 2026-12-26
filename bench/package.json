@@ -9,7 +9,7 @@
     "bench:aggregate": "tsx src/aggregate.ts",
     "diagnose": "tsx src/web-bench/diagnose.ts",
     "rule-agreement": "tsx src/web-bench/rule-agreement.ts",
-    "test": "tsx --test src/web-bench/*.test.ts",
+    "test": "tsx --test src/web-bench/*.test.ts scripts/*.test.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

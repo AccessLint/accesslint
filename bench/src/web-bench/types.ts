@@ -4,6 +4,8 @@ export interface BenchmarkVersions {
   playwright: string;
   chromium: string;
   node: string;
+  bun?: string;
+  ubuntu?: string;
 }
 
 /** Per-site raw result — one line of JSONL output */
