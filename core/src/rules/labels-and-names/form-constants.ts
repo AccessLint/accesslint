@@ -1,4 +1,5 @@
 import { getAccessibleTextContent, getLabelledByText } from "../utils/aria";
+import { findExplicitLabel } from "../utils/labels";
 
 /** Selector for native labelable form elements, excluding button-type inputs and hidden inputs. */
 export const NATIVE_LABELABLE_SELECTOR =
@@ -29,11 +30,6 @@ function roleSelector(roles: ReadonlySet<string>): string {
 
 export const TOGGLE_FIELD_SELECTOR = roleSelector(NAME_FROM_CONTENT_ROLES);
 export const INPUT_FIELD_SELECTOR = roleSelector(NAME_FROM_AUTHOR_ROLES);
-
-export function findExplicitLabel(el: Element): HTMLLabelElement | null {
-  if (!el.id) return null;
-  return el.ownerDocument.querySelector<HTMLLabelElement>(`label[for="${CSS.escape(el.id)}"]`);
-}
 
 /**
  * Find the <label> element associated with a labelable element,

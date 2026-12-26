@@ -1,5 +1,4 @@
-import { composedParent } from "./dom";
-import { getCachedComputedStyle } from "./color";
+import { getCachedComputedStyle, inheritedStyle } from "./color";
 
 /**
  * Filter functions and their identity (no-op) values.  A CSS filter is a
@@ -48,18 +47,13 @@ function isNoopFilter(value: string): boolean {
  * Returns true when any ancestor uses visual effects that make
  * contrast unreliable to compute (filter, mix-blend-mode, backdrop-filter).
  */
-export function hasUnreliableVisualEffects(el: Element): boolean {
-  let current: Element | null = el;
-  while (current) {
-    const style = getCachedComputedStyle(current);
-    const filter = style.filter;
-    if (filter && filter !== "none" && filter !== "initial" && !isNoopFilter(filter)) return true;
-    const blendMode = style.mixBlendMode;
-    if (blendMode && blendMode !== "normal" && blendMode !== "initial") return true;
-    const backdrop = style.backdropFilter;
-    if (backdrop && backdrop !== "none" && backdrop !== "initial" && !isNoopFilter(backdrop))
-      return true;
-    current = composedParent(current);
-  }
-  return false;
-}
+export const hasUnreliableVisualEffects = inheritedStyle<boolean>((current) => {
+  const style = getCachedComputedStyle(current);
+  const filter = style.filter;
+  if (filter && filter !== "none" && filter !== "initial" && !isNoopFilter(filter)) return true;
+  const blendMode = style.mixBlendMode;
+  if (blendMode && blendMode !== "normal" && blendMode !== "initial") return true;
+  const backdrop = style.backdropFilter;
+  if (backdrop && backdrop !== "none" && backdrop !== "initial" && !isNoopFilter(backdrop))
+    return true;
+}, false);

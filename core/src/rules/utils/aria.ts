@@ -1,3 +1,5 @@
+import { auditCache, clearAuditCache } from "./audit-cache";
+import { findExplicitLabel } from "./labels";
 import { isVisuallyHidden } from "./visibility";
 import { getCachedComputedStyle } from "./color";
 import { composedChildren, getWindow } from "./dom";
@@ -28,10 +30,10 @@ export const FOCUSABLE_SELECTOR = [
 // Computed role
 // ---------------------------------------------------------------------------
 
-let _computedRoleCache = new WeakMap<Element, string | null>();
+const computedRoleCache = auditCache<Element, string | null>({ standalone: true });
 
 export function clearComputedRoleCache(): void {
-  _computedRoleCache = new WeakMap();
+  clearAuditCache(computedRoleCache);
 }
 
 /**
@@ -165,13 +167,14 @@ export function getImplicitRole(el: Element): string | null {
  * WeakMap (call `clearComputedRoleCache()` between audits).
  */
 export function getComputedRole(el: Element): string | null {
-  const cached = _computedRoleCache.get(el);
+  const cache = computedRoleCache();
+  const cached = cache.get(el);
   if (cached !== undefined) return cached;
 
   const explicit = el.getAttribute("role")?.trim().toLowerCase() || null;
   const result = explicit || getImplicitRole(el);
 
-  _computedRoleCache.set(el, result);
+  cache.set(el, result);
   return result;
 }
 
@@ -179,17 +182,18 @@ export function getComputedRole(el: Element): string | null {
 // Accessible name
 // ---------------------------------------------------------------------------
 
-let _accessibleNameCache = new WeakMap<Element, string>();
+const accessibleNameCache = auditCache<Element, string>({ standalone: true });
 
 export function clearAccessibleNameCache(): void {
-  _accessibleNameCache = new WeakMap();
+  clearAuditCache(accessibleNameCache);
 }
 
 export function getAccessibleName(el: Element): string {
-  const cached = _accessibleNameCache.get(el);
+  const cache = accessibleNameCache();
+  const cached = cache.get(el);
   if (cached !== undefined) return cached;
   const result = _computeAccessibleName(el);
-  _accessibleNameCache.set(el, result);
+  cache.set(el, result);
   return result;
 }
 
@@ -233,7 +237,7 @@ function _computeAccessibleName(el: Element): string {
     el instanceof HTMLSelectElement
   ) {
     if (el.id) {
-      const label = el.ownerDocument.querySelector(`label[for="${CSS.escape(el.id)}"]`);
+      const label = findExplicitLabel(el);
       const labelText = label ? getAccessibleTextContent(label).trim() : "";
       if (labelText) return labelText;
     }
@@ -422,6 +426,8 @@ export const GLOBAL_ARIA_ATTRS = new Set([
   "aria-roledescription",
 ]);
 
+const computedHiddenCache = auditCache<Element, boolean>();
+
 export function isValidAriaAttribute(attr: string): boolean {
   return GLOBAL_ARIA_ATTRS.has(attr) || attr.startsWith("aria-");
 }
@@ -432,24 +438,43 @@ export function isValidAriaAttribute(attr: string): boolean {
  * applied hiding that isAriaHidden misses (which only checks inline styles).
  */
 export function isComputedHidden(el: Element): boolean {
+  const cache = computedHiddenCache();
   let current: Element | null = el;
+  let hidden = false;
   while (current) {
-    if (isRemovedFromA11yTree(current)) return true;
+    const cached = cache?.get(current);
+    if (cached !== undefined) {
+      hidden = cached;
+      break;
+    }
+    if (isRemovedFromA11yTree(current)) {
+      cache?.set(current, true);
+      hidden = true;
+      break;
+    }
     current = current.parentElement;
   }
-  return false;
+  if (cache) {
+    for (let node: Element | null = el; node && node !== current; node = node.parentElement) {
+      cache.set(node, hidden);
+    }
+  }
+  return hidden;
 }
 
-let _ariaHiddenCache = new WeakMap<Element, boolean>();
-let modalDialogs = new WeakMap<Document, Element | null>();
+const ariaHiddenCache = auditCache<Element, boolean>({ standalone: true });
+
+const modalDialogCache = auditCache<Document, Element | null>({ standalone: true });
 
 export function clearAriaHiddenCache(): void {
-  _ariaHiddenCache = new WeakMap();
-  modalDialogs = new WeakMap();
+  clearAuditCache(modalDialogCache);
+  clearAuditCache(ariaHiddenCache);
+  clearAuditCache(computedHiddenCache);
 }
 
 export function isInert(el: Element): boolean {
   const doc = el.ownerDocument;
+  const modalDialogs = modalDialogCache();
   let modal = modalDialogs.get(doc);
   if (modal === undefined) {
     modal = null;
@@ -478,7 +503,8 @@ export function isHiddenForAria(el: Element): boolean {
 }
 
 export function isAriaHidden(el: Element): boolean {
-  const cached = _ariaHiddenCache.get(el);
+  const cache = ariaHiddenCache();
+  const cached = cache.get(el);
   if (cached !== undefined) return cached;
 
   let result: boolean;
@@ -492,7 +518,7 @@ export function isAriaHidden(el: Element): boolean {
     result = false;
   }
 
-  _ariaHiddenCache.set(el, result);
+  cache.set(el, result);
   return result;
 }
 

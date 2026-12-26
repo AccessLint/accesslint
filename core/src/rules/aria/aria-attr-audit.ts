@@ -1,3 +1,4 @@
+import { auditCache, clearAuditCache } from "../utils/audit-cache";
 import type { Violation } from "../types";
 import { getSelector, getHtmlSnippet } from "../utils/selector";
 import { isHiddenForAria } from "../utils/aria";
@@ -170,12 +171,10 @@ export interface AriaAttrAuditResult {
   prohibitedAttr: Violation[];
 }
 
-let _cachedDoc: WeakRef<Document> | null = null;
-let _cachedResult: AriaAttrAuditResult | null = null;
+const ariaAttrCache = auditCache<Document, AriaAttrAuditResult>({ standalone: true });
 
 export function clearAriaAttrAuditCache(): void {
-  _cachedDoc = null;
-  _cachedResult = null;
+  clearAuditCache(ariaAttrCache);
 }
 
 export function* elementsWithAriaAttributes(root: Element): Generator<Element> {
@@ -300,7 +299,9 @@ function* prohibitedAttributes(el: Element, attributes: Attr[]): Generator<Attri
 }
 
 export function runAriaAttrAudit(doc: Document): AriaAttrAuditResult {
-  if (_cachedResult && _cachedDoc?.deref() === doc) return _cachedResult;
+  const cache = ariaAttrCache();
+  const cached = cache.get(doc);
+  if (cached) return cached;
 
   const validAttr: Violation[] = [];
   const validAttrValue: Violation[] = [];
@@ -314,9 +315,9 @@ export function runAriaAttrAudit(doc: Document): AriaAttrAuditResult {
     if (!attributes.length) continue;
 
     // Lazily compute selector/html only when a violation is found
-    let target: Pick<Violation, "selector" | "html"> | undefined;
+    let target: Pick<Violation, "selector" | "html" | "element"> | undefined;
     function getTarget() {
-      target ??= { selector: getSelector(el), html: getHtmlSnippet(el) };
+      target ??= { selector: getSelector(el), html: getHtmlSnippet(el), element: el };
       return target;
     }
 
@@ -355,7 +356,7 @@ export function runAriaAttrAudit(doc: Document): AriaAttrAuditResult {
     }
   }
 
-  _cachedDoc = new WeakRef(doc);
-  _cachedResult = { validAttr, validAttrValue, prohibitedAttr };
-  return _cachedResult;
+  const result = { validAttr, validAttrValue, prohibitedAttr };
+  cache.set(doc, result);
+  return result;
 }

@@ -16,7 +16,13 @@ interface ElementCheck<Selector extends string> {
 }
 
 export function createViolation(ruleId: string, element: Element, finding: Finding): Violation {
-  return { ruleId, selector: getSelector(element), html: getHtmlSnippet(element), ...finding };
+  return {
+    ruleId,
+    selector: getSelector(element),
+    html: getHtmlSnippet(element),
+    element,
+    ...finding,
+  };
 }
 
 export function checkElements<Selector extends string>(

@@ -1,9 +1,12 @@
+import { auditCache, clearAuditCache } from "./audit-cache";
 import { isStableId } from "./generated-id";
 
-let _selectorCache = new WeakMap<Element, string>();
+const selectors = auditCache<Element, string>({ standalone: true });
+const siblingPositions = auditCache<Element, number | null>();
 
 export function clearSelectorCache(): void {
-  _selectorCache = new WeakMap();
+  clearAuditCache(selectors);
+  clearAuditCache(siblingPositions);
 }
 
 /** Escape a string for use inside a CSS `[attr="value"]` selector. */
@@ -58,15 +61,19 @@ export function extractAnchor(el: Element): string | null {
 function nthOfTypeIndex(el: Element): number | null {
   const parent = el.parentElement;
   if (!parent) return null;
-  let count = 0;
-  let index = 0;
-  for (let i = 0; i < parent.children.length; i++) {
-    if (parent.children[i].tagName === el.tagName) {
-      count++;
-      if (parent.children[i] === el) index = count;
+  const positions = siblingPositions() ?? new WeakMap<Element, number | null>();
+  if (!positions.has(el)) {
+    const siblings = new Map<string, Element[]>();
+    for (const child of parent.children) {
+      const group = siblings.get(child.tagName);
+      if (group) group.push(child);
+      else siblings.set(child.tagName, [child]);
+    }
+    for (const group of siblings.values()) {
+      group.forEach((child, i) => positions.set(child, group.length > 1 ? i + 1 : null));
     }
   }
-  return count > 1 ? index : null;
+  return positions.get(el) ?? null;
 }
 
 /**
@@ -165,7 +172,8 @@ function buildSelectorWithinRoot(el: Element): string {
  * path that crosses iframe boundaries: `iframe-selector >>>iframe> inner-selector`.
  */
 export function getSelector(el: Element): string {
-  const cached = _selectorCache.get(el);
+  const cache = selectors();
+  const cached = cache.get(el);
   if (cached !== undefined) return cached;
 
   const parts: { selector: string; delimiter: string }[] = [];
@@ -191,7 +199,7 @@ export function getSelector(el: Element): string {
   }
 
   const result = parts.map((p, i) => (i === 0 ? "" : p.delimiter) + p.selector).join("");
-  _selectorCache.set(el, result);
+  cache.set(el, result);
   return result;
 }
 

@@ -1,5 +1,5 @@
 import { composedParent } from "./dom";
-import { getCachedComputedStyle } from "./color";
+import { getCachedComputedStyle, inheritedStyle } from "./color";
 import { escapeAttrVal } from "./selector";
 
 export const NON_TEXT_TAGS = new Set([
@@ -40,30 +40,38 @@ export function isVisuallyHidden(style: CSSStyleDeclaration): boolean {
   return false;
 }
 
+interface Clip {
+  element: Element;
+  clipX: boolean;
+  clipY: boolean;
+}
+
+const visibility = inheritedStyle<boolean | Clip>((element) => {
+  if (element instanceof HTMLElement && element.hidden) return true;
+  const style = getCachedComputedStyle(element);
+  if (style.display === "none" || style.visibility === "hidden") return true;
+  if (isVisuallyHidden(style)) return true;
+  if (element === element.ownerDocument.body || element === element.ownerDocument.documentElement)
+    return;
+  const clipX = style.overflowX === "hidden" || style.overflowX === "clip";
+  const clipY = style.overflowY === "hidden" || style.overflowY === "clip";
+  if (clipX || clipY) return { element, clipX, clipY };
+}, false);
+
 export function isHiddenByStyle(el: Element): boolean {
+  let rect: DOMRect | undefined;
   let current: Element | null = el;
   while (current) {
-    if (current instanceof HTMLElement && current.hidden) return true;
-    const style = getCachedComputedStyle(current);
-    if (style.display === "none" || style.visibility === "hidden") return true;
-    if (isVisuallyHidden(style)) return true;
-    if (
-      current !== el &&
-      current !== el.ownerDocument.body &&
-      current !== el.ownerDocument.documentElement
-    ) {
-      const clipX = style.overflowX === "hidden" || style.overflowX === "clip";
-      const clipY = style.overflowY === "hidden" || style.overflowY === "clip";
-      if (clipX || clipY) {
-        const rect = el.getBoundingClientRect();
-        const clip = current.getBoundingClientRect();
-        if (rect.width && clipX && (rect.right <= clip.left || rect.left >= clip.right))
-          return true;
-        if (rect.height && clipY && (rect.bottom <= clip.top || rect.top >= clip.bottom))
-          return true;
-      }
+    const state = visibility(current);
+    if (typeof state === "boolean") return state;
+    const { element, clipX, clipY } = state;
+    if (element !== el) {
+      rect ??= el.getBoundingClientRect();
+      const clip = element.getBoundingClientRect();
+      if (rect.width && clipX && (rect.right <= clip.left || rect.left >= clip.right)) return true;
+      if (rect.height && clipY && (rect.bottom <= clip.top || rect.top >= clip.bottom)) return true;
     }
-    current = composedParent(current);
+    current = composedParent(element);
   }
   return false;
 }

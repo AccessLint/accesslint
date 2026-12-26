@@ -1,3 +1,5 @@
+import { explicitLabels, labelsById } from "../utils/labels";
+
 export const ARIA_ID_ATTRS = [
   "aria-labelledby",
   "aria-describedby",
@@ -22,8 +24,8 @@ export function collectActiveIdRefs(doc: Document): Set<string> {
     }
   }
 
-  for (const label of doc.querySelectorAll("label[for]")) {
-    const id = label.getAttribute("for")?.trim();
+  for (const target of labelsById(doc).keys()) {
+    const id = target.trim();
     if (id) activeRefs.add(id);
   }
 
@@ -40,5 +42,5 @@ export function getReferenceAttribute(doc: Document, id: string): string | undef
       reference.getAttribute(attribute)?.split(/\s+/).includes(id),
     );
   }
-  if (doc.querySelector(`label[for="${escapedId}"]`)) return "label[for]";
+  if (explicitLabels(doc, id).length) return "label[for]";
 }

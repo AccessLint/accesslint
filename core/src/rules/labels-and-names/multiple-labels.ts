@@ -1,4 +1,5 @@
 import { defineElementRule } from "../define-rule";
+import { explicitLabels } from "../utils/labels";
 
 export const multipleLabels = defineElementRule({
   id: "labels-and-names/multiple-labels",
@@ -14,7 +15,7 @@ export const multipleLabels = defineElementRule({
     if (!input.id) return;
 
     // Count labels pointing to this input
-    const labels = doc.querySelectorAll(`label[for="${CSS.escape(input.id)}"]`);
+    const labels = explicitLabels(doc, input.id);
 
     // Also check for wrapping labels — only count <label> ancestors that
     // have no `for` attribute (a label with `for` is already counted above
