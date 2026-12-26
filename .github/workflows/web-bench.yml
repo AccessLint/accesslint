@@ -39,10 +39,27 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  bench:
+  sample:
     # For workflow_run triggers, only run on a successful upstream publish —
     # a failed publish shouldn't kick off an hour of benchmark compute.
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: Sample origins once for all shards
+        working-directory: bench
+        run: bun run bench:web -- --size="$BENCH_SIZE" --seed="$BENCH_SEED" --save-sample=sample.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-bench-sample
+          path: bench/sample.json
+          if-no-files-found: error
+
+  bench:
+    needs: sample
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -54,7 +71,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
 
-      - run: bun install
+      - run: bun install --frozen-lockfile
 
       - name: Build @accesslint/core (needed for IIFE injection)
         run: npx turbo run build --filter=@accesslint/core
@@ -63,33 +80,37 @@ jobs:
         working-directory: bench
         run: bunx playwright install --with-deps chromium
 
-      - name: Run web benchmark (shard ${{ matrix.shard }}/20)
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-bench-sample
+          path: bench
+
+      - name: Run web benchmark (shard ${{ matrix.shard }}/${{ strategy.job-total }})
         working-directory: bench
         run: >-
           bun run bench:web --
-          --size=${{ env.BENCH_SIZE }}
-          --concurrency=${{ env.BENCH_CONCURRENCY }}
-          --timeout=${{ env.BENCH_TIMEOUT }}
-          --seed=${{ env.BENCH_SEED }}
-          --shard=${{ matrix.shard }}/20
-        continue-on-error: true
+          --size="$BENCH_SIZE"
+          --concurrency="$BENCH_CONCURRENCY"
+          --timeout="$BENCH_TIMEOUT"
+          --sample=sample.json
+          --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: web-bench-shard-${{ matrix.shard }}
           path: bench/results/web-bench-shard-${{ matrix.shard }}.jsonl
+          if-no-files-found: error
 
   aggregate:
     runs-on: ubuntu-latest
     needs: bench
-    if: always()
     steps:
       - uses: actions/checkout@v5
 
       - uses: oven-sh/setup-bun@v2
 
-      - run: bun install
+      - run: bun install --frozen-lockfile
 
       - name: Build @accesslint/core (aggregate script needs workspace dep resolved)
         run: npx turbo run build --filter=@accesslint/core
@@ -100,9 +121,16 @@ jobs:
           merge-multiple: true
           path: bench/results
 
-      - name: Merge shard results
+      - name: Merge shards and verify the sample
         working-directory: bench
-        run: cat results/web-bench-shard-*.jsonl > results/web-bench.jsonl
+        run: |
+          cat results/web-bench-shard-*.jsonl > results/web-bench.jsonl
+          jq -se --argjson size "$BENCH_SIZE" '
+            if length == $size and (map(.origin) | unique | length) == $size
+            then true
+            else error("Expected \($size) distinct origins, got \(length) records for \(map(.origin) | unique | length) origins")
+            end
+          ' results/web-bench.jsonl
 
       - name: Generate aggregate summary
         working-directory: bench
