@@ -31,11 +31,7 @@ export default defineConfig({
           setupFiles: ["src/test-setup.ts"],
           include: ["src/bench/memory.test.ts"],
           pool: "forks",
-          poolOptions: {
-            forks: {
-              execArgv: ["--expose-gc"],
-            },
-          },
+          execArgv: ["--expose-gc"],
         },
       },
       {
