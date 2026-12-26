@@ -441,9 +441,40 @@ export function isComputedHidden(el: Element): boolean {
 }
 
 let _ariaHiddenCache = new WeakMap<Element, boolean>();
+let modalDialogs = new WeakMap<Document, Element | null>();
 
 export function clearAriaHiddenCache(): void {
   _ariaHiddenCache = new WeakMap();
+  modalDialogs = new WeakMap();
+}
+
+export function isInert(el: Element): boolean {
+  const doc = el.ownerDocument;
+  let modal = modalDialogs.get(doc);
+  if (modal === undefined) {
+    modal = null;
+    if (doc.defaultView?.CSS?.supports?.("selector(:modal)")) {
+      const dialogs = doc.querySelectorAll("dialog:modal");
+      modal =
+        dialogs.length === 1 ? dialogs[0] : (doc.activeElement?.closest("dialog:modal") ?? null);
+    }
+    modalDialogs.set(doc, modal);
+  }
+  if (modal && !modal.contains(el)) return true;
+  const inert = el.closest("[inert]");
+  return !!inert && (!modal || modal.contains(inert));
+}
+
+export function isHiddenForAria(el: Element): boolean {
+  if (isAriaHidden(el) || isInert(el)) return true;
+  if (
+    !el.ownerDocument.defaultView ||
+    !el.checkVisibility ||
+    getCachedComputedStyle(el).display === "contents"
+  ) {
+    return isComputedHidden(el);
+  }
+  return !el.checkVisibility({ visibilityProperty: true });
 }
 
 export function isAriaHidden(el: Element): boolean {

@@ -1,6 +1,6 @@
 import type { Violation } from "../types";
 import { getSelector, getHtmlSnippet } from "../utils/selector";
-import { isAriaHidden, isComputedHidden } from "../utils/aria";
+import { isHiddenForAria } from "../utils/aria";
 
 export const VALID_ARIA_ATTRS = new Set([
   "aria-activedescendant",
@@ -320,7 +320,7 @@ export function runAriaAttrAudit(doc: Document): AriaAttrAuditResult {
       } else if (
         attr.name === "aria-controls" &&
         el.matches('[aria-expanded="true" i], [role="tab" i][aria-selected="true" i]') &&
-        !isComputedHidden(el)
+        !isHiddenForAria(el)
       ) {
         const missing = val.split(/\s+/).filter((id) => !doc.getElementById(id));
         if (missing.length) {
@@ -358,68 +358,39 @@ export function runAriaAttrAudit(doc: Document): AriaAttrAuditResult {
     }
 
     // --- aria-prohibited-attr (only for non-hidden elements) ---
-    if (!isAriaHidden(el)) {
-      const explicitRole = el.getAttribute("role")?.trim().toLowerCase();
-      const tagName = el.tagName.toLowerCase();
+    const explicitRole = el.getAttribute("role")?.trim().toLowerCase();
+    const tagName = el.tagName.toLowerCase();
+    const namingProhibited = explicitRole
+      ? NO_NAME_ROLES.has(explicitRole)
+      : NO_NAME_ELEMENTS[tagName];
+    const prohibited = explicitRole && PROHIBITED_ATTRS[explicitRole];
+    if ((!namingProhibited && !prohibited) || isHiddenForAria(el)) continue;
 
-      if (!explicitRole && NO_NAME_ELEMENTS[tagName]) {
-        const hasAriaLabel = el.hasAttribute("aria-label");
-        const hasAriaLabelledby = el.hasAttribute("aria-labelledby");
+    if (namingProhibited && (el.hasAttribute("aria-label") || el.hasAttribute("aria-labelledby"))) {
+      const subject = explicitRole ? `role "${explicitRole}"` : `<${tagName}> elements`;
+      prohibitedAttr.push({
+        ruleId: "aria/aria-prohibited-attr",
+        ...lazy(),
+        impact: "serious",
+        message: `aria-label and aria-labelledby are prohibited on ${subject}.`,
+        fix: {
+          type: "remove-attribute",
+          attribute: el.hasAttribute("aria-label") ? "aria-label" : "aria-labelledby",
+        },
+      });
+    }
 
-        if ((hasAriaLabel || hasAriaLabelledby) && !isComputedHidden(el)) {
-          const v = lazy();
-          const prohibitedName = hasAriaLabel ? "aria-label" : "aria-labelledby";
-          prohibitedAttr.push({
-            ruleId: "aria/aria-prohibited-attr",
-            selector: v.selector,
-            html: v.html,
-            impact: "serious",
-            message: `aria-label and aria-labelledby are prohibited on <${tagName}> elements.`,
-            fix: { type: "remove-attribute" as const, attribute: prohibitedName },
-          });
-        }
-      } else if (explicitRole) {
-        if (NO_NAME_ROLES.has(explicitRole)) {
-          const hasAriaLabel = el.hasAttribute("aria-label");
-          const hasAriaLabelledby = el.hasAttribute("aria-labelledby");
-
-          if (hasAriaLabel || hasAriaLabelledby) {
-            const v = lazy();
-            const prohibitedName = hasAriaLabel ? "aria-label" : "aria-labelledby";
-            prohibitedAttr.push({
-              ruleId: "aria/aria-prohibited-attr",
-              selector: v.selector,
-              html: v.html,
-              impact: "serious",
-              message: `aria-label and aria-labelledby are prohibited on role "${explicitRole}".`,
-              fix: { type: "remove-attribute" as const, attribute: prohibitedName },
-            });
-          }
-        }
-
-        const prohibited = PROHIBITED_ATTRS[explicitRole];
-        if (prohibited) {
-          for (const attr of el.attributes) {
-            if (attr.name.startsWith("aria-") && prohibited.has(attr.name)) {
-              if (
-                (attr.name === "aria-label" || attr.name === "aria-labelledby") &&
-                NO_NAME_ROLES.has(explicitRole)
-              ) {
-                continue;
-              }
-              const v = lazy();
-              prohibitedAttr.push({
-                ruleId: "aria/aria-prohibited-attr",
-                selector: v.selector,
-                html: v.html,
-                impact: "serious",
-                message: `Attribute "${attr.name}" is prohibited on role "${explicitRole}".`,
-                fix: { type: "remove-attribute" as const, attribute: attr.name },
-              });
-            }
-          }
-        }
-      }
+    if (!prohibited) continue;
+    for (const { name } of el.attributes) {
+      if (!prohibited.has(name)) continue;
+      if (namingProhibited && (name === "aria-label" || name === "aria-labelledby")) continue;
+      prohibitedAttr.push({
+        ruleId: "aria/aria-prohibited-attr",
+        ...lazy(),
+        impact: "serious",
+        message: `Attribute "${name}" is prohibited on role "${explicitRole}".`,
+        fix: { type: "remove-attribute", attribute: name },
+      });
     }
   }
 

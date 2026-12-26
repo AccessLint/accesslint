@@ -1,6 +1,6 @@
 import type { Rule } from "../types";
 import { getSelector, getHtmlSnippet } from "../utils/selector";
-import { FOCUSABLE_SELECTOR } from "../utils/aria";
+import { FOCUSABLE_SELECTOR, isInert } from "../utils/aria";
 
 /**
  * Check if an element is actually visible and reachable in the current state.
@@ -12,6 +12,9 @@ function isActuallyVisible(el: HTMLElement): boolean {
   let current: HTMLElement | null = el;
   const doc = el.ownerDocument;
   const view = doc.defaultView;
+  if (view && el.checkVisibility && el.localName !== "area") {
+    return el.checkVisibility({ visibilityProperty: true });
+  }
   while (current && current !== doc.body) {
     // Check inline styles first (fast path)
     if (current.style.display === "none") return false;
@@ -19,6 +22,7 @@ function isActuallyVisible(el: HTMLElement): boolean {
     // Check computed styles if view is available
     if (view) {
       const computed = view.getComputedStyle(current);
+      if (current === el && computed.display === "contents") return false;
       if (computed.display === "none") return false;
       if (computed.visibility === "hidden") return false;
     }
@@ -102,7 +106,7 @@ export const ariaHiddenFocus: Rule = {
           // Skip elements that are not actually visible/reachable — common
           // pattern: modals/menus closed with aria-hidden that also hide
           // content via display:none or visibility:hidden.
-          if (!isActuallyVisible(el)) continue;
+          if (!isActuallyVisible(el) || isInert(el)) continue;
 
           // Focus sentinel pattern: skip elements positioned off-screen
           // (e.g. position:absolute; top:-999em) or with onfocus handlers
