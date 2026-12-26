@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import type { BrowserContext } from "playwright";
-import type { BrowserAuditResult, SiteResult, CriterionPageResult } from "./types.js";
+import type { BrowserAuditResult, SiteAudit, CriterionPageResult } from "./types.js";
 import { extractAxeWcagCriteria, deduplicateOverlapping } from "./wcag-mapping.js";
 
 const AXE_PATH = resolve("node_modules/axe-core/axe.min.js");
@@ -13,11 +13,12 @@ const AL_PATH = resolve("node_modules/@accesslint/core/dist/index.iife.js");
  * Randomizes axe/@accesslint/core execution order per page. Collects per-criterion
  * element sets and computes intersection/union counts in-browser.
  */
-function buildAuditCode(timeout: number): string {
+function buildAuditCode(timeout: number, captureEvidence: boolean): string {
   // Cap the in-page audit at 80% of the per-site timeout to leave room for navigation
   const auditTimeout = Math.round(timeout * 0.8);
   return `(async () => {
   var TIMEOUT = ${auditTimeout};
+  var captureEvidence = ${captureEvidence};
 
   function withTimeout(promise, ms) {
     return Promise.race([
@@ -44,12 +45,13 @@ function buildAuditCode(timeout: number): string {
     var axeViolationsRaw = [];
     var axeStatus = "ok";
     var axeError = null;
-    return withTimeout(window.axe.run(document, { resultTypes: ["violations"] }), TIMEOUT)
+    var resultTypes = captureEvidence ? ["violations", "incomplete"] : ["violations"];
+    return withTimeout(window.axe.run(document, { resultTypes, elementRef: true }), TIMEOUT)
       .then(function(axeResults) {
         axeTimeMs = performance.now() - axeStart;
         if (axeTimeMs > TIMEOUT) throw new Error("audit timeout");
         axeViolationsRaw = axeResults.violations;
-        return { axeTimeMs: axeTimeMs, axeViolationsRaw: axeViolationsRaw, axeStatus: "ok", axeError: null };
+        return { axeTimeMs, axeViolationsRaw, incomplete: axeResults.incomplete, axeStatus: "ok", axeError: null };
       })
       .catch(function(e) {
         return { axeTimeMs: -1, axeViolationsRaw: [], axeStatus: "error", axeError: e instanceof Error ? e.message : String(e) };
@@ -68,7 +70,7 @@ function buildAuditCode(timeout: number): string {
       alTimeMs = performance.now() - alStart;
       if (alTimeMs > TIMEOUT) throw new Error("audit timeout");
       alViolationsRaw = alResultsRaw.violations;
-      return { alTimeMs: alTimeMs, alViolationsRaw: alViolationsRaw, alStatus: "ok", alError: null };
+      return { alTimeMs, alViolationsRaw, skippedRules: alResultsRaw.skippedRules, alStatus: "ok", alError: null };
     } catch (e) {
       return { alTimeMs: -1, alViolationsRaw: [], alStatus: "error", alError: e instanceof Error ? e.message : String(e) };
     }
@@ -91,6 +93,7 @@ function buildAuditCode(timeout: number): string {
   // --- Process axe violations: keep element references for overlap ---
   var axeViolations = [];
   var axeElementsByCriterion = {};
+  var unresolvedNodes = { axe: 0, accesslint: 0 };
   var wcagRegex = /^wcag(\\d)(\\d)(\\d+)$/;
 
   for (var ai = 0; ai < axeResult.axeViolationsRaw.length; ai++) {
@@ -106,12 +109,11 @@ function buildAuditCode(timeout: number): string {
 
     // Resolve each node to a DOM element and group by criterion
     for (var ni = 0; ni < av.nodes.length; ni++) {
-      var target = av.nodes[ni].target;
-      var el = null;
-      if (target && target.length > 0) {
-        try { el = document.querySelector(target[target.length - 1]); } catch(e) {}
+      var el = av.nodes[ni].element;
+      if (!el) {
+        unresolvedNodes.axe++;
+        continue;
       }
-      if (!el) continue;
       for (var ci = 0; ci < axeCriteria.length; ci++) {
         var crit = axeCriteria[ci];
         if (!axeElementsByCriterion[crit]) axeElementsByCriterion[crit] = new Set();
@@ -132,10 +134,8 @@ function buildAuditCode(timeout: number): string {
     alViolMap[viol.ruleId].count++;
 
     // Resolve selector to DOM element and group by criterion
-    var alEl = null;
-    if (viol.selector) {
-      try { alEl = document.querySelector(viol.selector); } catch(e) {}
-    }
+    var alEl = viol.element;
+    if (!alEl) unresolvedNodes.accesslint++;
     var alCriteria = alRuleWcagMap[viol.ruleId] || [];
     for (var aci = 0; aci < alCriteria.length; aci++) {
       var ac = alCriteria[aci];
@@ -158,12 +158,54 @@ function buildAuditCode(timeout: number): string {
     var intersection = 0;
     alSet.forEach(function(el) { if (axeSet.has(el)) intersection++; });
     elementOverlap[oc] = {
+      axe: axeSet.size,
+      al: alSet.size,
       intersection: intersection,
       union: axeSet.size + alSet.size - intersection
     };
   }
 
+  function collectEvidence() {
+    const ids = new Map();
+    function identify(el) {
+      if (!el) return { elementId: null, visible: null };
+      if (!ids.has(el)) ids.set(el, {
+        elementId: ids.size + 1,
+        visible: Element.prototype.checkVisibility.call(el, { visibilityProperty: true, opacityProperty: true })
+      });
+      return ids.get(el);
+    }
+    function axeFindings(rules) {
+      return rules.flatMap(rule => rule.nodes.map(node => ({
+        ruleId: rule.id,
+        ...identify(node.element),
+        target: node.target,
+        html: (node.html || "").slice(0, 500),
+        message: node.failureSummary || rule.help,
+        impact: node.impact || rule.impact
+      })));
+    }
+    return {
+      url: location.origin + location.pathname,
+      axeFirst,
+      axeViolations: axeFindings(axeResult.axeViolationsRaw),
+      axeIncomplete: axeFindings(axeResult.incomplete || []),
+      alViolations: alResult.alViolationsRaw.map(v => ({
+        ruleId: v.ruleId,
+        ...identify(v.element),
+        target: [v.selector],
+        html: v.html.slice(0, 500),
+        message: v.message,
+        context: v.context,
+        impact: v.impact
+      })),
+      alSkippedRules: alResult.skippedRules || []
+    };
+  }
+
   return {
+    unresolvedNodes,
+    evidence: captureEvidence ? collectEvidence() : undefined,
     domElementCount: domElementCount,
     axeTimeMs: axeResult.axeTimeMs,
     alTimeMs: alResult.alTimeMs,
@@ -224,6 +266,8 @@ function buildCriteriaDetail(raw: BrowserAuditResult): {
       alRuleIds: alCriteriaToRules.get(criterion) ?? [],
       axeNodeCount: axeCriteriaNodeCount.get(criterion) ?? 0,
       alNodeCount: alCriteriaNodeCount.get(criterion) ?? 0,
+      axeElementCount: overlap?.axe ?? 0,
+      alElementCount: overlap?.al ?? 0,
       elementIntersection: overlap?.intersection ?? 0,
       elementUnion: overlap?.union ?? 0,
     };
@@ -242,7 +286,8 @@ export async function auditSite(
   origin: string,
   rank: number,
   timeout: number,
-): Promise<SiteResult> {
+  captureEvidence = false,
+): Promise<SiteAudit> {
   const page = await context.newPage();
   page.setDefaultTimeout(timeout);
 
@@ -259,7 +304,7 @@ export async function auditSite(
   try {
     const result = await Promise.race([
       deadline,
-      (async (): Promise<SiteResult> => {
+      (async (): Promise<SiteAudit> => {
         const response = await page.goto(origin, { waitUntil: "domcontentloaded", timeout });
         if (!response) throw new Error("No navigation response");
         if (!response.ok()) throw new Error(`HTTP ${response.status()}`);
@@ -291,7 +336,9 @@ export async function auditSite(
         await page.addScriptTag({ path: AXE_PATH });
         await page.addScriptTag({ path: AL_PATH });
 
-        const raw: BrowserAuditResult = await page.evaluate(buildAuditCode(timeout));
+        const raw: BrowserAuditResult = await page.evaluate(
+          buildAuditCode(timeout, captureEvidence),
+        );
         const { axeWcag, alWcag, detail } = buildCriteriaDetail(raw);
 
         const axeViolationCount = raw.axeViolations.reduce((sum, v) => sum + v.nodeCount, 0);
@@ -310,6 +357,13 @@ export async function auditSite(
           alError: raw.alError,
           axeViolationCount,
           alViolationCount,
+          evidenceEnabled: captureEvidence,
+          unresolvedNodes: raw.unresolvedNodes,
+          ruleCounts: {
+            axe: Object.fromEntries(raw.axeViolations.map((v) => [v.id, v.nodeCount])),
+            accesslint: Object.fromEntries(raw.alViolations.map((v) => [v.ruleId, v.count])),
+          },
+          evidence: raw.evidence,
           axeWcagCriteria: axeWcag,
           alWcagCriteria: alWcag,
           criteriaDetail: detail,
@@ -323,6 +377,7 @@ export async function auditSite(
       origin,
       rank,
       status: "error",
+      evidenceEnabled: captureEvidence,
       error: err instanceof Error ? err.message : String(err),
       domElementCount: 0,
       axeTimeMs: 0,

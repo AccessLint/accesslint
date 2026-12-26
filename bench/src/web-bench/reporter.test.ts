@@ -47,6 +47,40 @@ test("a run without completed pairs cannot produce a performance report", () => 
   assert.throws(() => buildAggregateSummary(failed, []), /No sites completed both audits/);
 });
 
+test("separates evidence timings from ordinary runs and counts distinct targets on completed pairs", () => {
+  const audited = {
+    ...completed,
+    evidenceEnabled: true,
+    alWcagCriteria: [],
+    ruleCounts: { axe: { "image-alt": 1, region: 1 }, accesslint: { "landmarks/region": 1 } },
+    unresolvedNodes: { axe: 1, accesslint: 0 },
+    criteriaDetail: [
+      {
+        criterion: "1.1.1",
+        axeFound: true,
+        alFound: false,
+        axeRuleIds: ["image-alt"],
+        alRuleIds: [],
+        axeNodeCount: 1,
+        alNodeCount: 0,
+        axeElementCount: 1,
+        alElementCount: 0,
+        elementIntersection: 0,
+        elementUnion: 1,
+      },
+    ],
+  };
+  const results = [audited, { ...audited, alStatus: "error" as const }];
+  const summary = buildAggregateSummary(results, []);
+  assert.equal(summary.evidenceEnabled, true);
+  assert.deepEqual(summary.overlap?.pageCriteria, { both: 0, axeOnly: 1, alOnly: 0 });
+  assert.deepEqual(summary.overlap?.elements, { both: 0, axeOnly: 1, alOnly: 0 });
+  assert.deepEqual(summary.overlap?.unresolvedNodes, { axe: 1, accesslint: 0 });
+  assert.deepEqual(summary.overlap?.unmapped, { axe: 1, accesslint: 1 });
+  assert.equal(buildAggregateSummary([completed], []).overlap, undefined);
+  assert.throws(() => buildAggregateSummary([audited, completed], []), /evidence/);
+});
+
 test("aggregation preserves the versions recorded during the audit", () => {
   const versions = {
     axe: "4.14.1",

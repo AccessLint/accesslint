@@ -110,6 +110,11 @@ const context = await browser.newContext({
 
 // Set up output
 const writer = new JsonlWriter(options.outputFile);
+const captureEvidence =
+  process.argv.includes("--evidence") || process.env.BENCH_EVIDENCE === "true";
+const evidenceWriter = captureEvidence
+  ? new JsonlWriter(options.outputFile + ".evidence.jsonl")
+  : undefined;
 const allResults: SiteResult[] = [];
 let completed = 0;
 const startTime = Date.now();
@@ -134,11 +139,16 @@ async function runWithConcurrency<T>(
 console.log(`\nAuditing ${sites.length} sites...\n`);
 
 await runWithConcurrency(sites, options.concurrency, async (site) => {
-  const result = {
-    ...(await auditSite(context, site.origin, site.rank, options.timeout)),
-    versions,
-  };
+  const { evidence, ...audit } = await auditSite(
+    context,
+    site.origin,
+    site.rank,
+    options.timeout,
+    captureEvidence,
+  );
+  const result = { ...audit, versions };
   writer.write(result);
+  evidenceWriter?.write({ ...result, evidence });
   allResults.push(result);
   completed++;
 
@@ -155,6 +165,7 @@ console.log("\n");
 
 // Clean up
 await writer.close();
+await evidenceWriter?.close();
 await browser.close();
 
 // Calculate concordance and print summary
