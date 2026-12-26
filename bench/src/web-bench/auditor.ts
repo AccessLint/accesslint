@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import type { BrowserContext } from "playwright";
+import type { BrowserContext, Page, Request } from "playwright";
 import type { BrowserAuditResult, SiteAudit, CriterionPageResult } from "./types.js";
 import { extractAxeWcagCriteria, deduplicateOverlapping } from "./wcag-mapping.js";
 
@@ -13,7 +13,7 @@ const AL_PATH = resolve("node_modules/@accesslint/core/dist/index.iife.js");
  * Randomizes axe/@accesslint/core execution order per page. Collects per-criterion
  * element sets and computes intersection/union counts in-browser.
  */
-function buildAuditCode(timeout: number, captureEvidence: boolean): string {
+function buildAuditCode(timeout: number, captureEvidence: boolean, axeFirst: boolean): string {
   // Cap the in-page audit at 80% of the per-site timeout to leave room for navigation
   const auditTimeout = Math.round(timeout * 0.8);
   return `(async () => {
@@ -29,7 +29,7 @@ function buildAuditCode(timeout: number, captureEvidence: boolean): string {
     ]);
   }
 
-  var domElementCount = document.querySelectorAll('*').length;
+  const initialElements = new Set(document.querySelectorAll('*'));
 
   var alRuleWcagMap = {};
   if (window.AccessLintCore && window.AccessLintCore.getActiveRules) {
@@ -77,7 +77,7 @@ function buildAuditCode(timeout: number, captureEvidence: boolean): string {
   }
 
   // Randomize execution order
-  var axeFirst = Math.random() < 0.5;
+  var axeFirst = ${axeFirst};
   var axeStart, axeResult, alResult;
 
   if (axeFirst) {
@@ -88,6 +88,17 @@ function buildAuditCode(timeout: number, captureEvidence: boolean): string {
     alResult = runAl();
     axeStart = performance.now();
     axeResult = await runAxe();
+  }
+
+  function targetChanged({ element }) {
+    return element && (!element.isConnected ||
+      (element.getRootNode() === document && !initialElements.has(element)));
+  }
+
+  if (axeResult.axeStatus === "ok" && alResult.alStatus === "ok" &&
+      (axeResult.axeViolationsRaw.some(rule => rule.nodes.some(targetChanged)) ||
+       alResult.alViolationsRaw.some(targetChanged))) {
+    return { unstable: true };
   }
 
   // --- Process axe violations: keep element references for overlap ---
@@ -206,7 +217,7 @@ function buildAuditCode(timeout: number, captureEvidence: boolean): string {
   return {
     unresolvedNodes,
     evidence: captureEvidence ? collectEvidence() : undefined,
-    domElementCount: domElementCount,
+    domElementCount: initialElements.size,
     axeTimeMs: axeResult.axeTimeMs,
     alTimeMs: alResult.alTimeMs,
     axeStatus: axeResult.axeStatus,
@@ -280,6 +291,79 @@ function buildCriteriaDetail(raw: BrowserAuditResult): {
   };
 }
 
+async function waitForDom(page: Page) {
+  // Wait for DOM to stabilize (SPA rendering) — up to 3s hard cap
+  // Uses a string to avoid tsx __name transforms on arrow functions
+  await page.evaluate(`new Promise(resolve => {
+    let quiet;
+    const observer = new MutationObserver(restart);
+    const deadline = setTimeout(finish, 3000);
+    function finish() {
+      observer.disconnect();
+      clearTimeout(quiet);
+      clearTimeout(deadline);
+      resolve();
+    }
+    function restart() {
+      clearTimeout(quiet);
+      quiet = setTimeout(finish, 1000);
+    }
+    observer.observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
+    restart();
+  })`);
+}
+
+async function auditStableDocument(
+  page: Page,
+  origin: string,
+  runPair: (axeFirst: boolean, attempt: number) => Promise<BrowserAuditResult | { unstable: true }>,
+): Promise<BrowserAuditResult> {
+  let latest: Request | undefined;
+  let ready: Request | undefined;
+  const trackNavigation = (request: Request) => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+      latest = request;
+    }
+  };
+  const markReady = () => {
+    ready = latest;
+  };
+  page.on("request", trackNavigation);
+  page.on("domcontentloaded", markReady);
+  try {
+    await page.goto(origin, { waitUntil: "domcontentloaded" });
+    let axeFirst: boolean | undefined;
+    let pairs = 0;
+    for (let setup = 0; setup < 2; setup++) {
+      if (latest !== ready) await page.waitForEvent("domcontentloaded");
+      const navigation = ready;
+      const response = await navigation?.response();
+      if (!response) throw new Error("No navigation response");
+      if (!response.ok()) throw new Error(`HTTP ${response.status()}`);
+      try {
+        await page.addScriptTag({ path: AXE_PATH });
+        await page.addScriptTag({ path: AL_PATH });
+        while (pairs < 2) {
+          await waitForDom(page);
+          if (navigation !== latest) break;
+          axeFirst ??= await page.evaluate<boolean>("Math.random() < 0.5");
+          pairs++;
+          const result = await runPair(axeFirst, pairs);
+          if (navigation !== latest) break;
+          if (!("unstable" in result)) return result;
+        }
+      } catch (error) {
+        if (navigation === latest) throw error;
+      }
+      if (pairs === 2) throw new Error("Unstable DOM: both audit attempts were interrupted");
+    }
+    throw new Error("Unstable DOM: repeated navigation during capture");
+  } finally {
+    page.off("request", trackNavigation);
+    page.off("domcontentloaded", markReady);
+  }
+}
+
 /** Audit a single site with axe-core and @accesslint/core. */
 export async function auditSite(
   context: BrowserContext,
@@ -290,6 +374,7 @@ export async function auditSite(
 ): Promise<SiteAudit> {
   const page = await context.newPage();
   page.setDefaultTimeout(timeout);
+  let auditAttempts = 0;
 
   // Hard deadline: if anything hangs beyond 2x the per-site timeout, force-close the page.
   const hardTimeout = timeout * 2;
@@ -305,40 +390,10 @@ export async function auditSite(
     const result = await Promise.race([
       deadline,
       (async (): Promise<SiteAudit> => {
-        const response = await page.goto(origin, { waitUntil: "domcontentloaded", timeout });
-        if (!response) throw new Error("No navigation response");
-        if (!response.ok()) throw new Error(`HTTP ${response.status()}`);
-
-        // Wait for DOM to stabilize (SPA rendering) — up to 3s hard cap
-        // Uses a string to avoid tsx __name transforms on arrow functions
-        await page.evaluate(`new Promise(function(resolve) {
-        var lastCount = document.querySelectorAll('*').length;
-        var stableFrames = 0;
-        var maxWait = setTimeout(resolve, 3000);
-        function check() {
-          var count = document.querySelectorAll('*').length;
-          if (count === lastCount) {
-            stableFrames++;
-            if (stableFrames >= 3) {
-              clearTimeout(maxWait);
-              resolve();
-              return;
-            }
-          } else {
-            stableFrames = 0;
-            lastCount = count;
-          }
-          requestAnimationFrame(check);
-        }
-        requestAnimationFrame(check);
-      })`);
-
-        await page.addScriptTag({ path: AXE_PATH });
-        await page.addScriptTag({ path: AL_PATH });
-
-        const raw: BrowserAuditResult = await page.evaluate(
-          buildAuditCode(timeout, captureEvidence),
-        );
+        const raw = await auditStableDocument(page, origin, (axeFirst, attempt) => {
+          auditAttempts = attempt;
+          return page.evaluate(buildAuditCode(timeout, captureEvidence, axeFirst));
+        });
         const { axeWcag, alWcag, detail } = buildCriteriaDetail(raw);
 
         const axeViolationCount = raw.axeViolations.reduce((sum, v) => sum + v.nodeCount, 0);
@@ -348,6 +403,7 @@ export async function auditSite(
           origin,
           rank,
           status: "ok",
+          auditAttempts,
           domElementCount: raw.domElementCount,
           axeTimeMs: raw.axeTimeMs,
           alTimeMs: raw.alTimeMs,
@@ -377,6 +433,7 @@ export async function auditSite(
       origin,
       rank,
       status: "error",
+      auditAttempts,
       evidenceEnabled: captureEvidence,
       error: err instanceof Error ? err.message : String(err),
       domElementCount: 0,
