@@ -156,47 +156,44 @@ const NO_NAME_ELEMENTS: Record<string, boolean> = {
   wbr: true,
 };
 
-const PROHIBITED_ATTRS: Record<string, Set<string>> = {
-  alert: new Set(["aria-disabled", "aria-errormessage", "aria-haspopup", "aria-invalid"]),
-  article: new Set(["aria-disabled", "aria-errormessage", "aria-haspopup", "aria-invalid"]),
-  banner: new Set(["aria-disabled", "aria-errormessage", "aria-haspopup", "aria-invalid"]),
-  blockquote: new Set(["aria-disabled", "aria-errormessage", "aria-haspopup", "aria-invalid"]),
-  caption: new Set(["aria-disabled", "aria-errormessage", "aria-haspopup", "aria-invalid"]),
-  code: new Set(["aria-disabled", "aria-errormessage", "aria-haspopup", "aria-invalid"]),
-  complementary: new Set(["aria-disabled", "aria-errormessage", "aria-haspopup", "aria-invalid"]),
-  contentinfo: new Set(["aria-disabled", "aria-errormessage", "aria-haspopup", "aria-invalid"]),
-  definition: new Set(["aria-disabled", "aria-errormessage", "aria-haspopup", "aria-invalid"]),
-  deletion: new Set(["aria-disabled", "aria-errormessage", "aria-haspopup", "aria-invalid"]),
-  emphasis: new Set(["aria-disabled", "aria-errormessage", "aria-haspopup", "aria-invalid"]),
-  generic: new Set([
-    "aria-disabled",
-    "aria-errormessage",
-    "aria-haspopup",
-    "aria-invalid",
-    "aria-label",
-    "aria-labelledby",
-    "aria-roledescription",
-  ]),
-  img: new Set(["aria-disabled", "aria-errormessage", "aria-haspopup", "aria-invalid"]),
-  insertion: new Set(["aria-disabled", "aria-errormessage", "aria-haspopup", "aria-invalid"]),
-  main: new Set(["aria-disabled", "aria-errormessage", "aria-haspopup", "aria-invalid"]),
-  mark: new Set(["aria-disabled", "aria-errormessage", "aria-haspopup", "aria-invalid"]),
-  math: new Set(["aria-disabled", "aria-errormessage", "aria-haspopup", "aria-invalid"]),
-  navigation: new Set(["aria-disabled", "aria-errormessage", "aria-haspopup", "aria-invalid"]),
-  none: new Set(["aria-label", "aria-labelledby"]),
-  note: new Set(["aria-disabled", "aria-errormessage", "aria-haspopup", "aria-invalid"]),
-  paragraph: new Set(["aria-disabled", "aria-errormessage", "aria-haspopup", "aria-invalid"]),
-  presentation: new Set(["aria-label", "aria-labelledby"]),
-  region: new Set(["aria-disabled", "aria-errormessage", "aria-haspopup", "aria-invalid"]),
-  search: new Set(["aria-disabled", "aria-errormessage", "aria-haspopup", "aria-invalid"]),
-  status: new Set(["aria-disabled", "aria-errormessage", "aria-haspopup", "aria-invalid"]),
-  strong: new Set(["aria-disabled", "aria-errormessage", "aria-haspopup", "aria-invalid"]),
-  subscript: new Set(["aria-disabled", "aria-errormessage", "aria-haspopup", "aria-invalid"]),
-  superscript: new Set(["aria-disabled", "aria-errormessage", "aria-haspopup", "aria-invalid"]),
-  term: new Set(["aria-disabled", "aria-errormessage", "aria-haspopup", "aria-invalid"]),
-  time: new Set(["aria-disabled", "aria-errormessage", "aria-haspopup", "aria-invalid"]),
-  tooltip: new Set(["aria-disabled", "aria-errormessage", "aria-haspopup", "aria-invalid"]),
-};
+const ROLES_PROHIBITING_WIDGET_ATTRS = new Set([
+  "alert",
+  "article",
+  "banner",
+  "blockquote",
+  "caption",
+  "code",
+  "complementary",
+  "contentinfo",
+  "definition",
+  "deletion",
+  "emphasis",
+  "generic",
+  "img",
+  "insertion",
+  "main",
+  "mark",
+  "math",
+  "navigation",
+  "note",
+  "paragraph",
+  "region",
+  "search",
+  "status",
+  "strong",
+  "subscript",
+  "superscript",
+  "term",
+  "time",
+  "tooltip",
+]);
+
+const PROHIBITED_WIDGET_ATTRS = new Set([
+  "aria-disabled",
+  "aria-errormessage",
+  "aria-haspopup",
+  "aria-invalid",
+]);
 
 export interface AriaAttrAuditResult {
   validAttr: Violation[];
@@ -363,8 +360,8 @@ export function runAriaAttrAudit(doc: Document): AriaAttrAuditResult {
     const namingProhibited = explicitRole
       ? NO_NAME_ROLES.has(explicitRole)
       : NO_NAME_ELEMENTS[tagName];
-    const prohibited = explicitRole && PROHIBITED_ATTRS[explicitRole];
-    if ((!namingProhibited && !prohibited) || isHiddenForAria(el)) continue;
+    const checkWidgetAttrs = explicitRole && ROLES_PROHIBITING_WIDGET_ATTRS.has(explicitRole);
+    if ((!namingProhibited && !checkWidgetAttrs) || isHiddenForAria(el)) continue;
 
     if (namingProhibited && (el.hasAttribute("aria-label") || el.hasAttribute("aria-labelledby"))) {
       const subject = explicitRole ? `role "${explicitRole}"` : `<${tagName}> elements`;
@@ -380,10 +377,13 @@ export function runAriaAttrAudit(doc: Document): AriaAttrAuditResult {
       });
     }
 
-    if (!prohibited) continue;
+    if (!checkWidgetAttrs) continue;
     for (const { name } of el.attributes) {
-      if (!prohibited.has(name)) continue;
-      if (namingProhibited && (name === "aria-label" || name === "aria-labelledby")) continue;
+      if (
+        !PROHIBITED_WIDGET_ATTRS.has(name) &&
+        !(explicitRole === "generic" && name === "aria-roledescription")
+      )
+        continue;
       prohibitedAttr.push({
         ruleId: "aria/aria-prohibited-attr",
         ...lazy(),
