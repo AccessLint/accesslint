@@ -8,7 +8,7 @@ export function clearSelectorCache(): void {
 
 /** Escape a string for use inside a CSS `[attr="value"]` selector. */
 function escapeAttrVal(s: string): string {
-  return s.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  return s.replace(/["\\\n\r\f]/g, CSS.escape);
 }
 
 /**
