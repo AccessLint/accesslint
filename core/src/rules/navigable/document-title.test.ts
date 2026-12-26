@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  expectNoViolations,
-  expectViolationResults,
-  expectViolations,
-  makeDoc,
-} from "../../test-helpers";
+import { expectNoViolations, expectViolations } from "../../test-helpers";
 import { documentTitle } from "./document-title";
 
 const RULE_ID = "navigable/document-title";
@@ -44,16 +39,12 @@ describe(RULE_ID, () => {
     });
   });
 
-  it("FIXME #73 navigable/document-title reports a missing page title when only the SVG has a title", ({
-    skip,
-  }) => {
-    const doc = makeDoc("<head></head><body><svg><title>Map</title></svg></body>");
-    const violations = documentTitle.run(doc);
-    skip(violations.length === 0, "The SVG title is mistaken for the page title");
-    expectViolationResults(doc, violations, {
+  it("reports a missing page title when only the SVG has a title", () => {
+    expectViolations(documentTitle, "<head></head><body><svg><title>Map</title></svg></body>", {
       targets: ["html"],
       ruleId: RULE_ID,
       impact: "serious",
+      messageMatches: /missing/i,
     });
   });
 
@@ -62,5 +53,20 @@ describe(RULE_ID, () => {
       documentTitle,
       "<head><title>Routes</title></head><body><svg><title>Map</title></svg></body>",
     );
+  });
+
+  it("accepts a page title parsed in the body after an SVG", () => {
+    expectNoViolations(
+      documentTitle,
+      "<body><svg><title></title></svg><title>Routes</title></body>",
+    );
+  });
+
+  it("ignores a standalone SVG document", () => {
+    const doc = new DOMParser().parseFromString(
+      '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+      "image/svg+xml",
+    );
+    expectNoViolations(documentTitle, doc);
   });
 });

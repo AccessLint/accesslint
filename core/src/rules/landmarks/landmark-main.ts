@@ -1,4 +1,5 @@
 import type { Rule } from "../types";
+import { isComputedHidden } from "../utils/aria";
 import { getSelector, getHtmlSnippet } from "../utils/selector";
 
 export const landmarkMain: Rule = {
@@ -12,7 +13,9 @@ export const landmarkMain: Rule = {
   guidance:
     "The main landmark contains the primary content of the page. Screen readers allow users to jump directly to main content. Use a single <main> element (or role='main') to wrap the central content, excluding headers, footers, and navigation.",
   run(doc) {
-    const mains = doc.querySelectorAll('main, [role="main"]');
+    const mains = Array.from(doc.querySelectorAll('main, [role="main"]')).filter(
+      (el) => !isComputedHidden(el),
+    );
     if (mains.length === 0) {
       return [
         {
@@ -25,15 +28,13 @@ export const landmarkMain: Rule = {
       ];
     }
     if (mains.length > 1) {
-      return Array.from(mains)
-        .slice(1)
-        .map((el) => ({
-          ruleId: "landmarks/landmark-main",
-          selector: getSelector(el),
-          html: getHtmlSnippet(el),
-          impact: "moderate" as const,
-          message: "Page has multiple main landmarks.",
-        }));
+      return mains.slice(1).map((el) => ({
+        ruleId: "landmarks/landmark-main",
+        selector: getSelector(el),
+        html: getHtmlSnippet(el),
+        impact: "moderate" as const,
+        message: "Page has multiple main landmarks.",
+      }));
     }
     return [];
   },
