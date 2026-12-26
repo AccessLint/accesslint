@@ -81,7 +81,7 @@ describe("runAuditAsync", () => {
   it("completes a small audit immediately without scheduling a continuation", async () => {
     const run = vi.fn(() => []);
     const schedule = vi.fn();
-    vi.stubGlobal("scheduler", { yield: schedule });
+    vi.stubGlobal("MessageChannel", schedule);
     const result = runAuditAsync(makeDoc(""), { disabledRules, additionalRules: [custom(run)] });
     expect(run).toHaveBeenCalledOnce();
     expect((await result).ruleCount).toBe(1);
@@ -113,12 +113,9 @@ describe("runAuditAsync", () => {
     };
     const expected = runAudit(doc, options);
     advanceClock();
-    const schedule = vi.fn(async () => {});
-    vi.stubGlobal("scheduler", { yield: schedule });
     const results = await Promise.all(
       [1, 2].map((budgetMs) => runAuditAsync(doc, { ...options, budgetMs })),
     );
-    expect(schedule.mock.calls.length).toBeGreaterThan(4);
     for (const result of results) {
       expect(result).toEqual({ ...expected, timestamp: expect.any(Number) });
       expect(result.violations[0].message).toMatch(/^Contrast /);
@@ -131,8 +128,7 @@ describe("runAuditAsync", () => {
     const doc = makeDoc(caption.repeat(4));
     advanceClock();
     const controller = new AbortController();
-    const schedule = vi.fn(async () => controller.abort(new Error("superseded")));
-    vi.stubGlobal("scheduler", { yield: schedule });
+    const reason = new Error("superseded");
     const run = vi.fn(() => []);
     const options = {
       disabledRules,
@@ -140,10 +136,10 @@ describe("runAuditAsync", () => {
       budgetMs: 1,
       signal: controller.signal,
     };
-    for (let i = 0; i < 2; i++) {
-      await expect(runAuditAsync(doc, options)).rejects.toThrow("superseded");
-    }
-    expect(schedule).toHaveBeenCalledOnce();
+    const pending = runAuditAsync(doc, options);
+    controller.abort(reason);
+    await expect(pending).rejects.toBe(reason);
+    await expect(runAuditAsync(doc, options)).rejects.toBe(reason);
     expect(run).not.toHaveBeenCalled();
   });
 
@@ -162,22 +158,18 @@ describe("runAuditAsync", () => {
     ).rejects.toBe("stop");
   });
 
-  it.each([true, false])(
-    "yields to a task without scheduler when MessageChannel is available = %s",
-    async (channel) => {
-      vi.stubGlobal("scheduler", undefined);
-      if (!channel) vi.stubGlobal("MessageChannel", undefined);
-      advanceClock();
-      const run = vi.fn(() => []);
-      const result = runAuditAsync(makeDoc(""), {
-        disabledRules,
-        additionalRules: [custom(run), custom(run)],
-        budgetMs: 1,
-      });
-      await Promise.resolve();
-      expect(run).toHaveBeenCalledOnce();
-      await result;
-      expect(run).toHaveBeenCalledTimes(2);
-    },
-  );
+  it.each([true, false])("yields to a task with MessageChannel available = %s", async (channel) => {
+    if (!channel) vi.stubGlobal("MessageChannel", undefined);
+    advanceClock();
+    const run = vi.fn(() => []);
+    const result = runAuditAsync(makeDoc(""), {
+      disabledRules,
+      additionalRules: [custom(run), custom(run)],
+      budgetMs: 1,
+    });
+    await Promise.resolve();
+    expect(run).toHaveBeenCalledOnce();
+    await result;
+    expect(run).toHaveBeenCalledTimes(2);
+  });
 });

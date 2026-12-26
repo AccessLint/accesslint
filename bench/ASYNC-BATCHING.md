@@ -5,13 +5,13 @@ Build the base revision and copy its `core/dist/index.iife.js` to a separate pat
 ```sh
 mkdir -p results
 node --import tsx scripts/async-batching.mjs /tmp/base.js ../core/dist/index.iife.js results/sweep.jsonl
-FIXTURES=table REPEATS=40 MODES=sync,async12,channel12,public12 node --import tsx scripts/async-batching.mjs /tmp/base.js ../core/dist/index.iife.js results/table.jsonl
-FIXTURES=table PROBE=1 MODES=async12,channel12 node --import tsx scripts/async-batching.mjs /tmp/base.js ../core/dist/index.iife.js results/probe.jsonl
+FIXTURES=table REPEATS=40 MODES=sync,async12,public12 node --import tsx scripts/async-batching.mjs /tmp/base.js ../core/dist/index.iife.js results/table.jsonl
+FIXTURES=table PROBE=1 MODES=async12,timer12 node --import tsx scripts/async-batching.mjs /tmp/base.js ../core/dist/index.iife.js results/probe.jsonl
 ```
 
 The first line records the browser, viewport, bundle paths, byte sizes and SHA-256 hashes. Set `BASELINE_COMMIT` and `CANDIDATE_COMMIT` to include revision IDs. Choose a new output file for each run. Each subsequent line records one fixture and mode per round. Compare the first and second measurements separately. The runner reverses order each round and uses a fresh offline context per mode. It checks each result against a synchronous baseline on that document after timing.
 
-The two controls are synchronous and manual 12 ms chunks with a zero-delay timer. Candidate modes include sync, manual chunks, and async via `scheduler.yield()`, `MessageChannel` or timers. Numeric suffixes select the budget in milliseconds. Timing hooks wrap the scheduler bindings for that bundle only. Use `public12` to check wall time without the hooks. Report median elapsed time, median blocking time and the nearest-rank p95 of each audit's longest uninterrupted slice. The probe schedules a zero-delay timer immediately before the audit. It measures when another task gets a turn, which can differ from actual input latency.
+The two controls are synchronous and manual 12 ms chunks with a zero-delay timer. Candidate modes include sync, manual chunks, and async via `MessageChannel` or timers. Numeric suffixes select the budget in milliseconds. Timing hooks wrap the scheduler bindings for that bundle only. Use `public12` to check wall time without the hooks. Report median elapsed time, median blocking time and the nearest-rank p95 of each audit's longest uninterrupted slice. The probe schedules a zero-delay timer immediately before the audit. It measures when another task gets a turn, which can differ from actual input latency.
 
 ## Live replay
 

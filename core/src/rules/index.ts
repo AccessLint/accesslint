@@ -399,8 +399,6 @@ export interface AsyncAuditOptions extends AuditOptions {
 }
 
 function yieldToBrowser(): Promise<void> {
-  const { scheduler } = globalThis as { scheduler?: { yield?: () => Promise<void> } };
-  if (scheduler?.yield) return scheduler.yield();
   return new Promise((resolve) => {
     if (typeof MessageChannel === "undefined") {
       setTimeout(resolve, 0);

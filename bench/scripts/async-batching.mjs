@@ -24,13 +24,11 @@ const cases = {
   findings: '<p style="color:#aaa">Details</p>'.repeat(800),
   fields: '<label>Name <input value="Example"></label>'.repeat(350),
 };
-const modes = (process.env.MODES ?? "sync,chunk,async4,async8,async12,channel12,timer12").split(
-  ",",
-);
+const modes = (process.env.MODES ?? "sync,chunk,async4,async8,async12,timer12").split(",");
 assert.ok(Number.isInteger(repeats) && repeats > 0);
 assert.ok(Number.isInteger(budget) && budget > 0);
 for (const mode of modes) {
-  assert.match(mode, /^(sync|chunk|(async|public|channel|timer)[1-9]\d*)$/);
+  assert.match(mode, /^(sync|chunk|(async|public|timer)[1-9]\d*)$/);
 }
 const bundles = [basePath, candidatePath].map((path) => {
   const code = readFileSync(path, "utf8");
@@ -65,13 +63,6 @@ async function compare({ order, live, probe, balanced }) {
       callback();
     }, delay);
   };
-  const scheduler = {
-    async yield() {
-      pause();
-      await window.scheduler.yield();
-      resume();
-    },
-  };
   const reference = window.auditFactory0({ CSS }, setTimeout, MessageChannel);
   class TimedChannel extends MessageChannel {
     constructor() {
@@ -80,15 +71,12 @@ async function compare({ order, live, probe, balanced }) {
       this.port1.addEventListener("message", resume);
     }
   }
-  const fallback = order.some((mode) => mode.startsWith("timer") || mode.startsWith("channel"));
   const native = order.some((mode) => mode.startsWith("public"));
+  const fallback = order.some((mode) => mode.startsWith("timer"));
   const candidate = window.auditFactory1(
-    {
-      CSS,
-      scheduler: fallback ? undefined : native ? window.scheduler : scheduler,
-    },
-    timer,
-    order.some((mode) => mode.startsWith("timer")) ? undefined : TimedChannel,
+    { CSS },
+    native ? setTimeout : timer,
+    fallback ? undefined : native ? MessageChannel : TimedChannel,
   );
   const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
   let unstable = false;
