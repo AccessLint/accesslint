@@ -1,13 +1,6 @@
 import type { Rule, Violation, AuditResult, DiffResult } from "./types";
 import { getTestMetadata } from "../metadata";
-import {
-  clearAriaHiddenCache,
-  clearComputedRoleCache,
-  clearAccessibleNameCache,
-} from "./utils/aria";
-import { clearAriaAttrAuditCache } from "./aria/aria-attr-audit";
-import { clearColorCaches } from "./utils/color";
-import { clearSelectorCache } from "./utils/selector";
+import { clearAllCaches, createAuditScope } from "./utils/audit-cache";
 import { applyLocale, translateViolations } from "../i18n/registry";
 
 /**
@@ -324,8 +317,11 @@ export function getActiveRules(options?: AuditOptions): Rule[] {
  * Call processChunk() repeatedly (e.g. via setTimeout) to avoid long tasks.
  */
 export function createChunkedAudit(doc: Document, options?: AuditOptions): ChunkedAudit {
-  clearAllCaches();
+  return createAuditSession(doc, options);
+}
 
+function createAuditSession(doc: Document, options?: AuditOptions) {
+  const inAudit = createAuditScope();
   const activeRules = getActiveRules(options);
   const locale = options?.locale;
   const violations: Violation[] = [];
@@ -333,20 +329,27 @@ export function createChunkedAudit(doc: Document, options?: AuditOptions): Chunk
   let index = 0;
 
   return {
+    ruleCount: activeRules.length,
     processChunk(budgetMs: number) {
-      const start = performance.now();
-      while (index < activeRules.length) {
-        const rule = activeRules[index];
-        try {
-          const result = rule.run(doc, options);
-          for (let i = 0; i < result.length; i++) violations.push(result[i]);
-        } catch (e) {
-          skippedRules.push({ ruleId: rule.id, error: e instanceof Error ? e.message : String(e) });
+      return inAudit(() => {
+        const start = budgetMs === Infinity ? 0 : performance.now();
+        while (index < activeRules.length) {
+          const rule = activeRules[index];
+          try {
+            const result = rule.run(doc, options);
+            for (let i = 0; i < result.length; i++) violations.push(result[i]);
+          } catch (e) {
+            skippedRules.push({
+              ruleId: rule.id,
+              error: e instanceof Error ? e.message : String(e),
+            });
+          }
+          index++;
+          if (budgetMs !== Infinity && performance.now() - start >= budgetMs) break;
         }
-        index++;
-        if (performance.now() - start >= budgetMs) break;
-      }
-      return index < activeRules.length;
+        if (index === activeRules.length) clearAllCaches();
+        return index < activeRules.length;
+      });
     },
     getViolations() {
       backfillElements(violations, doc);
@@ -358,40 +361,19 @@ export function createChunkedAudit(doc: Document, options?: AuditOptions): Chunk
   };
 }
 
-export function clearAllCaches(): void {
-  clearAriaHiddenCache();
-  clearComputedRoleCache();
-  clearAccessibleNameCache();
-  clearColorCaches();
-  clearAriaAttrAuditCache();
-  clearSelectorCache();
-}
+export { clearAllCaches };
 
 export function runAudit(doc: Document, options?: AuditOptions): AuditResult {
-  clearAllCaches();
-
-  const activeRules = getActiveRules(options);
-  const locale = options?.locale;
-  const violations: Violation[] = [];
-  const skippedRules: { ruleId: string; error: string }[] = [];
-  for (const rule of activeRules) {
-    try {
-      const result = rule.run(doc, options);
-      for (let i = 0; i < result.length; i++) violations.push(result[i]);
-    } catch (e) {
-      skippedRules.push({ ruleId: rule.id, error: e instanceof Error ? e.message : String(e) });
-    }
-  }
-  backfillElements(violations, doc);
-  const { testEngine, testEnvironment } = getTestMetadata(doc);
+  const audit = createAuditSession(doc, options);
+  audit.processChunk(Infinity);
+  const violations = audit.getViolations();
   return {
     url: doc.location?.href ?? "",
     timestamp: Date.now(),
-    testEngine,
-    testEnvironment,
-    violations: locale ? translateViolations(violations, locale) : violations,
-    ruleCount: activeRules.length,
-    skippedRules,
+    ...getTestMetadata(doc),
+    violations,
+    ruleCount: audit.ruleCount,
+    skippedRules: audit.getSkippedRules(),
   };
 }
 

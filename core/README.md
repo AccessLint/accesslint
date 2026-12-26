@@ -188,6 +188,8 @@ import { version } from "@accesslint/core";
 
 Create a chunked audit that processes rules in time-boxed batches to avoid long tasks.
 
+Each audit reuses its own DOM and style calculations across chunks. Keep the document stable while an audit runs. If the content changes, stop scheduling that audit and start a new one.
+
 ```js
 const audit = createChunkedAudit(document, { includeAAA: true });
 

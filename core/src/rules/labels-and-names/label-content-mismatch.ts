@@ -1,7 +1,7 @@
 import type { Rule } from "../types";
 import { checkElements } from "../define-rule";
 import { getAccessibleName, isAriaHidden, isComputedHidden, getVisibleText } from "../utils/aria";
-import { findExplicitLabel } from "./form-constants";
+import { findExplicitLabel } from "../utils/labels";
 
 // ACT rule 2ee8b8's label-in-name algorithm: case fold, apply compatibility
 // normalization, then replace every character that is not a letter or a digit

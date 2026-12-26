@@ -1,9 +1,40 @@
 import { composedParent, getWindow } from "./dom";
 import { parseColorFunction } from "./color-spaces";
+import { auditCache, clearAuditCache } from "./audit-cache";
 
-let _computedStyleCache = new WeakMap<Element, CSSStyleDeclaration>();
-let _effectiveBgCache = new WeakMap<Element, [number, number, number] | null>();
-let _overImageCache = new WeakMap<Element, boolean>();
+type RGB = [number, number, number];
+
+const styles = auditCache<Element, CSSStyleDeclaration>({ standalone: true });
+const backgrounds = auditCache<Element, RGB | null>({ standalone: true });
+const overImage = auditCache<Element, boolean>({ standalone: true });
+
+const inheritedCaches: (() => unknown)[] = [];
+
+export function inheritedStyle<T>(read: (el: Element) => T | undefined, fallback: T) {
+  const values = auditCache<Element, T>();
+  inheritedCaches.push(values);
+  return function resolve(el: Element): T {
+    const cache = values();
+    const path: Element[] = [];
+    let result = fallback;
+    for (let current: Element | null = el; current; current = composedParent(current)) {
+      const cached = cache?.get(current);
+      if (cached !== undefined) {
+        result = cached;
+        break;
+      }
+      if (cache) path.push(current);
+      const own = read(current);
+      if (own !== undefined) {
+        result = own;
+        break;
+      }
+    }
+    if (cache) for (const node of path) cache.set(node, result);
+    return result;
+  };
+}
+
 // null = not yet tested; real browsers return 'none', DOM-only runtimes return '' (unimplemented)
 let _pseudoElementStylesSupported: boolean | null = null;
 
@@ -24,17 +55,19 @@ export function supportsPseudoElementStyles(): boolean {
 }
 
 export function clearColorCaches(): void {
-  _computedStyleCache = new WeakMap();
-  _effectiveBgCache = new WeakMap();
-  _overImageCache = new WeakMap();
+  clearAuditCache(styles);
+  clearAuditCache(backgrounds);
+  clearAuditCache(overImage);
+  for (const cache of inheritedCaches) clearAuditCache(cache);
 }
 
 export function getCachedComputedStyle(el: Element): CSSStyleDeclaration {
-  let style = _computedStyleCache.get(el);
+  const cache = styles();
+  let style = cache.get(el);
   if (style) return style;
   const win = getWindow(el);
   style = win ? win.getComputedStyle(el) : getComputedStyle(el);
-  _computedStyleCache.set(el, style);
+  cache.set(el, style);
   return style;
 }
 
@@ -145,81 +178,65 @@ export function compositeColors(
   ];
 }
 
-export function getEffectiveBackgroundColor(el: Element): [number, number, number] | null {
-  const cached = _effectiveBgCache.get(el);
-  if (cached !== undefined) return cached;
-
-  const result = _computeEffectiveBg(el);
-  _effectiveBgCache.set(el, result);
-  return result;
+interface BackgroundLayer {
+  element: Element;
+  overlay?: { color: RGB; alpha: number };
 }
 
 /**
  * Composite a stack of semi-transparent layers (outermost first) over a base color.
  */
-function _compositeStack(
-  layers: { color: [number, number, number]; alpha: number }[],
-  base: [number, number, number],
-): [number, number, number] {
+function compositeStack(
+  layers: BackgroundLayer[],
+  base: RGB | null,
+  cache: WeakMap<Element, RGB | null>,
+): RGB | null {
   let result = base;
   // Apply layers from outermost (bottom of stack) to innermost (top of stack)
   for (let i = layers.length - 1; i >= 0; i--) {
-    result = compositeColors(layers[i].color, result, layers[i].alpha);
+    const { element, overlay } = layers[i];
+    if (result && overlay) result = compositeColors(overlay.color, result, overlay.alpha);
+    cache.set(element, result);
   }
   return result;
 }
 
-function _computeEffectiveBg(el: Element): [number, number, number] | null {
-  const layers: { color: [number, number, number]; alpha: number }[] = [];
-  let current: Element | null = el;
-
-  while (current) {
+export function getEffectiveBackgroundColor(el: Element): RGB | null {
+  const cache = backgrounds();
+  const layers: BackgroundLayer[] = [];
+  for (let current: Element | null = el; current; current = composedParent(current)) {
+    const cached = cache.get(current);
+    if (cached !== undefined) return compositeStack(layers, cached, cache);
+    const layer: BackgroundLayer = { element: current };
+    layers.push(layer);
     const style = getCachedComputedStyle(current);
     const bgImg = style.backgroundImage;
     if (bgImg && bgImg !== "none" && bgImg !== "initial") {
       // A gradient paints on top of the element's own backgroundColor, so that
       // color is not what shows behind the text. Return null so the caller
       // evaluates the gradient stops instead.
-      if (bgImg.includes("gradient(")) return null;
+      if (bgImg.includes("gradient(")) return compositeStack(layers, null, cache);
       // Background image found — composite accumulated layers over
       // the solid backgroundColor if available, otherwise return null.
       const bg = style.backgroundColor;
-      if (bg && bg !== "transparent" && bg !== "rgba(0, 0, 0, 0)" && bg !== "rgba(0 0 0 / 0)") {
-        const base = parseColor(bg);
-        if (base) {
-          return layers.length > 0 ? _compositeStack(layers, base) : base;
-        }
-      }
-      return null;
+      const base = bg && !isTransparent(bg) ? parseColor(bg) : null;
+      return compositeStack(layers, base, cache);
     }
     const bg = style.backgroundColor;
     // Skip fully transparent
-    if (bg === "transparent" || bg === "rgba(0, 0, 0, 0)" || bg === "rgba(0 0 0 / 0)") {
-      current = composedParent(current);
-      continue;
-    }
+    if (isTransparent(bg)) continue;
     const alpha = parseColorAlpha(bg);
     // Skip nearly transparent (< 1% opacity)
-    if (alpha < 0.01) {
-      current = composedParent(current);
-      continue;
-    }
+    if (alpha < 0.01) continue;
     const color = parseColor(bg);
-    if (!color) {
-      current = composedParent(current);
-      continue;
-    }
+    if (!color) continue;
     // Opaque background — composite any accumulated layers over it and return
-    if (alpha >= 1) {
-      return layers.length > 0 ? _compositeStack(layers, color) : color;
-    }
+    if (alpha >= 1) return compositeStack(layers, color, cache);
     // Semi-transparent — accumulate for compositing
-    layers.push({ color, alpha });
-    current = composedParent(current);
+    layer.overlay = { color, alpha };
   }
   // Default to white; composite any accumulated layers over it
-  const white: [number, number, number] = [255, 255, 255];
-  return layers.length > 0 ? _compositeStack(layers, white) : white;
+  return compositeStack(layers, [255, 255, 255], cache);
 }
 
 /**
@@ -317,10 +334,11 @@ const MEDIA = "img, picture, video, svg";
  * within a shared positioning context — the common hero/card overlay pattern.
  */
 export function mayBeOverImage(el: Element): boolean {
-  const cached = _overImageCache.get(el);
+  const cache = overImage();
+  const cached = cache.get(el);
   if (cached !== undefined) return cached;
   const result = _checkOverImage(el);
-  _overImageCache.set(el, result);
+  cache.set(el, result);
   return result;
 }
 
@@ -483,40 +501,38 @@ export function getAccumulatedOpacity(el: Element, groups?: OpacityGroup[]): num
   return opacity;
 }
 
-export function hasPseudoElementBackground(el: Element): boolean {
-  if (!supportsPseudoElementStyles()) return false;
-  let current: Element | null = el;
-  while (current) {
-    for (const pseudo of ["::before", "::after"] as const) {
-      try {
-        const win = getWindow(current);
-        const ps = win ? win.getComputedStyle(current, pseudo) : getComputedStyle(current, pseudo);
-        const content = ps.content;
-        // No pseudo-element if generated content is absent.
-        // An empty string can still render a visual background.
-        if (!content || content === "none" || content === "normal") continue;
-        // Check for non-transparent background color
-        const bgColor = ps.backgroundColor;
-        if (bgColor && !isTransparent(bgColor) && parseColorAlpha(bgColor) >= 0.1) return true;
-        // Check for background image
-        const bgImg = ps.backgroundImage;
-        if (bgImg && bgImg !== "none" && bgImg !== "initial") return true;
-        // Check for absolute/fixed positioning with meaningful dimensions
-        const pos = ps.position;
-        if (pos === "absolute" || pos === "fixed") {
-          const w = parseFloat(ps.width);
-          const h = parseFloat(ps.height);
-          if (w > 1 && h > 1) return true;
-        }
-      } catch {
-        // Some DOM-only environments don't support pseudo-element styles
+const pseudoBackground = inheritedStyle<boolean>((current) => {
+  for (const pseudo of ["::before", "::after"] as const) {
+    try {
+      const win = getWindow(current);
+      const ps = win ? win.getComputedStyle(current, pseudo) : getComputedStyle(current, pseudo);
+      const content = ps.content;
+      // No pseudo-element if generated content is absent.
+      // An empty string can still render a visual background.
+      if (!content || content === "none" || content === "normal") continue;
+      // Check for non-transparent background color
+      const bgColor = ps.backgroundColor;
+      if (bgColor && !isTransparent(bgColor) && parseColorAlpha(bgColor) >= 0.1) return true;
+      // Check for background image
+      const bgImg = ps.backgroundImage;
+      if (bgImg && bgImg !== "none" && bgImg !== "initial") return true;
+      // Check for absolute/fixed positioning with meaningful dimensions
+      const pos = ps.position;
+      if (pos === "absolute" || pos === "fixed") {
+        const w = parseFloat(ps.width);
+        const h = parseFloat(ps.height);
+        if (w > 1 && h > 1) return true;
       }
+    } catch {
+      // Some DOM-only environments don't support pseudo-element styles
     }
-    // Stop at the nearest opaque background ancestor
-    const style = getCachedComputedStyle(current);
-    const bg = style.backgroundColor;
-    if (bg && !isTransparent(bg) && parseColorAlpha(bg) >= 1) break;
-    current = composedParent(current);
   }
-  return false;
+  // Stop at the nearest opaque background ancestor
+  const style = getCachedComputedStyle(current);
+  const bg = style.backgroundColor;
+  if (bg && !isTransparent(bg) && parseColorAlpha(bg) >= 1) return false;
+}, false);
+
+export function hasPseudoElementBackground(el: Element): boolean {
+  return supportsPseudoElementStyles() && pseudoBackground(el);
 }

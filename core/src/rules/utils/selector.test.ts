@@ -1,4 +1,5 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
+import { createAuditScope } from "./audit-cache";
 import { getSelector, clearSelectorCache } from "./selector";
 import { makeDoc } from "../../test-helpers";
 
@@ -17,6 +18,25 @@ function expectResolvable(doc: Document, elements: Iterable<Element>): string[] 
 }
 
 describe("getSelector uniqueness", () => {
+  it("indexes each sibling type independently and refreshes positions for the next audit", () => {
+    const doc = makeDoc(`<main><p>A</p><button>X</button><p>B</p><p>C</p></main>`);
+    const main = doc.querySelector("main")!;
+    const [first, button, second, third] = main.children;
+    const reads = vi.spyOn(main, "children", "get");
+    const audit = createAuditScope();
+    expect(audit(() => getSelector(second))).toBe("main > p:nth-of-type(2)");
+    expect(audit(() => expectResolvable(doc, [first, button, third]))).toEqual([
+      "main > p:nth-of-type(1)",
+      "main > button",
+      "main > p:nth-of-type(3)",
+    ]);
+    expect(reads).toHaveBeenCalledTimes(1);
+
+    main.prepend(third);
+    const nextAudit = createAuditScope();
+    expect(nextAudit(() => getSelector(third))).toBe("main > p:nth-of-type(1)");
+  });
+
   it("disambiguates siblings that share an anchor attribute value", () => {
     const doc = makeDoc(
       `<nav>
