@@ -63,7 +63,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@accesslint/core": "workspace:*",
+    "@accesslint/core": ">=0.21.0 <1.0.0",
     "@accesslint/heal-diff": "workspace:*"
   },
   "devDependencies": {

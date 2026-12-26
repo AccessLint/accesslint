@@ -40,7 +40,7 @@
     "prepublishOnly": "bun run build"
   },
   "dependencies": {
-    "@accesslint/core": "workspace:*"
+    "@accesslint/core": ">=0.21.0 <1.0.0"
   },
   "devDependencies": {
     "@accesslint/matchers-internal": "workspace:*",

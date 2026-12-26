@@ -25,6 +25,8 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+const CORE = "@accesslint/core";
+const CORE_RANGE = /^>=(0\.\d+\.\d+) <1\.0\.0$/;
 const SECTIONS = ["dependencies", "devDependencies", "peerDependencies"];
 /** Sections a consumer actually installs, and so the ones the invariants cover. */
 const PUBLISHED_SECTIONS = ["dependencies", "peerDependencies"];
@@ -59,14 +61,17 @@ for (const section of SECTIONS) {
 }
 
 writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + "\n");
-console.log(`Pinned workspace deps in ${packageDir}/package.json`);
+console.log(`Prepared workspace deps in ${packageDir}/package.json`);
 
 const failures = [];
 
 for (const section of PUBLISHED_SECTIONS) {
   for (const [name, range] of Object.entries(pkg[section] ?? {})) {
     if (!name.startsWith("@accesslint/")) continue;
-    if (!EXACT_VERSION.test(range)) {
+    if (name === CORE) {
+      if (!CORE_RANGE.test(range))
+        failures.push(`${section}.${name} must allow patch and minor updates, got "${range}".`);
+    } else if (!EXACT_VERSION.test(range)) {
       failures.push(
         `${section}.${name} is "${range}", not an exact version. ` +
           `On 0.x a caret pins the minor, so fixes in later minors never reach consumers.`,
@@ -90,10 +95,11 @@ function publishedDependencies(name, version) {
 
 if (skipRegistryCheck) {
   console.log("Skipping registry diamond check (--skip-registry-check)");
-} else {
+} else if (failures.length === 0) {
   const ours = pkg.dependencies ?? {};
-  for (const [name, version] of Object.entries(ours)) {
+  for (const [name, range] of Object.entries(ours)) {
     if (!name.startsWith("@accesslint/")) continue;
+    const version = name === CORE ? CORE_RANGE.exec(range)[1] : range;
     const theirs = publishedDependencies(name, version);
     if (theirs === null) {
       failures.push(
@@ -105,7 +111,13 @@ if (skipRegistryCheck) {
     for (const [shared, theirVersion] of Object.entries(theirs)) {
       if (!shared.startsWith("@accesslint/")) continue;
       const ourVersion = ours[shared];
-      if (ourVersion && ourVersion !== theirVersion) {
+      if (!ourVersion || ourVersion === theirVersion) continue;
+      if (shared === CORE) {
+        failures.push(
+          `${pkg.name} requires ${CORE}@${ourVersion} but ${name}@${version} requires ${theirVersion}. ` +
+            `Release ${name} with the same Core range first.`,
+        );
+      } else {
         failures.push(
           `${pkg.name} pins ${shared}@${ourVersion} but ${name}@${version} pins ` +
             `${shared}@${theirVersion}. npm would install both copies. ` +

@@ -4,32 +4,22 @@ Each package publishes from its own tag. Pushing `mcp/v0.11.0` runs
 `.github/workflows/publish-mcp.yml`, which builds, tests, pins dependencies,
 and publishes to npm.
 
-## Order matters
+## Dependency versions and release order
 
-Publish in dependency order, bottom up:
+Declare `"@accesslint/core": ">=0.21.0 <1.0.0"` directly in each consumer's
+`package.json`. Bun links the local Core workspace when its version satisfies
+this range. npm users can take patch and minor updates up to the next major.
+A caret on a `0.x` version would exclude the next minor.
 
-```
-core  →  chrome  →  cli  →  mcp
-```
+Keep `workspace:*` for other AccessLint dependencies. The release script
+pins those to exact versions. It checks that the minimum Core version is
+published and that packages sharing Core declare the same range.
 
-Everything else (`jest`, `vitest`, `playwright`, `report`, `source`,
-`storybook-addon`) depends only on `core`, so it can go any time after `core`.
+Publish CLI before MCP and Vitest before the Storybook addon. For the first
+release with ranges, publish CLI and Vitest with the new range before
+publishing their consumers. Existing npm releases retain their original pins.
 
-The reason is that dependencies are pinned to **exact** versions at publish
-time. If `mcp` pins `core@0.21.0` but the `cli` it also pins was published
-against `core@0.16.0`, npm installs both copies. The engine that runs the audit
-is then a different build from the one supplying rule metadata, which silently
-drops fields from output and lets rules slip past `rules` and `wcag`
-allow-lists.
-
-`scripts/prepare-publish.mjs` runs in every publish workflow and fails the
-build when that would happen, naming the package to release first. It also
-fails on any `@accesslint/*` dependency left as a range, because on a `0.x`
-version a caret pins the minor: `@accesslint/mcp@0.10.0` shipped
-`cli: ^0.10.0` and stayed on the one CLI release with the Windows path bug for
-six weeks after the fix went out, which is [AccessLint/skills#8].
-
-Run it locally before tagging to see what the workflow will see:
+Run the publish check locally before tagging to see what the workflow will see:
 
 ```sh
 node scripts/prepare-publish.mjs mcp
@@ -55,5 +45,3 @@ git tag cli/v0.13.0 && git push origin cli/v0.13.0
 
 Use `npm pkg set version`, not `npm version` — the latter exits 1 on this bun
 workspace because it chokes on `workspace:*` while installing.
-
-[AccessLint/skills#8]: https://github.com/AccessLint/skills/issues/8
