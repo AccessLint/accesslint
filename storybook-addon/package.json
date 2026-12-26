@@ -125,9 +125,7 @@
   },
   "devDependencies": {
     "@types/react": "^19.2.14",
-    "@types/react-dom": "^19.2.3",
     "react": "^18.2.0",
-    "react-dom": "^18.2.0",
     "storybook": "^10.2.0",
     "tsdown": "^0.21.9",
     "typescript": "^5.7.0",

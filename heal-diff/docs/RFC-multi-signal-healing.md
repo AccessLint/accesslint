@@ -10,7 +10,7 @@ Snapshot baselines identify accessibility violations by `ruleId + selector`. Und
 
 - LLM-based disambiguation. Deterministic first.
 - Perfect tree-edit-distance recovery. Too expensive for the value.
-- Cross-snapshot orchestration. Follow-up in `@accesslint/report`.
+- Cross-snapshot orchestration.
 
 ## Design patterns
 
@@ -72,7 +72,7 @@ Names are content-addressed: the first 8 hex of `htmlFingerprint` is part of the
 
 ### 6. Grouping collapses root causes
 
-The same shared component (e.g. a broken `Avatar`) often produces N violations with identical `htmlFingerprint`. `diff()` accepts a `grouping.by` config (defaults: `["anchor", "htmlFingerprint"]`) and exposes `newGroups`, `fixedGroups`, `likelyMovedGroups` on the result. Failure output renders one headline per group with a collapsed detail list, so "12 violations across 3 root causes" beats 12 separate error blocks. Cross-snapshot grouping is a follow-up in `@accesslint/report`.
+The same shared component (e.g. a broken `Avatar`) often produces N violations with identical `htmlFingerprint`. `diff()` accepts a `grouping.by` config (defaults: `["anchor", "htmlFingerprint"]`) and exposes `newGroups`, `fixedGroups`, `likelyMovedGroups` on the result. Failure output renders one headline per group with a collapsed detail list, so "12 violations across 3 root causes" beats 12 separate error blocks.
 
 ### 7. Diff engine lives in its own package
 
@@ -130,5 +130,5 @@ Held open pending data. Proposed investigation: instrument the anchor-heal path 
 ## Open questions
 
 - Visual fingerprint (`dHash` of screenshot bytes) is not yet matching — we store the PNG but skip the perceptual hash. Straightforward follow-up once an image-library decision is made.
-- Cross-snapshot grouping (same shared component across `login`, `home`, `profile` snapshots) needs an orchestrator layer. Candidate home: `@accesslint/report`.
+- Cross-snapshot grouping (same shared component across `login`, `home`, `profile` snapshots) needs an orchestrator layer.
 - LLM polish for `likelyMoved` disambiguation is explicitly out of scope this pass but sits cleanly on top of the deterministic signal data.

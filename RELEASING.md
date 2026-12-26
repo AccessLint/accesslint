@@ -12,7 +12,7 @@ Publish in dependency order, bottom up:
 core  →  chrome  →  cli  →  mcp
 ```
 
-Everything else (`jest`, `vitest`, `playwright`, `report`, `source`,
+Everything else (`jest`, `vitest`, `playwright`, `source`,
 `storybook-addon`) depends only on `core`, so it can go any time after `core`.
 
 The reason is that dependencies are pinned to **exact** versions at publish
