@@ -1,6 +1,6 @@
 import type { Rule, Fixability, FixSuggestion } from "../types";
 import { getSelector, getHtmlSnippet } from "../utils/selector";
-import { getAccessibleName, isAriaHidden, isComputedHidden, isInShadowDOM } from "../utils/aria";
+import { getAccessibleName, isAriaHidden, isHiddenForAria, isInShadowDOM } from "../utils/aria";
 
 export function createNameRule(opts: {
   id: string;
@@ -33,8 +33,7 @@ export function createNameRule(opts: {
       const violations = [];
 
       for (const el of doc.querySelectorAll(opts.selector)) {
-        if (isAriaHidden(el)) continue;
-        if (opts.checkComputedHidden && isComputedHidden(el)) continue;
+        if (opts.checkComputedHidden ? isHiddenForAria(el) : isAriaHidden(el)) continue;
         if (opts.checkShadowDOM && isInShadowDOM(el)) continue;
 
         // Check if role matches (if roleSet provided)

@@ -1,6 +1,6 @@
 import type { Rule } from "../types";
 import { getSelector, getHtmlSnippet } from "../utils/selector";
-import { isAriaHidden } from "../utils/aria";
+import { isHiddenForAria } from "../utils/aria";
 
 // Focusable elements selector
 const FOCUSABLE_SELECTOR = [
@@ -73,10 +73,8 @@ export const presentationRoleConflict: Rule = {
 
     // Elements with explicit presentation/none role
     for (const el of doc.querySelectorAll('[role="presentation"], [role="none"]')) {
-      if (isAriaHidden(el)) continue;
-
       const issues = getConflictIssues(el);
-      if (issues.length > 0) {
+      if (issues.length > 0 && !isHiddenForAria(el)) {
         violations.push({
           ruleId: "aria/presentation-role-conflict",
           selector: getSelector(el),
@@ -95,12 +93,11 @@ export const presentationRoleConflict: Rule = {
     // Elements with implicit presentation role: <img alt="">
     // Per ARIA in HTML, <img alt=""> has implicit role "presentation"
     for (const img of doc.querySelectorAll('img[alt=""]')) {
-      if (isAriaHidden(img)) continue;
       // Skip if already has an explicit role (handled above or not decorative)
       if (img.hasAttribute("role")) continue;
 
       const issues = getConflictIssues(img);
-      if (issues.length > 0) {
+      if (issues.length > 0 && !isHiddenForAria(img)) {
         violations.push({
           ruleId: "aria/presentation-role-conflict",
           selector: getSelector(img),

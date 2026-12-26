@@ -112,6 +112,26 @@ describe(RULE_ID, () => {
     );
   });
 
+  it("reports each prohibited generic attribute once", () => {
+    const violations = expectViolations(
+      ariaProhibitedAttr,
+      '<div role="generic" aria-label="Name" aria-roledescription="Item" aria-disabled="true"></div>',
+      { count: 3 },
+    );
+    expect(violations.map((violation) => violation.fix)).toEqual([
+      { type: "remove-attribute", attribute: "aria-label" },
+      { type: "remove-attribute", attribute: "aria-roledescription" },
+      { type: "remove-attribute", attribute: "aria-disabled" },
+    ]);
+  });
+
+  it("allows a role description on a status region", () => {
+    expectNoViolations(
+      ariaProhibitedAttr,
+      '<div role="status" aria-roledescription="Progress">Ready</div>',
+    );
+  });
+
   it("allows a description on a paragraph", () => {
     expectNoViolations(
       ariaProhibitedAttr,
