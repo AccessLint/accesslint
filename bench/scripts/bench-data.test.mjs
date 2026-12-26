@@ -113,6 +113,8 @@ for (const [name, change] of [
   ["mismatched ranks", ({ sample }) => sample[0].rank++],
   ["invalid provenance", (input) => (input.commit = "deadbeef")],
   ["mixed environments", ({ results }) => delete results[0].versions.ubuntu],
+  ["evidence run", ({ summary }) => (summary.evidenceEnabled = true)],
+  ["evidence shard", ({ results }) => (results[0].evidenceEnabled = true)],
   ["unsafe versions", ({ summary }) => (summary.versions.axe = "</script>")],
   ["unsafe rule IDs", ({ results }) => (results[0].criteriaDetail[0].axeRuleIds[0] = "</script>")],
   ["invalid timing", ({ results }) => (results[0].alTimeMs = -1)],

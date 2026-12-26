@@ -1,7 +1,7 @@
 import { createWriteStream, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import type { SiteResult, CriterionConcordance, BenchOptions } from "./types.js";
+import type { SiteAudit, SiteResult, CriterionConcordance, BenchOptions } from "./types.js";
 
 export class JsonlWriter {
   private stream: ReturnType<typeof createWriteStream>;
@@ -11,7 +11,7 @@ export class JsonlWriter {
     this.stream = createWriteStream(filePath, { flags: "w" });
   }
 
-  write(result: SiteResult): void {
+  write(result: SiteAudit): void {
     this.stream.write(JSON.stringify(result) + "\n");
   }
 
@@ -67,6 +67,8 @@ export function buildPerfStats(times: number[]): PerfStats {
  */
 export interface AggregateSummary {
   versions?: SiteResult["versions"];
+  evidenceEnabled: boolean;
+  overlap?: ReturnType<typeof summarizeOverlap>;
   totalSites: number;
   okSites: number;
   errorSites: number;
@@ -82,12 +84,46 @@ function bothAuditsSucceeded(result: SiteResult): boolean {
   return result.status === "ok" && result.axeStatus === "ok" && result.alStatus === "ok";
 }
 
-function testedVersions(results: SiteResult[]) {
+function runMetadata(results: SiteResult[]) {
   const versions = results[0]?.versions;
+  const evidenceEnabled = results[0]?.evidenceEnabled ?? false;
+  if (results.some((result) => (result.evidenceEnabled ?? false) !== evidenceEnabled)) {
+    throw new Error("Cannot combine benchmark runs with different evidence settings");
+  }
   if (results.some((result) => !isDeepStrictEqual(result.versions, versions))) {
     throw new Error("Cannot combine benchmark results with different tested versions");
   }
-  return versions;
+  return { versions, evidenceEnabled };
+}
+
+function summarizeOverlap(results: SiteResult[]) {
+  const pageCriteria = { both: 0, axeOnly: 0, alOnly: 0 };
+  const elements = { both: 0, axeOnly: 0, alOnly: 0 };
+  const unmapped = { axe: 0, accesslint: 0 };
+  const unresolvedNodes = { axe: 0, accesslint: 0 };
+  for (const { criteriaDetail, ruleCounts, unresolvedNodes: missing } of results) {
+    if (!ruleCounts || !missing) return undefined;
+    const axeRules = new Set(criteriaDetail.flatMap((d) => d.axeRuleIds));
+    const alRules = new Set(criteriaDetail.flatMap((d) => d.alRuleIds));
+    for (const [id, count] of Object.entries(ruleCounts.axe)) {
+      if (!axeRules.has(id)) unmapped.axe += count;
+    }
+    for (const [id, count] of Object.entries(ruleCounts.accesslint)) {
+      if (!alRules.has(id)) unmapped.accesslint += count;
+    }
+    unresolvedNodes.axe += missing.axe;
+    unresolvedNodes.accesslint += missing.accesslint;
+    for (const d of criteriaDetail) {
+      if (d.axeElementCount == null || d.alElementCount == null) return undefined;
+      if (d.axeFound && d.alFound) pageCriteria.both++;
+      else if (d.axeFound) pageCriteria.axeOnly++;
+      else pageCriteria.alOnly++;
+      elements.both += d.elementIntersection;
+      elements.axeOnly += d.axeElementCount - d.elementIntersection;
+      elements.alOnly += d.alElementCount - d.elementIntersection;
+    }
+  }
+  return { pageCriteria, elements, unmapped, unresolvedNodes };
 }
 
 export function buildAggregateSummary(
@@ -97,7 +133,8 @@ export function buildAggregateSummary(
   const ok = results.filter(bothAuditsSucceeded);
   if (!ok.length) throw new Error("No sites completed both audits");
   return {
-    versions: testedVersions(results),
+    ...runMetadata(results),
+    overlap: summarizeOverlap(ok),
     totalSites: results.length,
     okSites: ok.length,
     errorSites: results.length - ok.length,
@@ -121,7 +158,8 @@ export function printSummary(
   console.log(`  Web Benchmark Summary`);
   console.log("=".repeat(70));
 
-  const versions = testedVersions(results);
+  const { versions, evidenceEnabled } = runMetadata(results);
+  if (evidenceEnabled) console.log("  Evidence enabled, including full axe incomplete results");
   if (versions) {
     console.log(`  axe-core ${versions.axe}, @accesslint/core ${versions.accesslint}`);
     console.log(

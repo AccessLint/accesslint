@@ -19,6 +19,10 @@ on:
         description: "Deterministic sampling seed"
         default: "42"
         type: string
+      evidence:
+        description: "Save selectors, page snippets, and review results in separate artifacts"
+        default: false
+        type: boolean
   workflow_run:
     # Re-benchmark after every successful @accesslint/core publish so perf
     # regressions land on the workflow summary without anyone remembering
@@ -36,6 +40,7 @@ env:
   BENCH_CONCURRENCY: ${{ github.event.inputs.concurrency || '5' }}
   BENCH_TIMEOUT: ${{ github.event.inputs.timeout || '15000' }}
   BENCH_SEED: ${{ github.event.inputs.seed || '42' }}
+  BENCH_EVIDENCE: ${{ github.event.inputs.evidence || 'false' }}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -99,6 +104,11 @@ jobs:
         working-directory: bench
         run: bunx playwright install --with-deps chromium
 
+      - name: Verify benchmark evidence
+        if: matrix.shard == 1
+        working-directory: bench
+        run: bun run test:browser
+
       - uses: actions/download-artifact@v8
         with:
           name: web-bench-sample
@@ -125,6 +135,14 @@ jobs:
         with:
           name: web-bench-shard-${{ matrix.shard }}
           path: bench/results/web-bench-shard-${{ matrix.shard }}.jsonl
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        if: env.BENCH_EVIDENCE == 'true'
+        with:
+          name: web-bench-evidence-${{ matrix.shard }}
+          path: bench/results/web-bench-shard-${{ matrix.shard }}.jsonl.evidence.jsonl
+          retention-days: 7
           if-no-files-found: error
 
   aggregate:
@@ -184,7 +202,7 @@ jobs:
           path: bench/results
 
       - name: Prepare documentation for the standard benchmark
-        if: env.BENCH_SIZE == '5000' && env.BENCH_CONCURRENCY == '5' && env.BENCH_TIMEOUT == '15000' && env.BENCH_SEED == '42'
+        if: env.BENCH_EVIDENCE == 'false' && env.BENCH_SIZE == '5000' && env.BENCH_CONCURRENCY == '5' && env.BENCH_TIMEOUT == '15000' && env.BENCH_SEED == '42'
         id: docs
         working-directory: bench
         run: node scripts/export-bench-data.mjs
@@ -205,6 +223,7 @@ jobs:
             "",
             "Sites tested: \(.totalSites) (\(.okSites) ok, \(.errorSites) errors)",
             "Generated at: \(.generatedAt)",
+            "Evidence capture: \(.evidenceEnabled)",
             "Runner: Playwright \(.versions.playwright), Chromium \(.versions.chromium), Node \(.versions.node)",
             "",
             "### Performance (ms)",
@@ -217,7 +236,18 @@ jobs:
             "### Total violations",
             "",
             "- axe-core: \(.axeViolationsTotal)",
-            "- @accesslint/core: \(.alViolationsTotal)"
+            "- @accesslint/core: \(.alViolationsTotal)",
+            "",
+            "### WCAG overlap",
+            "",
+            "| Unit | Both | axe only | AccessLint only |",
+            "|---|---:|---:|---:|",
+            "| Page and criterion | \(.overlap.pageCriteria.both) | \(.overlap.pageCriteria.axeOnly) | \(.overlap.pageCriteria.alOnly) |",
+            "| Resolved element and criterion | \(.overlap.elements.both) | \(.overlap.elements.axeOnly) | \(.overlap.elements.alOnly) |",
+            "",
+            "Findings without WCAG mappings: \(.overlap.unmapped.axe) axe, \(.overlap.unmapped.accesslint) AccessLint",
+            "",
+            "Unresolved targets: \(.overlap.unresolvedNodes.axe) axe, \(.overlap.unresolvedNodes.accesslint) AccessLint"
           ' results/summary.json >> "$GITHUB_STEP_SUMMARY"
 
   publish:

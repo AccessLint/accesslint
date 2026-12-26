@@ -10,6 +10,7 @@
     "diagnose": "tsx src/web-bench/diagnose.ts",
     "rule-agreement": "tsx src/web-bench/rule-agreement.ts",
     "test": "tsx --test src/web-bench/*.test.ts scripts/*.test.mjs",
+    "test:browser": "tsx --test src/web-bench/auditor.browser.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

@@ -17,6 +17,7 @@ const excludedExampleHosts =
   /adult|porn|xxx|casino|sex|gambl|poker|bet|slot|undress|charmbodies|boscuan|99play|playkaro|iceexchange|kanliao|xf777|cuddlepg|lovetrans|movierulz|77gg4|bk333|2jj393|[0-9]{10}/i;
 
 function pairedResults(results, summary, sample) {
+  assert.ok(!summary.evidenceEnabled, "Cannot publish evidence runs");
   const { versions } = summary;
   for (const version of [
     versions.bun,
@@ -35,6 +36,7 @@ function pairedResults(results, summary, sample) {
   assert.equal(results.length, sample.length, "Incomplete sample");
   assert.equal(summary.totalSites, results.length, "Incorrect site count");
   for (const site of results) {
+    assert.ok(!site.evidenceEnabled, "Cannot publish evidence shards");
     const { origin, rank, timestamp } = site;
     assert.match(origin, /^https?:\/\//);
     assert.equal(
