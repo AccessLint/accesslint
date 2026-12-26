@@ -230,7 +230,7 @@ describe("getAccessibleName", () => {
   });
 
   it("uses title attribute as fallback", () => {
-    const doc = makeDoc(`<button title="Delete item">🗑</button>`);
+    const doc = makeDoc(`<button title="Delete item"></button>`);
     expect(getAccessibleName(doc.querySelector("button")!)).toBe("Delete item");
   });
 

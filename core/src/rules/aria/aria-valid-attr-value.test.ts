@@ -1,42 +1,54 @@
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { ariaValidAttrValue } from "./aria-valid-attr-value";
 import { expectViolations, expectNoViolations } from "../../test-helpers";
 
 const RULE_ID = "aria/aria-valid-attr-value";
 
 describe(RULE_ID, () => {
-  it("passes valid boolean value", () => {
-    expectNoViolations(
-      ariaValidAttrValue,
-      "<html><body><div aria-hidden='true'>x</div></body></html>",
-    );
+  it("reports an invalid boolean and suggests a boolean value", () => {
+    const [violation] = expectViolations(ariaValidAttrValue, '<div aria-hidden="yes">Text</div>', {
+      targets: ["div"],
+      ruleId: RULE_ID,
+      impact: "critical",
+      messageMatches: /yes/,
+    });
+    expect(violation.fix).toEqual({
+      type: "set-attribute",
+      attribute: "aria-hidden",
+      value: "false",
+    });
   });
 
-  it("passes tristate value 'mixed' on aria-checked", () => {
-    expectNoViolations(
-      ariaValidAttrValue,
-      "<html><body><div role='checkbox' aria-checked='mixed'></div></body></html>",
-    );
+  it("accepts a boolean value", () => {
+    expectNoViolations(ariaValidAttrValue, '<div aria-hidden="true">Text</div>');
   });
 
-  it("passes valid token on aria-live", () => {
-    expectNoViolations(
-      ariaValidAttrValue,
-      "<html><body><div aria-live='polite'></div></body></html>",
-    );
+  it("reports an invalid tristate value", () => {
+    expectViolations(ariaValidAttrValue, '<div role="checkbox" aria-checked="some"></div>', {
+      targets: ["div"],
+      messageMatches: /some/,
+    });
   });
 
-  it("passes aria-labelledby pointing at an existing id", () => {
-    expectNoViolations(
-      ariaValidAttrValue,
-      "<html><body><span id='x'>x</span><div aria-labelledby='x'></div></body></html>",
-    );
+  it("accepts mixed on a tristate checkbox", () => {
+    expectNoViolations(ariaValidAttrValue, '<div role="checkbox" aria-checked="mixed"></div>');
   });
 
-  it("passes numeric aria-valuenow", () => {
+  it("reports an unrecognized live region token", () => {
+    expectViolations(ariaValidAttrValue, '<div aria-live="urgent"></div>', {
+      targets: ["div"],
+      messageMatches: /urgent/,
+    });
+  });
+
+  it("accepts a recognized live region token", () => {
+    expectNoViolations(ariaValidAttrValue, '<div aria-live="polite"></div>');
+  });
+
+  it("accepts aria-labelledby pointing to an existing ID", () => {
     expectNoViolations(
       ariaValidAttrValue,
-      "<html><body><div role='slider' aria-valuenow='50' aria-valuemin='0' aria-valuemax='100'></div></body></html>",
+      '<span id="action">Save</span><button aria-labelledby="action"></button>',
     );
   });
 
@@ -46,42 +58,29 @@ describe(RULE_ID, () => {
   // instead surfaced by the element-specific name rules (button-name,
   // summary-name, etc.), which do check resolution when computing the
   // accessible name.
-  it("passes aria-labelledby pointing at a missing id (syntactic-only validation)", () => {
-    expectNoViolations(
-      ariaValidAttrValue,
-      "<html><body><div aria-labelledby='ghost'></div></body></html>",
-    );
+  it("leaves missing label targets to the accessible name rules", () => {
+    expectNoViolations(ariaValidAttrValue, '<button aria-labelledby="action"></button>');
   });
 
-  it("reports invalid boolean value 'yes' on aria-hidden", () => {
-    expectViolations(
-      ariaValidAttrValue,
-      "<html><body><div aria-hidden='yes'>x</div></body></html>",
-      { count: 1, ruleId: RULE_ID },
-    );
+  it("reports a non-numeric slider value", () => {
+    expectViolations(ariaValidAttrValue, '<div role="slider" aria-valuenow="high"></div>', {
+      targets: ["div"],
+      messageMatches: /high/,
+    });
   });
 
-  it("reports invalid tristate value on aria-checked", () => {
-    expectViolations(
-      ariaValidAttrValue,
-      "<html><body><div role='checkbox' aria-checked='foo'></div></body></html>",
-      { count: 1, ruleId: RULE_ID },
-    );
+  it("accepts a fractional slider value", () => {
+    expectNoViolations(ariaValidAttrValue, '<div role="slider" aria-valuenow="2.5"></div>');
   });
 
-  it("reports unrecognized token on aria-live", () => {
-    expectViolations(
-      ariaValidAttrValue,
-      "<html><body><div aria-live='invalid'></div></body></html>",
-      { count: 1, ruleId: RULE_ID },
-    );
+  it("reports a fractional heading level", () => {
+    expectViolations(ariaValidAttrValue, '<div role="heading" aria-level="2.5">News</div>', {
+      targets: ["div"],
+      messageMatches: /aria-level/,
+    });
   });
 
-  it("reports non-numeric aria-valuenow", () => {
-    expectViolations(
-      ariaValidAttrValue,
-      "<html><body><div role='slider' aria-valuenow='abc' aria-valuemin='0' aria-valuemax='100'></div></body></html>",
-      { count: 1, ruleId: RULE_ID },
-    );
+  it("accepts an integer heading level", () => {
+    expectNoViolations(ariaValidAttrValue, '<div role="heading" aria-level="2">News</div>');
   });
 });

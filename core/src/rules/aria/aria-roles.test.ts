@@ -1,23 +1,29 @@
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { expectViolations, expectNoViolations } from "../../test-helpers";
 import { ariaRoles } from "./aria-roles";
 
 const RULE_ID = "aria/aria-roles";
 
 describe(RULE_ID, () => {
-  it("passes valid roles", () => {
-    expectNoViolations(ariaRoles, '<html><body><div role="button">Click</div></body></html>');
-  });
-
-  it("reports invalid roles", () => {
-    expectViolations(ariaRoles, '<html><body><div role="foobar">X</div></body></html>', {
-      count: 1,
+  it("reports an unrecognized role and suggests removing it", () => {
+    const [violation] = expectViolations(ariaRoles, '<div role="action">Save</div>', {
+      targets: ["div"],
       ruleId: RULE_ID,
-      messageMatches: /foobar/,
+      impact: "critical",
+      messageMatches: /action/,
     });
+    expect(violation.fix).toEqual({ type: "remove-attribute", attribute: "role" });
   });
 
-  it("passes multiple valid roles", () => {
-    expectNoViolations(ariaRoles, '<html><body><nav role="navigation">Nav</nav></body></html>');
+  it("accepts a recognized role", () => {
+    expectNoViolations(ariaRoles, '<div role="button">Save</div>');
+  });
+
+  it("accepts a recognized fallback after an unknown role", () => {
+    expectNoViolations(ariaRoles, '<div role="action button">Save</div>');
+  });
+
+  it("reports a chain with no recognized fallback", () => {
+    expectViolations(ariaRoles, '<div role="action trigger">Save</div>', { targets: ["div"] });
   });
 });

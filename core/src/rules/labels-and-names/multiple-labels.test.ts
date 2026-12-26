@@ -5,55 +5,48 @@ import { expectViolations, expectNoViolations } from "../../test-helpers";
 const RULE_ID = "labels-and-names/multiple-labels";
 
 describe(RULE_ID, () => {
-  it("reports input with multiple label[for] elements", () => {
+  it("reports the input associated with two explicit labels", () => {
     expectViolations(
       multipleLabels,
-      `
-      <label for="x">First</label>
-      <label for="x">Second</label>
-      <input id="x" type="text">
-    `,
-      { count: 1, ruleId: RULE_ID },
+      `<label for="name">Name</label>
+      <label for="name">Full name</label>
+      <input id="name">`,
+      { targets: ["#name"], ruleId: RULE_ID, impact: "moderate", messageMatches: /\b2\b/ },
     );
   });
 
-  it("reports input with label[for] and wrapping label", () => {
+  it("accepts an input with one explicit label", () => {
+    expectNoViolations(multipleLabels, '<label for="name">Name</label><input id="name">');
+  });
+
+  it("counts a wrapping label alongside a separate explicit label", () => {
     expectViolations(
       multipleLabels,
-      `
-      <label for="x">Explicit</label>
-      <label><input id="x" type="text"></label>
-    `,
-      { count: 1, ruleId: RULE_ID },
+      `<label for="name">Name</label>
+      <label>Full name <input id="name"></label>`,
+      { targets: ["#name"], messageMatches: /\b2\b/ },
     );
   });
 
-  it("passes input with single label", () => {
+  it("counts a wrapping label with a matching for attribute only once", () => {
+    expectNoViolations(multipleLabels, '<label for="name">Name <input id="name"></label>');
+  });
+
+  it("ignores labels whose for attributes have no matching input ID", () => {
     expectNoViolations(
       multipleLabels,
-      `
-      <label for="x">Name</label>
-      <input id="x" type="text">
-    `,
+      `<label for="name">Name</label>
+      <label for="name">Full name</label>
+      <input>`,
     );
   });
 
-  it("passes input with no label", () => {
-    expectNoViolations(multipleLabels, '<input id="x" type="text">');
-  });
-
-  it("skips input without id", () => {
-    expectNoViolations(multipleLabels, '<input type="text">');
-  });
-
-  it("skips aria-hidden elements", () => {
+  it("ignores a hidden input with two explicit labels", () => {
     expectNoViolations(
       multipleLabels,
-      `
-      <label for="x">First</label>
-      <label for="x">Second</label>
-      <input id="x" type="text" aria-hidden="true">
-    `,
+      `<label for="name">Name</label>
+      <label for="name">Full name</label>
+      <input id="name" aria-hidden="true">`,
     );
   });
 });

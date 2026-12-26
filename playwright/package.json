@@ -66,9 +66,9 @@
   "devDependencies": {
     "@accesslint/heal-diff": "workspace:*",
     "@accesslint/matchers-internal": "workspace:*",
-    "@playwright/test": "^1.59.0",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^25.2.3",
-    "playwright-core": "^1.59.0",
+    "playwright-core": "^1.66.1",
     "tsdown": "^0.21.9",
     "typescript": "^5.7.0"
   },

@@ -1,126 +1,135 @@
-import { describe, it, expect } from "vitest";
+import { describe, expect, it } from "vitest";
 import { accessibleAuthentication } from "./accessible-authentication";
-import { expectViolations, expectNoViolations } from "../../test-helpers";
+import { expectViolations, expectNoViolations, makeDoc } from "../../test-helpers";
 
 const RULE_ID = "input-assistance/accessible-authentication";
 
 describe(RULE_ID, () => {
   // --- Passing cases ---
-  it("passes password field with autocomplete=current-password", () => {
+  it("accepts autocomplete for a current password", () => {
     expectNoViolations(
       accessibleAuthentication,
       '<input type="password" autocomplete="current-password">',
     );
   });
 
-  it("passes password field with autocomplete=new-password", () => {
+  it("accepts autocomplete for a new password", () => {
     expectNoViolations(
       accessibleAuthentication,
       '<input type="password" autocomplete="new-password">',
     );
   });
 
-  it("passes password field with no autocomplete attribute", () => {
+  it("accepts a password field without autocomplete", () => {
     expectNoViolations(accessibleAuthentication, '<input type="password">');
   });
 
-  it("passes password field with empty autocomplete", () => {
+  it("accepts an empty autocomplete attribute", () => {
     expectNoViolations(accessibleAuthentication, '<input type="password" autocomplete="">');
   });
 
-  it("passes non-password input with autocomplete=off", () => {
+  it("ignores a text field with autocomplete disabled", () => {
     expectNoViolations(accessibleAuthentication, '<input type="text" autocomplete="off">');
   });
 
-  it("passes password field with benign onpaste", () => {
+  it("accepts a paste handler that leaves the paste action intact", () => {
     expectNoViolations(accessibleAuthentication, '<input type="password" onpaste="handlePaste()">');
   });
 
   // --- Violations ---
-  it("reports password field with autocomplete=off", () => {
-    const v = expectViolations(
+  it("suggests current-password when a password field disables autocomplete", () => {
+    const [violation] = expectViolations(
       accessibleAuthentication,
       '<input type="password" autocomplete="off">',
-      {
-        count: 1,
-        ruleId: RULE_ID,
-        impact: "critical",
-        messageMatches: /autocomplete/,
-      },
+      { targets: ["input"], ruleId: RULE_ID, impact: "critical" },
     );
-    expect(v[0].fix).toEqual({
+    expect(violation.fix).toEqual({
       type: "set-attribute",
       attribute: "autocomplete",
       value: "current-password",
     });
   });
 
-  it("reports password field with onpaste=return false", () => {
-    const v = expectViolations(
+  it("suggests removing a paste handler that returns false", () => {
+    const [violation] = expectViolations(
       accessibleAuthentication,
       '<input type="password" onpaste="return false">',
-      { count: 1, ruleId: RULE_ID, messageMatches: /pasting/ },
+      { targets: ["input"], impact: "critical" },
     );
-    expect(v[0].fix).toEqual({
-      type: "remove-attribute",
-      attribute: "onpaste",
+    expect(violation.fix).toEqual({ type: "remove-attribute", attribute: "onpaste" });
+  });
+
+  it("reports a paste handler that cancels the default action", () => {
+    const [violation] = expectViolations(
+      accessibleAuthentication,
+      '<input type="password" onpaste="event.preventDefault()">',
+      { targets: ["input"] },
+    );
+    expect(violation.fix).toEqual({ type: "remove-attribute", attribute: "onpaste" });
+  });
+
+  it("suggests one applicable repair for a field blocking both autocomplete and paste", () => {
+    // autocomplete=off triggers first, and we continue past it
+    const [violation] = expectViolations(
+      accessibleAuthentication,
+      '<input type="password" autocomplete="off" onpaste="return false">',
+      { targets: ["input"], impact: "critical" },
+    );
+    expect([
+      { type: "set-attribute", attribute: "autocomplete", value: "current-password" },
+      { type: "remove-attribute", attribute: "onpaste" },
+    ]).toContainEqual(violation.fix);
+  });
+
+  it("matches each repair to the password field that needs it", () => {
+    const doc = makeDoc(
+      `<input id="login" type="password" autocomplete="off">
+      <input id="new" type="password" autocomplete="new-password">
+      <input id="confirm" type="password" onpaste="return false">`,
+    );
+    const violations = expectViolations(accessibleAuthentication, doc, {
+      targets: ["#login", "#confirm"],
+    });
+    const repairs = violations.map(({ selector, fix }) => ({
+      field: doc.querySelector(selector)?.id,
+      fix,
+    }));
+    expect(repairs).toContainEqual({
+      field: "login",
+      fix: { type: "set-attribute", attribute: "autocomplete", value: "current-password" },
+    });
+    expect(repairs).toContainEqual({
+      field: "confirm",
+      fix: { type: "remove-attribute", attribute: "onpaste" },
     });
   });
 
-  it("reports password field with onpaste using preventDefault", () => {
-    expectViolations(
-      accessibleAuthentication,
-      '<input type="password" onpaste="event.preventDefault()">',
-      { count: 1, ruleId: RULE_ID, messageMatches: /pasting/ },
-    );
-  });
-
-  it("reports only autocomplete=off when both violations present", () => {
-    // autocomplete=off triggers first, and we continue past it
-    expectViolations(
-      accessibleAuthentication,
-      '<input type="password" autocomplete="off" onpaste="return false">',
-      { count: 1, ruleId: RULE_ID, messageMatches: /autocomplete/ },
-    );
-  });
-
-  it("reports multiple password fields independently", () => {
-    expectViolations(
-      accessibleAuthentication,
-      `
-      <input type="password" autocomplete="off">
-      <input type="password" onpaste="return false">
-    `,
-      { count: 2, ruleId: RULE_ID },
-    );
-  });
-
   // --- Skipped elements ---
-  it("skips aria-hidden password fields", () => {
+  it("ignores a password field hidden with aria-hidden", () => {
     expectNoViolations(
       accessibleAuthentication,
       '<input type="password" autocomplete="off" aria-hidden="true">',
     );
   });
 
-  it("skips disabled password fields", () => {
+  it("ignores a disabled password field", () => {
     expectNoViolations(
       accessibleAuthentication,
       '<input type="password" autocomplete="off" disabled>',
     );
   });
 
-  it("skips aria-disabled password fields", () => {
+  it("ignores a password field disabled with aria-disabled", () => {
     expectNoViolations(
       accessibleAuthentication,
       '<input type="password" autocomplete="off" aria-disabled="true">',
     );
   });
 
-  it("skips computed-hidden password fields", () => {
+  it("ignores a password field hidden by CSS visibility", () => {
     expectNoViolations(
       accessibleAuthentication,
-      '<input type="password" autocomplete="off" style="display:none">',
+      '<input type="password" autocomplete="off" style="visibility:hidden">',
     );
   });
 });

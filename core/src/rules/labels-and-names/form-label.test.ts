@@ -1,71 +1,53 @@
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { formLabel } from "./form-label";
 import { expectViolations, expectNoViolations } from "../../test-helpers";
 
 const RULE_ID = "labels-and-names/form-label";
 
 describe(RULE_ID, () => {
-  it("reports input without label", () => {
-    expectViolations(formLabel, '<html><body><input type="text"></body></html>', {
-      count: 1,
-      ruleId: RULE_ID,
-    });
+  it("reports a text input when the label points elsewhere", () => {
+    const [violation] = expectViolations(
+      formLabel,
+      '<label for="surname">Name</label><input id="name" type="text">',
+      { targets: ["#name"], ruleId: RULE_ID, impact: "critical" },
+    );
+    expect(violation.fix).toMatchObject({ type: "suggest" });
   });
 
-  it("passes input with aria-label", () => {
-    expectNoViolations(
-      formLabel,
-      '<html><body><input type="text" aria-label="Name"></body></html>',
-    );
+  it("accepts a text input with an associated label", () => {
+    expectNoViolations(formLabel, '<label for="name">Name</label><input id="name" type="text">');
   });
 
-  it("passes input with associated label", () => {
-    expectNoViolations(
-      formLabel,
-      '<html><body><label for="n">Name</label><input id="n" type="text"></body></html>',
-    );
+  it("accepts a text input inside its label", () => {
+    expectNoViolations(formLabel, '<label>Name <input type="text"></label>');
   });
 
-  it("passes input wrapped in label", () => {
-    expectNoViolations(
-      formLabel,
-      '<html><body><label>Name <input type="text"></label></body></html>',
-    );
+  it("accepts a text input named by aria-label", () => {
+    expectNoViolations(formLabel, '<input type="text" aria-label="Name">');
   });
 
   it("ignores hidden inputs", () => {
-    expectNoViolations(formLabel, '<html><body><input type="hidden"></body></html>');
+    expectNoViolations(formLabel, '<input type="hidden">');
   });
 
-  it("ignores submit/button/reset inputs", () => {
+  it("leaves button inputs to the button naming rules", () => {
+    expectNoViolations(formLabel, '<input type="submit"><input type="button"><input type="reset">');
+  });
+
+  it("reports an unlabelled textarea", () => {
+    expectViolations(formLabel, "<textarea></textarea>", { targets: ["textarea"] });
+  });
+
+  it("reports a select whose options provide no label for the field", () => {
+    expectViolations(formLabel, '<select id="country"><option>England</option></select>', {
+      targets: ["#country"],
+    });
+  });
+
+  it("accepts a select labelled separately from its options", () => {
     expectNoViolations(
       formLabel,
-      '<html><body><input type="submit"><input type="button"><input type="reset"></body></html>',
-    );
-  });
-
-  it("reports textarea without label", () => {
-    expectViolations(formLabel, "<html><body><textarea></textarea></body></html>", {
-      count: 1,
-      ruleId: RULE_ID,
-    });
-  });
-
-  it("reports select without label", () => {
-    expectViolations(formLabel, "<html><body><select></select></body></html>", {
-      count: 1,
-      ruleId: RULE_ID,
-    });
-  });
-
-  it("reports select with options but no label", () => {
-    expectViolations(
-      formLabel,
-      "<html><body><select><option>England</option></select></body></html>",
-      {
-        count: 1,
-        ruleId: RULE_ID,
-      },
+      '<label for="country">Country</label><select id="country"><option>England</option></select>',
     );
   });
 });

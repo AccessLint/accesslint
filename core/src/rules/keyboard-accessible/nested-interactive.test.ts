@@ -1,125 +1,101 @@
-import { describe, it, expect } from "vitest";
+import { describe, it } from "vitest";
 import { makeDoc, expectViolations, expectNoViolations } from "../../test-helpers";
 import { nestedInteractive } from "./nested-interactive";
 
 const RULE_ID = "keyboard-accessible/nested-interactive";
 
 describe(RULE_ID, () => {
-  it("reports button inside link", () => {
-    expectViolations(nestedInteractive, '<a href="/page"><button>Click</button></a>', {
-      count: 1,
+  it("reports the button inside a link", () => {
+    expectViolations(nestedInteractive, '<a href="/order"><button>Buy</button></a>', {
+      targets: ["button"],
       ruleId: RULE_ID,
-      messageMatches: /button.*inside|inside.*button/,
+      impact: "serious",
     });
   });
 
-  it("reports link inside button", () => {
-    expectViolations(nestedInteractive, '<button><a href="/page">Link</a></button>', {
-      count: 1,
-      ruleId: RULE_ID,
+  it("accepts a link and button as siblings", () => {
+    expectNoViolations(nestedInteractive, '<a href="/order">Order</a><button>Buy</button>');
+  });
+
+  it("reports the link inside a button", () => {
+    expectViolations(nestedInteractive, '<button><a href="/order">Order</a></button>', {
+      targets: ["a"],
     });
   });
 
-  it("reports input inside link", () => {
-    expectViolations(nestedInteractive, '<a href="/page"><input type="text"></a>', {
-      count: 1,
-      ruleId: RULE_ID,
+  it("accepts an anchor without an href inside a button", () => {
+    expectNoViolations(nestedInteractive, "<button><a>Order</a></button>");
+  });
+
+  it("reports a text input inside a link", () => {
+    expectViolations(nestedInteractive, '<a href="/order"><input type="text"></a>', {
+      targets: ["input"],
     });
   });
 
-  it("passes non-nested interactive elements", () => {
-    expectNoViolations(nestedInteractive, '<button>One</button><a href="/">Two</a>');
-  });
-
-  it("passes link without href (not interactive)", () => {
-    expectNoViolations(nestedInteractive, "<button><a>Not a link</a></button>");
-  });
-
-  it("reports elements with interactive roles", () => {
-    expectViolations(nestedInteractive, '<a href="/"><span role="button">Nested</span></a>', {
-      count: 1,
-      ruleId: RULE_ID,
+  it("reports an ARIA button inside a link", () => {
+    expectViolations(nestedInteractive, '<a href="/order"><span role="button">Buy</span></a>', {
+      targets: ["span"],
     });
   });
 
-  it("reports elements with tabindex", () => {
-    expectViolations(nestedInteractive, '<button><span tabindex="0">Focusable</span></button>', {
-      count: 1,
-      ruleId: RULE_ID,
+  it("reports a span in the tab order inside a button", () => {
+    expectViolations(nestedInteractive, '<button><span tabindex="0">Buy</span></button>', {
+      targets: ["span"],
     });
   });
 
-  it("passes tabindex=-1 (not in tab order)", () => {
+  it("accepts the same span outside the tab order", () => {
+    expectNoViolations(nestedInteractive, '<button><span tabindex="-1">Buy</span></button>');
+  });
+
+  it("ignores a disabled button inside a link", () => {
+    expectNoViolations(nestedInteractive, '<a href="/order"><button disabled>Buy</button></a>');
+  });
+
+  it("ignores a hidden button inside a link", () => {
     expectNoViolations(
       nestedInteractive,
-      '<button><span tabindex="-1">Not in tab order</span></button>',
-    );
-  });
-
-  it("skips disabled elements", () => {
-    expectNoViolations(nestedInteractive, '<a href="/"><button disabled>Disabled</button></a>');
-  });
-
-  it("skips aria-hidden elements", () => {
-    expectNoViolations(
-      nestedInteractive,
-      '<a href="/"><button aria-hidden="true">Hidden</button></a>',
+      '<a href="/order"><button aria-hidden="true">Buy</button></a>',
     );
   });
 
   // --- Native composite widgets: child elements belong inside their parent ---
 
-  it("passes option inside select", () => {
-    expectNoViolations(nestedInteractive, "<select><option>A</option><option>B</option></select>");
-  });
-
-  it("passes optgroup with options inside select", () => {
+  it("accepts direct and grouped options inside a select", () => {
     expectNoViolations(
       nestedInteractive,
-      '<select><optgroup label="Group"><option>A</option></optgroup></select>',
+      '<select><option>All</option><optgroup label="Routes"><option>Bus</option></optgroup></select>',
     );
   });
 
-  it("passes summary inside details", () => {
-    expectNoViolations(
-      nestedInteractive,
-      "<details><summary>Toggle</summary><p>Content</p></details>",
-    );
+  it("accepts a summary inside details", () => {
+    expectNoViolations(nestedInteractive, "<details><summary>Routes</summary><p>Bus</p></details>");
   });
 
   // --- ARIA composite widgets: child roles belong inside their parent ---
 
-  it("passes role=option inside role=listbox", () => {
+  it("accepts options inside a listbox", () => {
+    expectNoViolations(nestedInteractive, '<div role="listbox"><div role="option">Bus</div></div>');
+  });
+
+  it("accepts tabs inside a tablist", () => {
     expectNoViolations(
       nestedInteractive,
-      '<div role="listbox"><div role="option">A</div><div role="option">B</div></div>',
+      '<div role="tablist"><button role="tab">Profile</button></div>',
     );
   });
 
-  it("passes role=menuitem inside role=menu", () => {
+  it("accepts a focusable tree item inside a tree", () => {
     expectNoViolations(
       nestedInteractive,
-      '<div role="menu"><div role="menuitem">Cut</div><div role="menuitem">Copy</div></div>',
-    );
-  });
-
-  it("passes role=tab inside role=tablist", () => {
-    expectNoViolations(
-      nestedInteractive,
-      '<div role="tablist"><button role="tab">Tab 1</button><button role="tab">Tab 2</button></div>',
-    );
-  });
-
-  it("passes role=treeitem inside role=tree", () => {
-    expectNoViolations(
-      nestedInteractive,
-      '<div role="tree"><div role="treeitem" tabindex="0">Node</div></div>',
+      '<div role="tree"><div role="treeitem" tabindex="0">Routes</div></div>',
     );
   });
 
   // --- True violations: interactive controls wrongly nested ---
 
-  it("reports button inside another button", () => {
+  it("reports the inner button when one button contains another", () => {
     // HTML parsers auto-close <button> before a nested <button>, so we
     // construct the invalid nesting via DOM APIs to test the rule logic.
     const doc = makeDoc("<button>Outer</button>");
@@ -127,26 +103,22 @@ describe(RULE_ID, () => {
     const inner = doc.createElement("button");
     inner.textContent = "Inner";
     outer.appendChild(inner);
-    const violations = nestedInteractive.run(doc);
-    expect(violations.length).toBeGreaterThanOrEqual(1);
+    expectViolations(nestedInteractive, doc, { targets: ["button > button"] });
   });
 
-  it("reports select inside a link", () => {
-    expectViolations(nestedInteractive, '<a href="/"><select><option>A</option></select></a>', {
-      count: 1,
-      ruleId: RULE_ID,
-      messageMatches: /select/,
-    });
-  });
-
-  it("reports contenteditable inside button", () => {
+  it("reports the select inside a link", () => {
     expectViolations(
       nestedInteractive,
-      '<button><span contenteditable="true">Edit</span></button>',
-      {
-        count: 1,
-        ruleId: RULE_ID,
-      },
+      '<a href="/order"><select><option>Buy</option></select></a>',
+      { targets: ["select"] },
+    );
+  });
+
+  it("reports an editable span inside a button", () => {
+    expectViolations(
+      nestedInteractive,
+      '<button><span contenteditable="true">Buy</span></button>',
+      { targets: ["span"] },
     );
   });
 });

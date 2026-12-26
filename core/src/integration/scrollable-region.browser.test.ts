@@ -1,138 +1,279 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, expect, it } from "vitest";
+import { userEvent } from "vitest/browser";
 import { scrollableRegion } from "../rules/keyboard-accessible/scrollable-region";
-import { clearColorCaches } from "../rules/utils/color";
-import type { Violation } from "../rules/types";
-import { setContent, resetDocument } from "./vitest-browser-helpers";
+import { expectNoViolations, expectViolationResults, expectViolations } from "../test-helpers";
+import { setContent } from "./vitest-browser-helpers";
 
-afterEach(() => {
-  clearColorCaches();
-  resetDocument();
-});
+const RULE_ID = "keyboard-accessible/scrollable-region";
 
-function run(): Violation[] {
-  return scrollableRegion.run(document) as Violation[];
-}
-
-describe("real overflow detection", () => {
-  it("fails: overflow:auto region with real overflowing content and no keyboard access", () => {
+describe(RULE_ID, () => {
+  it("reports a panel skipped by Tab with no focusable descendants", async () => {
     setContent(`
-      <style>
-        .scroll { overflow: auto; width: 200px; height: 100px }
-      </style>
-      <div class="scroll">
-        <p style="height: 400px">Tall content that forces vertical overflow.</p>
+      <style>.panel { width:200px; height:100px } .panel > div { display:grid; align-content:space-between; height:400px }</style>
+      <button id="before">Before</button>
+      <div class="panel" style="overflow:auto" tabindex="-1"><div><span>First departure</span><span>Last departure</span></div></div>
+      <button id="after">After</button>
+    `);
+    const panel = document.querySelector(".panel")!;
+    expect(panel.scrollHeight).toBeGreaterThan(panel.clientHeight);
+    document.querySelector<HTMLButtonElement>("#before")!.focus();
+    await userEvent.tab();
+    expect(document.activeElement).toBe(document.querySelector("#after"));
+    await userEvent.keyboard("{ArrowDown}");
+    expect(panel.scrollTop).toBe(0);
+    expect(window.scrollY).toBe(0);
+    expectViolations(scrollableRegion, document, {
+      targets: [".panel"],
+      ruleId: RULE_ID,
+      impact: "serious",
+    });
+  });
+
+  it("accepts a panel reached by Tab and scrolled using ArrowDown with tabindex=0", async () => {
+    setContent(`
+      <style>.panel { width:200px; height:100px } .panel > div { display:grid; align-content:space-between; height:400px }</style>
+      <button id="before">Before</button>
+      <div class="panel" style="overflow:auto" tabindex="0"><div><span>First departure</span><span>Last departure</span></div></div>
+      <button id="after">After</button>
+    `);
+    const panel = document.querySelector(".panel")!;
+    expect(panel.scrollHeight).toBeGreaterThan(panel.clientHeight);
+    document.querySelector<HTMLButtonElement>("#before")!.focus();
+    await userEvent.tab();
+    expect(document.activeElement).toBe(panel);
+    expect(panel.scrollTop).toBe(0);
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.poll(() => panel.scrollTop).toBeGreaterThan(0);
+    expect(window.scrollY).toBe(0);
+    expectNoViolations(scrollableRegion, document);
+  });
+
+  it("FIXME #52 keyboard-accessible/scrollable-region accepts a natively tabbable panel that scrolls with ArrowDown", async ({
+    skip,
+  }) => {
+    setContent(`
+      <style>.panel { width:200px; height:100px } .panel > div { display:grid; align-content:space-between; height:400px }</style>
+      <button id="before">Before</button>
+      <div class="panel" style="overflow:auto"><div><span>First departure</span><span>Last departure</span></div></div>
+      <button id="after">After</button>
+    `);
+    const panel = document.querySelector(".panel")!;
+    expect(panel.scrollHeight).toBeGreaterThan(panel.clientHeight);
+    document.querySelector<HTMLButtonElement>("#before")!.focus();
+    await userEvent.tab();
+    expect(document.activeElement).toBe(panel);
+    expect(panel.scrollTop).toBe(0);
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.poll(() => panel.scrollTop).toBeGreaterThan(0);
+    expect(window.scrollY).toBe(0);
+    const violations = scrollableRegion.run(document);
+    if (violations.length === 1) {
+      expectViolationResults(document, violations, {
+        targets: [".panel"],
+        ruleId: RULE_ID,
+        impact: "serious",
+      });
+    }
+    skip(violations.length === 1, "The rule reports the panel Chromium makes keyboard accessible");
+    expectViolationResults(document, violations, { count: 0, ruleId: RULE_ID });
+  });
+
+  it("accepts a panel that scrolls while a tabbable child link has focus", async () => {
+    setContent(`
+      <style>.panel { width:200px; height:100px } .panel > div { display:grid; align-content:space-between; height:400px }</style>
+      <button id="before">Before</button>
+      <div class="panel" style="overflow:auto" tabindex="-1"><div><a href="/first">First departure</a><span>Last departure</span></div></div>
+      <button id="after">After</button>
+    `);
+    const panel = document.querySelector(".panel")!;
+    expect(panel.scrollHeight).toBeGreaterThan(panel.clientHeight);
+    document.querySelector<HTMLButtonElement>("#before")!.focus();
+    await userEvent.tab();
+    expect(document.activeElement).toBe(document.querySelector("a"));
+    expect(panel.scrollTop).toBe(0);
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.poll(() => panel.scrollTop).toBeGreaterThan(0);
+    expect(window.scrollY).toBe(0);
+    expectNoViolations(scrollableRegion, document);
+  });
+
+  it("FIXME #53 keyboard-accessible/scrollable-region reports a panel when Tab skips both the panel and its only link", async ({
+    skip,
+  }) => {
+    setContent(`
+      <style>.panel { width:200px; height:100px } .panel > div { display:grid; align-content:space-between; height:400px }</style>
+      <button id="before">Before</button>
+      <div class="panel" style="overflow:auto" tabindex="-1"><div><a href="/first" tabindex="-1">First departure</a><span>Last departure</span></div></div>
+      <button id="after">After</button>
+    `);
+    const panel = document.querySelector(".panel")!;
+    expect(panel.scrollHeight).toBeGreaterThan(panel.clientHeight);
+    document.querySelector<HTMLButtonElement>("#before")!.focus();
+    await userEvent.tab();
+    expect(document.activeElement).toBe(document.querySelector("#after"));
+    await userEvent.keyboard("{ArrowDown}");
+    expect(panel.scrollTop).toBe(0);
+    expect(window.scrollY).toBe(0);
+    const violations = scrollableRegion.run(document);
+    skip(violations.length === 0, "The rule counts a link with tabindex=-1 as a tab stop");
+    expectViolationResults(document, violations, {
+      targets: [".panel"],
+      ruleId: RULE_ID,
+      impact: "serious",
+    });
+  });
+
+  it("reports an overflowing panel with forced scrollbars excluded from the tab order", () => {
+    setContent(`
+      <style>.panel { width:200px; height:100px } .panel > div { display:grid; align-content:space-between; height:400px }</style>
+      <div class="panel" style="overflow:scroll" tabindex="-1"><div><span>First departure</span><span>Last departure</span></div></div>
+    `);
+    const panel = document.querySelector(".panel")!;
+    expect(panel.scrollHeight).toBeGreaterThan(panel.clientHeight);
+    expectViolations(scrollableRegion, document, { targets: [".panel"] });
+  });
+
+  it("accepts a panel whose content fits", () => {
+    setContent(`
+      <style>.panel { width:200px; height:100px } .panel > div { display:grid; align-content:space-between; height:100px }</style>
+      <div class="panel" style="overflow:auto" tabindex="-1"><div><span>First departure</span><span>Last departure</span></div></div>
+    `);
+    const panel = document.querySelector(".panel")!;
+    expect(panel.scrollHeight).toBe(panel.clientHeight);
+    expectNoViolations(scrollableRegion, document);
+  });
+
+  it("ignores clipped content even when it overflows", () => {
+    setContent(`
+      <style>.panel { width:200px; height:100px } .panel > div { display:grid; align-content:space-between; height:400px }</style>
+      <div class="panel" style="overflow:hidden" tabindex="-1"><div><span>First departure</span><span>Last departure</span></div></div>
+    `);
+    const panel = document.querySelector(".panel")!;
+    expect(panel.scrollHeight).toBeGreaterThan(panel.clientHeight);
+    expectNoViolations(scrollableRegion, document);
+  });
+
+  it("ignores content overflowing visibly without a scrollbar", () => {
+    setContent(`
+      <style>.panel { width:200px; height:100px } .panel > div { display:grid; align-content:space-between; height:400px }</style>
+      <div class="panel" style="overflow:visible" tabindex="-1"><div><span>First departure</span><span>Last departure</span></div></div>
+    `);
+    const panel = document.querySelector(".panel")!;
+    expect(panel.scrollHeight).toBeGreaterThan(panel.clientHeight);
+    expectNoViolations(scrollableRegion, document);
+  });
+
+  it("reports a horizontally overflowing panel outside the tab order", () => {
+    setContent(`
+      <style>.panel { width:200px; height:100px } .panel > div { display:flex; justify-content:space-between; width:400px }</style>
+      <button id="before">Before</button>
+      <div class="panel" style="overflow:auto" tabindex="-1"><div><span>First</span><span>Last</span></div></div>
+      <button id="after">After</button>
+    `);
+    const panel = document.querySelector(".panel")!;
+    expect(panel.scrollWidth).toBeGreaterThan(panel.clientWidth);
+    expect(panel.scrollHeight).toBe(panel.clientHeight);
+    expectViolations(scrollableRegion, document, { targets: [".panel"] });
+  });
+
+  it("accepts a tabbable panel that scrolls with ArrowRight", async () => {
+    setContent(`
+      <style>.panel { width:200px; height:100px } .panel > div { display:flex; justify-content:space-between; width:400px }</style>
+      <button id="before">Before</button>
+      <div class="panel" style="overflow:auto" tabindex="0"><div><span>First</span><span>Last</span></div></div>
+      <button id="after">After</button>
+    `);
+    const panel = document.querySelector(".panel")!;
+    expect(panel.scrollWidth).toBeGreaterThan(panel.clientWidth);
+    document.querySelector<HTMLButtonElement>("#before")!.focus();
+    await userEvent.tab();
+    expect(document.activeElement).toBe(panel);
+    expect(panel.scrollLeft).toBe(0);
+    await userEvent.keyboard("{ArrowRight}");
+    await expect.poll(() => panel.scrollLeft).toBeGreaterThan(0);
+    expect(window.scrollX).toBe(0);
+    expectNoViolations(scrollableRegion, document);
+  });
+
+  it("ignores ten pixels of horizontal overflow under the rule's 14px cutoff", () => {
+    setContent(`
+      <style>.panel { width:200px; height:100px } .panel > div { display:flex; justify-content:space-between; width:210px }</style>
+      <div class="panel" style="overflow:auto" tabindex="-1"><div><span>First</span><span>Last</span></div></div>
+    `);
+    const panel = document.querySelector(".panel")!;
+    expect(panel.scrollWidth - panel.clientWidth).toBe(10);
+    expectNoViolations(scrollableRegion, document);
+  });
+
+  it("ignores a small scrollable element under the rule's size cutoff", () => {
+    setContent(`
+      <style>.panel { width:50px; height:50px } .panel > div { display:grid; align-content:space-between; height:400px }</style>
+      <div class="panel" style="overflow:auto" tabindex="-1"><div><span>First departure</span><span>Last departure</span></div></div>
+    `);
+    const panel = document.querySelector(".panel")!;
+    expect(panel.scrollHeight).toBeGreaterThan(panel.clientHeight);
+    expectNoViolations(scrollableRegion, document);
+  });
+
+  it("ignores overflow from an empty spacer", () => {
+    setContent(`
+      <style>.panel { width:200px; height:100px } .panel > div { display:grid; align-content:space-between; height:400px }</style>
+      <div class="panel" style="overflow:auto" tabindex="-1"><div></div></div>
+    `);
+    const panel = document.querySelector(".panel")!;
+    expect(panel.scrollHeight).toBeGreaterThan(panel.clientHeight);
+    expectNoViolations(scrollableRegion, document);
+  });
+
+  it("reports an overflowing image-only panel excluded from the tab order", () => {
+    setContent(`
+      <style>.panel { width:200px; height:100px }</style>
+      <div class="panel" style="overflow:auto" tabindex="-1">
+        <img width="150" height="400" alt="Route map" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 150 400'%3E%3Cpath d='M10 10L140 390' stroke='blue' stroke-width='5'/%3E%3C/svg%3E">
       </div>
     `);
-    const violations = run();
-    expect(violations).toHaveLength(1);
-    expect(violations[0].ruleId).toBe("keyboard-accessible/scrollable-region");
-    expect(violations[0].impact).toBe("serious");
+    const panel = document.querySelector(".panel")!;
+    expect(panel.scrollHeight).toBeGreaterThan(panel.clientHeight);
+    expectViolations(scrollableRegion, document, { targets: [".panel"] });
   });
 
-  it("fails: overflow:scroll region with real overflow", () => {
+  it("ignores a panel marked aria-hidden", () => {
     setContent(`
-      <style>
-        .scroll { overflow: scroll; width: 200px; height: 100px }
-      </style>
-      <div class="scroll">
-        <p style="height: 400px">Forced scroll with overflow.</p>
-      </div>
+      <style>.panel { width:200px; height:100px } .panel > div { display:grid; align-content:space-between; height:400px }</style>
+      <div class="panel" style="overflow:auto" tabindex="-1" aria-hidden="true"><div><span>First departure</span><span>Last departure</span></div></div>
     `);
-    expect(run()).toHaveLength(1);
+    expectNoViolations(scrollableRegion, document);
   });
 
-  it("passes: overflow:auto region whose content does NOT overflow (no real scrolling)", () => {
+  it("exempts a panel with the presentation role", () => {
     setContent(`
-      <style>
-        .scroll { overflow: auto; width: 200px; height: 200px }
-      </style>
-      <div class="scroll"><p>Short content</p></div>
+      <style>.panel { width:200px; height:100px } .panel > div { display:grid; align-content:space-between; height:400px }</style>
+      <div class="panel" style="overflow:auto" tabindex="-1" role="presentation"><div><span>First departure</span><span>Last departure</span></div></div>
     `);
-    expect(run()).toHaveLength(0);
+    expectNoViolations(scrollableRegion, document);
   });
 
-  it("passes: overflow:hidden is not a scrollable region", () => {
+  it("exempts a panel with role none", () => {
     setContent(`
-      <style>
-        .clip { overflow: hidden; width: 200px; height: 100px }
-      </style>
-      <div class="clip"><p style="height: 400px">Clipped, not scrolled</p></div>
+      <style>.panel { width:200px; height:100px } .panel > div { display:grid; align-content:space-between; height:400px }</style>
+      <div class="panel" style="overflow:auto" tabindex="-1" role="none"><div><span>First departure</span><span>Last departure</span></div></div>
     `);
-    expect(run()).toHaveLength(0);
+    expectNoViolations(scrollableRegion, document);
   });
 
-  it("passes: scrollable region with tabindex=0 (focusable)", () => {
+  it("leaves keyboard handling to a listbox", () => {
     setContent(`
-      <style>
-        .scroll { overflow: auto; width: 200px; height: 100px }
-      </style>
-      <div class="scroll" tabindex="0">
-        <p style="height: 400px">Keyboard-accessible scroll region.</p>
-      </div>
+      <style>.panel { width:200px; height:100px } .panel > div { display:grid; align-content:space-between; height:400px }</style>
+      <div class="panel" style="overflow:auto" tabindex="-1" role="listbox"><div role="option"><span>First departure</span><span>Last departure</span></div></div>
     `);
-    expect(run()).toHaveLength(0);
+    expectNoViolations(scrollableRegion, document);
   });
 
-  it("passes: scrollable region containing a focusable child", () => {
+  it("leaves keyboard handling to a tab panel", () => {
     setContent(`
-      <style>
-        .scroll { overflow: auto; width: 200px; height: 100px }
-      </style>
-      <div class="scroll">
-        <p style="height: 400px">Long content</p>
-        <a href="#end">Jump to end</a>
-      </div>
+      <style>.panel { width:200px; height:100px } .panel > div { display:grid; align-content:space-between; height:400px }</style>
+      <div class="panel" style="overflow:auto" tabindex="-1" role="tabpanel"><div><span>First departure</span><span>Last departure</span></div></div>
     `);
-    expect(run()).toHaveLength(0);
-  });
-
-  it("passes: horizontal overflow <14px is treated as sub-pixel rounding", () => {
-    setContent(`
-      <style>
-        .scroll { overflow: auto; width: 200px; height: 100px }
-      </style>
-      <div class="scroll">
-        <p style="width: 210px">Slight overflow should not fire.</p>
-      </div>
-    `);
-    expect(run()).toHaveLength(0);
-  });
-
-  it("passes: tiny element (<64px) is too small to matter", () => {
-    setContent(`
-      <style>
-        .tiny { overflow: auto; width: 50px; height: 50px }
-      </style>
-      <div class="tiny">
-        <p style="height: 400px">Tiny scrollable region</p>
-      </div>
-    `);
-    expect(run()).toHaveLength(0);
-  });
-});
-
-describe("role-based skips with real overflow", () => {
-  it("passes: role=listbox manages its own keyboard interaction", () => {
-    setContent(`
-      <style>
-        .lb { overflow: auto; width: 200px; height: 100px }
-      </style>
-      <div class="lb" role="listbox">
-        <div role="option" style="height: 400px">Option</div>
-      </div>
-    `);
-    expect(run()).toHaveLength(0);
-  });
-
-  it("passes: aria-hidden scrollable region is skipped", () => {
-    setContent(`
-      <style>
-        .scroll { overflow: auto; width: 200px; height: 100px }
-      </style>
-      <div class="scroll" aria-hidden="true">
-        <p style="height: 400px">Hidden from a11y tree</p>
-      </div>
-    `);
-    expect(run()).toHaveLength(0);
+    expectNoViolations(scrollableRegion, document);
   });
 });

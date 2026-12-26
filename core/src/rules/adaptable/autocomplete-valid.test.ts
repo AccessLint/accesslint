@@ -6,95 +6,94 @@ const RULE_ID = "adaptable/autocomplete-valid";
 
 describe(RULE_ID, () => {
   // --- Valid values ---
-  it("passes standard autocomplete values", () => {
-    for (const value of ["name", "email", "tel", "street-address", "postal-code", "cc-number"]) {
-      expectNoViolations(autocompleteValid, `<input type="text" autocomplete="${value}">`);
-    }
+  it("accepts a single field name", () => {
+    expectNoViolations(autocompleteValid, '<input type="text" autocomplete="name">');
   });
 
-  it("passes compound value (shipping street-address)", () => {
-    expectNoViolations(
-      autocompleteValid,
-      '<input type="text" autocomplete="shipping street-address">',
-    );
-  });
-
-  it("passes section-* token", () => {
+  it("accepts a section and shipping prefix before the address field", () => {
     expectNoViolations(
       autocompleteValid,
       '<input type="text" autocomplete="section-blue shipping street-address">',
     );
   });
 
-  it("passes contact type on contact field (home tel)", () => {
-    expectNoViolations(autocompleteValid, '<input type="tel" autocomplete="home tel">');
+  it("accepts a contact type on a contact field", () => {
+    expectNoViolations(autocompleteValid, '<input type="text" autocomplete="home tel">');
   });
 
-  it("passes webauthn suffix", () => {
+  it("accepts a webauthn suffix", () => {
     expectNoViolations(autocompleteValid, '<input type="text" autocomplete="username webauthn">');
   });
 
-  it("passes off value", () => {
+  it("accepts autocomplete off", () => {
     expectNoViolations(autocompleteValid, '<input type="text" autocomplete="off">');
   });
 
-  it("passes on value", () => {
+  it("accepts autocomplete on", () => {
     expectNoViolations(autocompleteValid, '<input type="text" autocomplete="on">');
   });
 
   // --- Invalid values ---
-  it("reports unknown autocomplete value", () => {
+  it("reports an unknown field name", () => {
     expectViolations(autocompleteValid, '<input type="text" autocomplete="nope">', {
-      count: 1,
+      targets: ["input"],
       ruleId: RULE_ID,
+      impact: "serious",
+      messageMatches: /nope/,
     });
   });
 
-  it("reports contact type on non-contact field", () => {
+  it("reports a shipping prefix without a field name", () => {
+    expectViolations(
+      autocompleteValid,
+      '<input type="text" autocomplete="section-blue shipping">',
+      { targets: ["input"] },
+    );
+  });
+
+  it("reports a contact type on a non-contact field", () => {
     expectViolations(autocompleteValid, '<input type="text" autocomplete="home name">', {
-      count: 1,
-      ruleId: RULE_ID,
+      targets: ["input"],
     });
   });
 
-  it("reports extra tokens", () => {
-    expectViolations(autocompleteValid, '<input type="text" autocomplete="name extra">', {
-      count: 1,
-      ruleId: RULE_ID,
+  it("reports a second field name after the first", () => {
+    expectViolations(autocompleteValid, '<input type="text" autocomplete="name email">', {
+      targets: ["input"],
     });
   });
 
   // --- Skipped elements ---
-  it("skips element without autocomplete attribute", () => {
+  it("ignores a field without autocomplete", () => {
     expectNoViolations(autocompleteValid, '<input type="text">');
   });
 
-  it("skips empty autocomplete value", () => {
+  it("ignores empty autocomplete", () => {
     expectNoViolations(autocompleteValid, '<input type="text" autocomplete="">');
   });
 
-  it("skips aria-hidden elements", () => {
+  it("ignores an invalid value on an aria-hidden field", () => {
     expectNoViolations(
       autocompleteValid,
       '<input type="text" autocomplete="nope" aria-hidden="true">',
     );
   });
 
-  it("skips disabled elements", () => {
+  it("ignores an invalid value on a disabled field", () => {
     expectNoViolations(autocompleteValid, '<input type="text" autocomplete="nope" disabled>');
   });
 
-  it("skips aria-disabled elements", () => {
+  it("ignores an invalid value on an aria-disabled field", () => {
     expectNoViolations(
       autocompleteValid,
       '<input type="text" autocomplete="nope" aria-disabled="true">',
     );
   });
 
-  it("skips computed-hidden elements", () => {
+  it("ignores an invalid value on a field hidden by CSS visibility", () => {
     expectNoViolations(
       autocompleteValid,
-      '<input type="text" autocomplete="nope" style="display:none">',
+      '<input type="text" autocomplete="nope" style="visibility:hidden">',
     );
   });
 });

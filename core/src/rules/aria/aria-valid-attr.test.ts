@@ -1,19 +1,21 @@
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { expectViolations, expectNoViolations } from "../../test-helpers";
 import { ariaValidAttr } from "./aria-valid-attr";
 
 const RULE_ID = "aria/aria-valid-attr";
 
 describe(RULE_ID, () => {
-  it("passes valid aria attributes", () => {
-    expectNoViolations(ariaValidAttr, '<html><body><div aria-label="test"></div></body></html>');
+  it("reports a misspelled ARIA attribute and identifies it for removal", () => {
+    const [violation] = expectViolations(ariaValidAttr, '<button aria-labl="Close">X</button>', {
+      targets: ["button"],
+      ruleId: RULE_ID,
+      impact: "critical",
+      messageMatches: /aria-labl/,
+    });
+    expect(violation.fix).toEqual({ type: "remove-attribute", attribute: "aria-labl" });
   });
 
-  it("reports invalid aria attributes", () => {
-    expectViolations(ariaValidAttr, '<html><body><div aria-foo="bar"></div></body></html>', {
-      count: 1,
-      ruleId: RULE_ID,
-      messageMatches: /aria-foo/,
-    });
+  it("accepts the corrected attribute name", () => {
+    expectNoViolations(ariaValidAttr, '<button aria-label="Close">X</button>');
   });
 });

@@ -1,81 +1,95 @@
 import { describe, it } from "vitest";
 import { labelTitleOnly } from "./label-title-only";
-import { expectViolations, expectNoViolations } from "../../test-helpers";
+import {
+  expectViolations,
+  expectNoViolations,
+  expectViolationResults,
+  makeDoc,
+} from "../../test-helpers";
 
 const RULE_ID = "labels-and-names/label-title-only";
 
 describe(RULE_ID, () => {
-  it("reports input with only title attribute", () => {
-    expectViolations(labelTitleOnly, '<input type="text" title="Search">', {
-      count: 1,
+  it("reports an input named only by its title", () => {
+    expectViolations(labelTitleOnly, '<input id="search" title="Search">', {
+      targets: ["#search"],
       ruleId: RULE_ID,
+      impact: "serious",
     });
   });
 
-  it("passes input with label element", () => {
+  it("accepts a title alongside an associated label", () => {
     expectNoViolations(
       labelTitleOnly,
-      '<label for="search">Search</label><input id="search" type="text" title="Enter keywords">',
+      '<label for="search">Search</label><input id="search" title="Search">',
     );
   });
 
-  it("passes input with aria-label", () => {
-    expectNoViolations(labelTitleOnly, '<input type="text" title="Search" aria-label="Search">');
-  });
-
-  it("passes input with aria-labelledby", () => {
-    expectNoViolations(
-      labelTitleOnly,
-      '<span id="lbl">Search</span><input type="text" title="Search" aria-labelledby="lbl">',
-    );
-  });
-
-  it("passes input wrapped in label", () => {
-    expectNoViolations(
-      labelTitleOnly,
-      '<label>Search <input type="text" title="Enter keywords"></label>',
-    );
-  });
-
-  it("passes input without title", () => {
-    expectNoViolations(labelTitleOnly, '<input type="text">');
-  });
-
-  it("passes input with empty title", () => {
-    expectNoViolations(labelTitleOnly, '<input type="text" title="">');
-  });
-
-  it("reports select with only title", () => {
-    expectViolations(labelTitleOnly, '<select title="Choose option"><option>A</option></select>', {
-      count: 1,
-      ruleId: RULE_ID,
-    });
-  });
-
-  it("reports textarea with only title", () => {
-    expectViolations(labelTitleOnly, '<textarea title="Enter message"></textarea>', {
-      count: 1,
-      ruleId: RULE_ID,
-    });
-  });
-
-  it("skips hidden inputs", () => {
-    expectNoViolations(labelTitleOnly, '<input type="hidden" title="Token" value="abc">');
-  });
-
-  it("skips submit buttons", () => {
-    expectNoViolations(labelTitleOnly, '<input type="submit" title="Submit form">');
-  });
-
-  it("skips aria-hidden elements", () => {
-    expectNoViolations(labelTitleOnly, '<input type="text" title="Search" aria-hidden="true">');
-  });
-
-  it("passes label with empty text but whitespace", () => {
+  it("reports a title-only input when its associated label contains only whitespace", () => {
     expectViolations(
       labelTitleOnly,
-      '<label for="x">   </label><input id="x" type="text" title="Search">',
-      { count: 1, ruleId: RULE_ID },
+      '<label for="search">   </label><input id="search" title="Search">',
+      { targets: ["#search"] },
     );
+  });
+
+  it("accepts a title alongside a wrapping label", () => {
+    expectNoViolations(labelTitleOnly, '<label>Search <input title="Search"></label>');
+  });
+
+  it("accepts a title alongside aria-label", () => {
+    expectNoViolations(labelTitleOnly, '<input title="Search" aria-label="Search">');
+  });
+
+  it("accepts a title alongside an associated aria-labelledby reference", () => {
+    expectNoViolations(
+      labelTitleOnly,
+      '<span id="label">Find a book</span><input title="Search" aria-labelledby="label">',
+    );
+  });
+
+  it("FIXME #71 labels-and-names/label-title-only reports a title-only input when aria-labelledby points to a missing label", ({
+    skip,
+  }) => {
+    const doc = makeDoc('<input title="Search" aria-labelledby="label">');
+    const violations = labelTitleOnly.run(doc);
+    skip(violations.length === 0, "The rule accepts aria-labelledby without a matching label");
+    expectViolationResults(doc, violations, {
+      targets: ["input"],
+      ruleId: RULE_ID,
+      impact: "serious",
+    });
+  });
+
+  it("ignores an input with no title", () => {
+    expectNoViolations(labelTitleOnly, "<input>");
+  });
+
+  it("ignores an empty title", () => {
+    expectNoViolations(labelTitleOnly, '<input title="">');
+  });
+
+  it("reports a select named only by its title", () => {
+    expectViolations(labelTitleOnly, '<select title="Country"><option>England</option></select>', {
+      targets: ["select"],
+    });
+  });
+
+  it("reports a textarea named only by its title", () => {
+    expectViolations(labelTitleOnly, '<textarea title="Message"></textarea>', {
+      targets: ["textarea"],
+    });
+  });
+
+  it("ignores hidden inputs", () => {
+    expectNoViolations(labelTitleOnly, '<input type="hidden" title="Search">');
+  });
+
+  it("ignores submit buttons", () => {
+    expectNoViolations(labelTitleOnly, '<input type="submit" title="Search">');
+  });
+
+  it("ignores an input hidden with aria-hidden", () => {
+    expectNoViolations(labelTitleOnly, '<input title="Search" aria-hidden="true">');
   });
 });

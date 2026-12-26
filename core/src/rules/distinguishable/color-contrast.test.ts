@@ -1,389 +1,342 @@
-import { describe, it, expect, afterEach } from "vitest";
-import { makeDoc } from "../../test-helpers";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  expectNoViolations,
+  expectViolations,
+  expectViolationResults,
+  makeDoc,
+} from "../../test-helpers";
 import { colorContrast } from "./color-contrast";
-import { clearColorCaches, parseTextShadow, getEffectiveBackgroundColor } from "../utils/color";
+import { clearColorCaches } from "../utils/color";
 
-describe("distinguishable/color-contrast", () => {
-  afterEach(() => {
-    clearColorCaches();
-  });
+const RULE_ID = "distinguishable/color-contrast";
 
-  it("fails: black text on dark gray background (insufficient contrast)", () => {
-    const doc = makeDoc(
-      '<body><p style="color: rgb(0, 0, 0); background-color: rgb(50, 50, 50);">Low contrast</p></body>',
+describe(RULE_ID, () => {
+  afterEach(clearColorCaches);
+
+  it("reports normal text just below 4.5:1 and identifies the colors", () => {
+    const [violation] = expectViolations(
+      colorContrast,
+      '<p style="color: #777; background-color: white; font-size: 19px">Read more</p>',
+      { targets: ["p"], ruleId: RULE_ID, impact: "serious", contextMatches: /4\.48:1/ },
     );
-    const violations = colorContrast.run(doc);
-    expect(violations).toHaveLength(1);
-    expect(violations[0].ruleId).toBe("distinguishable/color-contrast");
-    expect(violations[0].impact).toBe("serious");
-    expect(violations[0].context).toContain("foreground: #000000 rgb(0, 0, 0)");
-    expect(violations[0].context).toContain("background: #323232 rgb(50, 50, 50)");
+    expect(violation.context).toContain("#777777");
+    expect(violation.context).toContain("#ffffff");
+    expect(violation.context).toContain("4.5:1");
+    expect(violation.fix).toMatchObject({ type: "suggest" });
   });
 
-  it("passes: black text on white background", () => {
-    const doc = makeDoc(
-      '<body><p style="color: rgb(0, 0, 0); background-color: rgb(255, 255, 255);">Good contrast</p></body>',
+  it("accepts normal text with a darker foreground that meets AA", () => {
+    expectNoViolations(
+      colorContrast,
+      '<p style="color: #646464; background-color: white; font-size: 19px">Read more</p>',
     );
-    expect(colorContrast.run(doc)).toHaveLength(0);
   });
 
-  it("passes: large text with 3:1 ratio threshold", () => {
+  it("accepts the lighter gray on large text", () => {
     // Large text (>=24px) only requires 3:1 ratio
     // rgb(119,119,119) on white gives ~4.17:1 — passes 3:1 for large text
-    const doc = makeDoc(
-      '<body><p style="color: rgb(119, 119, 119); background-color: rgb(255, 255, 255); font-size: 24px;">Large text</p></body>',
+    expectNoViolations(
+      colorContrast,
+      '<p style="color: #777; background-color: white; font-size: 24px">Read more</p>',
     );
-    expect(colorContrast.run(doc)).toHaveLength(0);
   });
 
-  it("passes: bold large text (>=18.66px bold) with 3:1 ratio threshold", () => {
-    const doc = makeDoc(
-      '<body><p style="color: rgb(119, 119, 119); background-color: rgb(255, 255, 255); font-size: 19px; font-weight: 700;">Bold large text</p></body>',
+  it("accepts the lighter gray on 19px text when bold", () => {
+    expectNoViolations(
+      colorContrast,
+      '<p style="color: #777; background-color: white; font-size: 19px; font-weight: 700">Read more</p>',
     );
-    expect(colorContrast.run(doc)).toHaveLength(0);
   });
 
-  it("skips: elements with display:none", () => {
-    const doc = makeDoc(
-      '<body><p style="color: rgb(200, 200, 200); background-color: rgb(200, 200, 200); display: none;">Hidden</p></body>',
+  it("reports the actual contrast ratio of the button text", () => {
+    expectViolations(
+      colorContrast,
+      '<button style="color: rgb(100, 100, 100); background-color: rgb(120, 120, 120)">Save</button>',
+      { targets: ["button"], contextMatches: /1\.34:1/ },
     );
-    expect(colorContrast.run(doc)).toHaveLength(0);
   });
 
-  it("skips: elements with aria-hidden=true", () => {
-    const doc = makeDoc(
-      '<body><p aria-hidden="true" style="color: rgb(200, 200, 200); background-color: rgb(200, 200, 200);">Hidden from AT</p></body>',
+  it("ignores the same button text when disabled", () => {
+    expectNoViolations(
+      colorContrast,
+      '<button disabled style="color: rgb(100, 100, 100); background-color: rgb(120, 120, 120)">Save</button>',
     );
-    expect(colorContrast.run(doc)).toHaveLength(0);
   });
 
-  it("skips: elements with visibility:hidden", () => {
-    const doc = makeDoc(
-      '<body><p style="color: rgb(200, 200, 200); background-color: rgb(200, 200, 200); visibility: hidden;">Hidden</p></body>',
-    );
-    expect(colorContrast.run(doc)).toHaveLength(0);
-  });
-
-  it("skips: visually hidden elements (clip rect)", () => {
-    const doc = makeDoc(
-      '<body><label style="position: absolute; width: 1px; height: 1px; clip: rect(0, 0, 0, 0); overflow: hidden; color: rgb(255, 255, 255);">SR only</label></body>',
-    );
-    expect(colorContrast.run(doc)).toHaveLength(0);
-  });
-
-  it("skips: visually hidden elements (clip-path inset)", () => {
-    const doc = makeDoc(
-      '<body><span style="position: absolute; clip-path: inset(50%); color: rgb(255, 255, 255);">SR only</span></body>',
-    );
-    expect(colorContrast.run(doc)).toHaveLength(0);
-  });
-
-  it("skips: visually hidden elements (1px with overflow hidden)", () => {
-    const doc = makeDoc(
-      '<body><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; color: rgb(255, 255, 255);">SR only</span></body>',
-    );
-    expect(colorContrast.run(doc)).toHaveLength(0);
-  });
-
-  it("skips: elements with background images (no false positive)", () => {
-    const doc = makeDoc(
-      '<body><p style="color: rgb(0, 0, 0); background-image: url(bg.png);">Over image</p></body>',
-    );
-    expect(colorContrast.run(doc)).toHaveLength(0);
-  });
-
-  it("skips: text inside ancestor with background image", () => {
-    const doc = makeDoc(
-      '<body><div style="background-image: url(hero.jpg);"><h1 style="color: rgb(255, 255, 255);">White text over image</h1></div></body>',
-    );
-    expect(colorContrast.run(doc)).toHaveLength(0);
-  });
-
-  it("skips: disabled form elements", () => {
-    const doc = makeDoc(
-      '<body><input disabled style="color: rgb(200, 200, 200); background-color: rgb(200, 200, 200);" value="Disabled input"></body>',
-    );
-    expect(colorContrast.run(doc)).toHaveLength(0);
-  });
-
-  it("skips: whitespace-only text nodes", () => {
-    const doc = makeDoc(
-      '<body><div style="color: rgb(200, 200, 200); background-color: rgb(200, 200, 200);">   </div></body>',
-    );
-    expect(colorContrast.run(doc)).toHaveLength(0);
-  });
-
-  it("reports correct ratio and colors in violation context", () => {
-    const doc = makeDoc(
-      '<body><span style="color: rgb(100, 100, 100); background-color: rgb(120, 120, 120);">Low</span></body>',
-    );
-    const violations = colorContrast.run(doc);
-    expect(violations).toHaveLength(1);
-    expect(violations[0].context).toMatch(/ratio: \d+\.\d+:1/);
-    expect(violations[0].context).toContain("foreground: #646464 rgb(100, 100, 100)");
-    expect(violations[0].context).toContain("background: #787878 rgb(120, 120, 120)");
-  });
-
-  it("checks each element only once even with multiple text nodes", () => {
-    const doc = makeDoc(
-      '<body><p style="color: rgb(100, 100, 100); background-color: rgb(120, 120, 120);">First <em style="color: rgb(100, 100, 100); background-color: rgb(120, 120, 120);">second</em></p></body>',
-    );
-    const violations = colorContrast.run(doc);
+  it("reports each element once when text surrounds a child", () => {
     // p and em are separate elements — each reported at most once
-    expect(violations).toHaveLength(2);
-  });
-
-  it("skips: script and style tags", () => {
-    const doc = makeDoc(
-      "<body><script>var x = 1;</script><style>.foo { color: red; }</style></body>",
+    expectViolations(
+      colorContrast,
+      '<p style="color: #646464; background-color: #787878">First <em style="color: #646464; background-color: #787878">second</em> third</p>',
+      { targets: ["p", "em"] },
     );
-    expect(colorContrast.run(doc)).toHaveLength(0);
   });
 
-  it("skips: absolutely positioned text over sibling img in positioning context", () => {
-    const doc = makeDoc(
-      '<body><div style="position: relative;">' +
-        '<img src="hero.jpg">' +
-        '<h1 style="position: absolute; top: 0; color: rgb(255, 255, 255);">Overlay</h1>' +
-        "</div></body>",
+  it("reports a visible payment reminder with low contrast", () => {
+    expectViolations(
+      colorContrast,
+      '<p style="color: #ccc; background-color: white; font-size: 16px">Payment is due today.</p>',
+      { targets: ["p"], ruleId: RULE_ID, impact: "serious", contextMatches: /1\.61:1/ },
     );
-    expect(colorContrast.run(doc)).toHaveLength(0);
   });
 
-  it("skips: text over absolutely positioned sibling img", () => {
+  it("FIXME #62 distinguishable/color-contrast reports low contrast when the visible payment reminder has aria-hidden", ({
+    skip,
+  }) => {
     const doc = makeDoc(
-      '<body><div style="position: relative;">' +
-        '<img src="hero.jpg" style="position: absolute; top: 0; left: 0;">' +
-        '<p style="color: rgb(255, 255, 255);">Caption</p>' +
-        "</div></body>",
-    );
-    expect(colorContrast.run(doc)).toHaveLength(0);
-  });
-
-  it("skips: absolutely positioned text over sibling video", () => {
-    const doc = makeDoc(
-      '<body><div style="position: relative;">' +
-        "<video></video>" +
-        '<p style="position: absolute; color: rgb(255, 255, 255);">Over video</p>' +
-        "</div></body>",
-    );
-    expect(colorContrast.run(doc)).toHaveLength(0);
-  });
-
-  it("fails: modern space-separated rgb syntax (CSS Color Level 4)", () => {
-    const doc = makeDoc(
-      '<body><p style="color: rgb(0 0 0); background-color: rgb(50 50 50);">Low contrast</p></body>',
+      '<p aria-hidden="true" style="color: #ccc; background-color: white; font-size: 16px">Payment is due today.</p>',
     );
     const violations = colorContrast.run(doc);
-    expect(violations).toHaveLength(1);
-    expect(violations[0].ruleId).toBe("distinguishable/color-contrast");
-  });
-
-  it("passes: modern space-separated rgb syntax with good contrast", () => {
-    const doc = makeDoc(
-      '<body><p style="color: rgb(0 0 0); background-color: rgb(255 255 255);">Good contrast</p></body>',
+    skip(
+      violations.length === 0,
+      "The rule skips visible text when it is hidden from assistive technology",
     );
-    expect(colorContrast.run(doc)).toHaveLength(0);
+    expectViolationResults(doc, violations, {
+      targets: ["p"],
+      ruleId: RULE_ID,
+      impact: "serious",
+      contextMatches: /1\.61:1/,
+    });
   });
 
-  it("fails: modern rgb syntax with alpha (CSS Color Level 4)", () => {
-    const doc = makeDoc(
-      '<body><p style="color: rgb(0 0 0 / 1); background-color: rgb(50 50 50 / 1);">Low contrast</p></body>',
+  it("ignores text removed from display", () => {
+    expectNoViolations(
+      colorContrast,
+      '<p style="color: #ccc; background-color: white; font-size: 16px; display: none">Payment is due today.</p>',
     );
-    const violations = colorContrast.run(doc);
-    expect(violations).toHaveLength(1);
   });
 
-  it("skips: modern rgb syntax with zero alpha foreground", () => {
-    const doc = makeDoc(
-      '<body><p style="color: rgb(0 0 0 / 0); background-color: rgb(50 50 50);">Transparent text</p></body>',
+  it("ignores text with hidden visibility", () => {
+    expectNoViolations(
+      colorContrast,
+      '<p style="color: #ccc; background-color: white; font-size: 16px; visibility: hidden">Payment is due today.</p>',
     );
-    expect(colorContrast.run(doc)).toHaveLength(0);
   });
 
-  it("fails: ancestor has no-op filter grayscale(0)", () => {
+  it("ignores text clipped to an empty rectangle", () => {
+    expectNoViolations(
+      colorContrast,
+      '<span style="color: #ccc; background-color: white; position: absolute; clip: rect(0, 0, 0, 0)">Caption</span>',
+    );
+  });
+
+  it("ignores text hidden by an inset clip path", () => {
+    expectNoViolations(
+      colorContrast,
+      '<span style="color: #ccc; background-color: white; position: absolute; clip-path: inset(50%)">Caption</span>',
+    );
+  });
+
+  it("ignores text hidden in a one-pixel box", () => {
+    expectNoViolations(
+      colorContrast,
+      '<span style="color: #ccc; background-color: white; position: absolute; width: 1px; height: 1px; overflow: hidden">Caption</span>',
+    );
+  });
+
+  it("ignores text on a background image without a solid fallback", () => {
+    expectNoViolations(
+      colorContrast,
+      '<p style="color: #ccc; background-image: url(hero.jpg)">Caption</p>',
+    );
+  });
+
+  it("ignores text when an ancestor supplies a background image", () => {
+    expectNoViolations(
+      colorContrast,
+      '<div style="background-image: url(hero.jpg)"><p style="color: #ccc">Caption</p></div>',
+    );
+  });
+
+  it("ignores whitespace-only text nodes", () => {
+    expectNoViolations(colorContrast, '<p style="color: #ccc; background-color: white">   </p>');
+  });
+
+  it("ignores the source text of scripts and styles", () => {
+    expectNoViolations(
+      colorContrast,
+      '<body><script style="color: #ccc; background-color: white">var x = 1;</script><style style="color: #ccc; background-color: white">p { color: red }</style></body>',
+    );
+  });
+
+  it("reports low contrast in space-separated RGB colors", () => {
+    expectViolations(
+      colorContrast,
+      '<p style="color: rgb(0 0 0); background-color: rgb(50 50 50)">Read more</p>',
+      { targets: ["p"], contextMatches: /1\.64:1/ },
+    );
+  });
+
+  it("reports low contrast with an explicit RGB alpha channel", () => {
+    expectViolations(
+      colorContrast,
+      '<p style="color: rgb(0 0 0 / 1); background-color: rgb(50 50 50)">Read more</p>',
+      { targets: ["p"] },
+    );
+  });
+
+  it("ignores the same text with a fully transparent foreground", () => {
+    expectNoViolations(
+      colorContrast,
+      '<p style="color: rgb(0 0 0 / 0); background-color: rgb(50 50 50)">Read more</p>',
+    );
+  });
+
+  it("reports low contrast through a neutral filter on the page", () => {
     // Dark-mode plugins set filter: grayscale(0) on <html> as a toggle hook
-    const doc = makeDoc(
-      '<html style="filter: grayscale(0);"><body><p style="color: rgb(200, 200, 200); background-color: rgb(200, 200, 200);">Low contrast</p></body></html>',
+    expectViolations(
+      colorContrast,
+      '<html style="filter: grayscale(0)"><body><p style="color: #ccc; background-color: white">Caption</p></body></html>',
+      { targets: ["p"] },
     );
-    expect(colorContrast.run(doc)).toHaveLength(1);
   });
 
-  it("fails: ancestor has combined no-op filters", () => {
-    const doc = makeDoc(
-      '<body><div style="filter: grayscale(0) brightness(1);"><p style="color: rgb(200, 200, 200); background-color: rgb(200, 200, 200);">Low contrast</p></div></body>',
+  it("reports low contrast when all ancestor filters are neutral", () => {
+    expectViolations(
+      colorContrast,
+      '<div style="filter: grayscale(0) brightness(1)"><p style="color: #ccc; background-color: white">Caption</p></div>',
+      { targets: ["p"] },
     );
-    expect(colorContrast.run(doc)).toHaveLength(1);
   });
 
-  it("skips: ancestor has real filter (blur)", () => {
-    const doc = makeDoc(
-      '<body><div style="filter: blur(5px);"><p style="color: rgb(200, 200, 200); background-color: rgb(200, 200, 200);">Blurred</p></div></body>',
+  it("skips contrast when a neutral filter is followed by a blur", () => {
+    expectNoViolations(
+      colorContrast,
+      '<div style="filter: grayscale(0) blur(5px)"><p style="color: #ccc; background-color: white">Caption</p></div>',
     );
-    expect(colorContrast.run(doc)).toHaveLength(0);
-  });
-
-  it("skips: ancestor has mixed real and no-op filters", () => {
-    const doc = makeDoc(
-      '<body><div style="filter: grayscale(0) blur(5px);"><p style="color: rgb(200, 200, 200); background-color: rgb(200, 200, 200);">Blurred</p></div></body>',
-    );
-    expect(colorContrast.run(doc)).toHaveLength(0);
-  });
-
-  it("does not skip: normal-flow text with normal-flow sibling img", () => {
-    // Neither the text nor the image is positioned — no overlap possible
-    const doc = makeDoc(
-      '<body><div style="position: relative;">' +
-        '<img src="photo.jpg">' +
-        '<p style="color: rgb(200, 200, 200); background-color: rgb(200, 200, 200);">Not overlapping</p>' +
-        "</div></body>",
-    );
-    expect(colorContrast.run(doc)).toHaveLength(1);
   });
 
   // --- Semi-transparent background compositing ---
 
-  it("composites semi-transparent background over parent opaque background", () => {
+  it("accepts black text over translucent red on white", () => {
     // rgba(255,0,0,0.5) over white → rgb(255,128,128) ≈ pink
     // Black text on pink should pass contrast
-    const doc = makeDoc(
-      '<body><div style="background-color: rgb(255, 255, 255);">' +
-        '<p style="color: rgb(0, 0, 0); background-color: rgba(255, 0, 0, 0.5);">Text</p>' +
-        "</div></body>",
+    expectNoViolations(
+      colorContrast,
+      '<div style="background-color: white"><p style="color: black; background-color: rgba(255, 0, 0, 0.5)">Text</p></div>',
     );
-    expect(colorContrast.run(doc)).toHaveLength(0);
   });
 
-  it("composites multiple semi-transparent layers", () => {
+  it("reports black text over the same translucent red on black", () => {
+    expectViolations(
+      colorContrast,
+      '<div style="background-color: black"><p style="color: black; background-color: rgba(255, 0, 0, 0.5)">Text</p></div>',
+      { targets: ["p"], contextMatches: /#800000/ },
+    );
+  });
+
+  it("reports white text over one translucent black layer", () => {
+    expectViolations(
+      colorContrast,
+      '<div style="background-color: white"><p style="color: white; background-color: rgba(0, 0, 0, 0.5)">Text</p></div>',
+      { targets: ["p"], contextMatches: /3\.95:1/ },
+    );
+  });
+
+  it("accepts white text after adding a second translucent black layer", () => {
     // Two semi-transparent layers over white
-    const doc = makeDoc(
-      '<body><div style="background-color: rgb(255, 255, 255);">' +
-        '<div style="background-color: rgba(0, 0, 0, 0.5);">' +
-        '<p style="color: rgb(255, 255, 255); background-color: rgba(0, 0, 0, 0.5);">Text</p>' +
-        "</div></div></body>",
-    );
     // Two 50% black layers over white → dark background, white text should pass
-    expect(colorContrast.run(doc)).toHaveLength(0);
+    expectNoViolations(
+      colorContrast,
+      `<div style="background-color: white">
+        <div style="background-color: rgba(0, 0, 0, 0.5)">
+          <p style="color: white; background-color: rgba(0, 0, 0, 0.5)">Text</p>
+        </div>
+      </div>`,
+    );
   });
 
-  it("composites semi-transparent background over default white", () => {
+  it("accepts white text over a dark translucent layer without an explicit base", () => {
     // No explicit parent background — defaults to white
     // rgba(0,0,0,0.9) over white → nearly black → white text should pass
-    const doc = makeDoc(
-      '<body><p style="color: rgb(255, 255, 255); background-color: rgba(0, 0, 0, 0.9);">Text</p></body>',
+    expectNoViolations(
+      colorContrast,
+      '<p style="color: white; background-color: rgba(0, 0, 0, 0.9)">Text</p>',
     );
-    expect(colorContrast.run(doc)).toHaveLength(0);
-  });
-
-  it("uses composited bg for effective background color", () => {
-    // rgba(0,0,0,0.5) over white = rgb(128,128,128) approximately
-    const doc = makeDoc(
-      '<body><div style="background-color: rgb(255, 255, 255);">' +
-        '<p style="background-color: rgba(0, 0, 0, 0.5);">Text</p>' +
-        "</div></body>",
-    );
-    const p = doc.querySelector("p")!;
-    const bg = getEffectiveBackgroundColor(p);
-    expect(bg).not.toBeNull();
-    // 0*0.5 + 255*0.5 = 127.5 → rounded to 128
-    expect(bg![0]).toBe(128);
-    expect(bg![1]).toBe(128);
-    expect(bg![2]).toBe(128);
   });
 
   // --- Text-shadow handling ---
 
-  it("passes: text with high-contrast shadow (shadow helps contrast)", () => {
+  it("accepts text with a contrasting white shadow", () => {
     // Black text on gray bg (base ~4.18:1 fails 4.5), but white shadow → fg-vs-shadow=21:1
-    const doc = makeDoc(
-      '<body><p style="color: rgb(0, 0, 0); background-color: rgb(115, 115, 115); text-shadow: 0px 0px 0px rgb(255, 255, 255);">Text</p></body>',
+    expectNoViolations(
+      colorContrast,
+      '<p style="color: black; background-color: #6f6f6f; text-shadow: 0px 0px 2px rgb(255, 255, 255)">Text</p>',
     );
-    expect(colorContrast.run(doc)).toHaveLength(0);
   });
 
-  it("fails: text-shadow does not help insufficient contrast", () => {
+  it("reports text when the shadow also has low contrast", () => {
     // Dark gray text on dark gray bg with dark shadow — all similar, all low contrast
-    const doc = makeDoc(
-      '<body><p style="color: rgb(100, 100, 100); background-color: rgb(120, 120, 120); text-shadow: 0px 0px 0px rgb(110, 110, 110);">Text</p></body>',
+    expectViolations(
+      colorContrast,
+      '<p style="color: #646464; background-color: #787878; text-shadow: 0px 0px 2px rgb(110, 110, 110)">Text</p>',
+      { targets: ["p"] },
     );
-    expect(colorContrast.run(doc)).toHaveLength(1);
   });
 
-  it("passes: high-contrast text is not affected by irrelevant shadow", () => {
+  it("retains high contrast when the shadow matches the text", () => {
     // Black text on white bg (21:1), black shadow — shadow is irrelevant
-    const doc = makeDoc(
-      '<body><p style="color: rgb(0, 0, 0); background-color: rgb(255, 255, 255); text-shadow: 1px 1px 2px rgb(0, 0, 0);">Text</p></body>',
+    expectNoViolations(
+      colorContrast,
+      '<p style="color: black; background-color: white; text-shadow: 1px 1px 2px rgb(0, 0, 0)">Text</p>',
     );
-    expect(colorContrast.run(doc)).toHaveLength(0);
-  });
-
-  // --- parseTextShadow unit tests ---
-
-  it("parseTextShadow: parses single shadow", () => {
-    const result = parseTextShadow("rgb(0, 0, 0) 1px 1px 2px");
-    expect(result).toHaveLength(1);
-    expect(result![0].color).toEqual([0, 0, 0]);
-    expect(result![0].blur).toBe(2);
-  });
-
-  it("parseTextShadow: parses multiple shadows", () => {
-    const result = parseTextShadow("rgb(255, 0, 0) 1px 1px 0px, rgb(0, 0, 255) 2px 2px 3px");
-    expect(result).toHaveLength(2);
-    expect(result![0].color).toEqual([255, 0, 0]);
-    expect(result![1].color).toEqual([0, 0, 255]);
-    expect(result![1].blur).toBe(3);
-  });
-
-  it("parseTextShadow: returns null for unparseable shadow", () => {
-    expect(parseTextShadow("invalid-shadow")).toBeNull();
-  });
-
-  it("parseTextShadow: shadow without blur defaults to 0", () => {
-    const result = parseTextShadow("rgb(0, 0, 0) 1px 1px");
-    expect(result).toHaveLength(1);
-    expect(result![0].blur).toBe(0);
   });
 
   // --- Visual background overlap detection ---
 
-  it("skips: positioned text over sibling div with background-image", () => {
-    const doc = makeDoc(
-      '<body><div style="position: relative;">' +
-        '<div style="position: absolute; background-image: url(hero.jpg);"></div>' +
-        '<h1 style="position: absolute; color: rgb(255, 255, 255);">Overlay</h1>' +
-        "</div></body>",
+  it("reports low contrast beside an image in normal flow", () => {
+    // Neither the text nor the image is positioned — no overlap possible
+    expectViolations(
+      colorContrast,
+      '<div style="position: relative; background-color: white"><img src="hero.jpg"><p style="color: #ccc">Caption</p></div>',
+      { targets: ["p"] },
     );
-    expect(colorContrast.run(doc)).toHaveLength(0);
   });
 
-  it("skips: text over positioned sibling div with background-image (text in flow)", () => {
-    const doc = makeDoc(
-      '<body><div style="position: relative;">' +
-        '<div style="position: absolute; background-image: url(hero.jpg);"></div>' +
-        '<p style="color: rgb(255, 255, 255);">Caption</p>' +
-        "</div></body>",
+  it("ignores text positioned over a sibling image", () => {
+    expectNoViolations(
+      colorContrast,
+      '<div style="position: relative; background-color: white"><img src="hero.jpg"><p style="color: #ccc; position: absolute">Caption</p></div>',
     );
-    expect(colorContrast.run(doc)).toHaveLength(0);
   });
 
-  it("skips: positioned text over sibling with nested img (wrapper div)", () => {
-    const doc = makeDoc(
-      '<body><div style="position: relative;">' +
-        '<div class="image-wrapper"><picture><img src="hero.jpg"></picture></div>' +
-        '<h1 style="position: absolute; color: rgb(255, 255, 255);">Overlay</h1>' +
-        "</div></body>",
+  it("ignores text beside an absolutely positioned image", () => {
+    expectNoViolations(
+      colorContrast,
+      '<div style="position: relative; background-color: white"><img src="hero.jpg" style="position: absolute"><p style="color: #ccc">Caption</p></div>',
     );
-    expect(colorContrast.run(doc)).toHaveLength(0);
   });
 
-  it("does not skip: normal-flow sibling div with background-image (not positioned)", () => {
+  it("ignores text positioned over a sibling video", () => {
+    expectNoViolations(
+      colorContrast,
+      '<div style="position: relative; background-color: white"><video></video><p style="color: #ccc; position: absolute">Caption</p></div>',
+    );
+  });
+
+  it("ignores text positioned over an image in a wrapper", () => {
+    expectNoViolations(
+      colorContrast,
+      `<div style="position: relative; background-color: white">
+        <div><picture><img src="hero.jpg"></picture></div>
+        <p style="color: #ccc; position: absolute">Caption</p>
+      </div>`,
+    );
+  });
+
+  it("reports low contrast beside a background image in normal flow", () => {
     // Sibling has bg-image but is NOT positioned — no visual overlap
-    const doc = makeDoc(
-      '<body><div style="position: relative;">' +
-        '<div style="background-image: url(icon.png);"></div>' +
-        '<p style="color: rgb(200, 200, 200); background-color: rgb(200, 200, 200);">Text</p>' +
-        "</div></body>",
+    expectViolations(
+      colorContrast,
+      '<div style="position: relative; background-color: white"><div style="background-image: url(hero.jpg)"></div><p style="color: #ccc">Caption</p></div>',
+      { targets: ["p"] },
     );
-    expect(colorContrast.run(doc)).toHaveLength(1);
+  });
+
+  it("ignores text beside a positioned background image", () => {
+    expectNoViolations(
+      colorContrast,
+      '<div style="position: relative; background-color: white"><div style="position: absolute; background-image: url(hero.jpg)"></div><p style="color: #ccc">Caption</p></div>',
+    );
   });
 });

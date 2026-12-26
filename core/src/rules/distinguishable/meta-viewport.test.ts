@@ -1,86 +1,82 @@
-import { describe, it } from "vitest";
-import { expectViolations, expectNoViolations } from "../../test-helpers";
+import { describe, expect, it } from "vitest";
+import { expectNoViolations, expectViolations } from "../../test-helpers";
 import { metaViewport } from "./meta-viewport";
 
 const RULE_ID = "distinguishable/meta-viewport";
 
 describe(RULE_ID, () => {
-  it("passes without viewport meta", () => {
+  it("ignores a document without a viewport declaration", () => {
     expectNoViolations(metaViewport, "<html><head></head><body></body></html>");
   });
 
-  it("passes viewport without zoom restrictions", () => {
+  it("accepts an initial scale of one without a zoom limit", () => {
     expectNoViolations(
       metaViewport,
-      '<html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head></html>',
+      '<head><meta name="viewport" content="width=device-width, initial-scale=1"></head>',
     );
   });
 
-  it("reports user-scalable=no", () => {
-    expectViolations(
+  it("reports user-scalable=no and suggests removing the restriction", () => {
+    const [violation] = expectViolations(
       metaViewport,
-      '<html><head><meta name="viewport" content="user-scalable=no"></head></html>',
-      { count: 1, ruleId: RULE_ID, messageMatches: /user-scalable/ },
+      '<head><meta name="viewport" content="user-scalable=no"></head>',
+      {
+        targets: ["head > meta"],
+        ruleId: RULE_ID,
+        impact: "critical",
+        messageMatches: /user-scalable/,
+      },
+    );
+    expect(violation.fix).toMatchObject({
+      type: "suggest",
+      suggestion: expect.stringContaining("user-scalable=no"),
+    });
+  });
+
+  it("accepts user-scalable=yes", () => {
+    expectNoViolations(
+      metaViewport,
+      '<head><meta name="viewport" content="user-scalable=yes"></head>',
     );
   });
 
   it("reports user-scalable=0", () => {
     expectViolations(
       metaViewport,
-      '<html><head><meta name="viewport" content="user-scalable=0"></head></html>',
-      { count: 1, ruleId: RULE_ID },
+      '<head><meta name="viewport" content="user-scalable=0"></head>',
+      {
+        targets: ["head > meta"],
+      },
     );
   });
 
-  it("reports user-scalable=0.5 (fractional value disables zoom)", () => {
+  it("reports a fractional user-scalable value among other directives", () => {
     expectViolations(
       metaViewport,
-      '<html><head><meta name="viewport" content="width=device-width, user-scalable=0.5"></head></html>',
-      { count: 1, ruleId: RULE_ID, messageMatches: /user-scalable=0\.5/ },
+      '<head><meta name="viewport" content="width=device-width, USER-SCALABLE = 0.5"></head>',
+      { targets: ["head > meta"], messageMatches: /0\.5/ },
     );
   });
 
-  it("passes user-scalable=1 (zoom enabled)", () => {
+  it("accepts user-scalable=1", () => {
     expectNoViolations(
       metaViewport,
-      '<html><head><meta name="viewport" content="width=device-width, user-scalable=1"></head></html>',
+      '<head><meta name="viewport" content="width=device-width, USER-SCALABLE = 1"></head>',
     );
   });
 
-  it("passes user-scalable=yes", () => {
-    expectNoViolations(
-      metaViewport,
-      '<html><head><meta name="viewport" content="width=device-width, user-scalable=yes"></head></html>',
-    );
-  });
-
-  it("reports maximum-scale=1", () => {
+  it("reports a maximum scale below 200% zoom", () => {
     expectViolations(
       metaViewport,
-      '<html><head><meta name="viewport" content="maximum-scale=1"></head></html>',
-      { count: 1, ruleId: RULE_ID, messageMatches: /maximum-scale/ },
+      '<head><meta name="viewport" content="maximum-scale=1.5"></head>',
+      { targets: ["head > meta"], impact: "critical", messageMatches: /maximum-scale/ },
     );
   });
 
-  it("reports maximum-scale=1.5", () => {
-    expectViolations(
-      metaViewport,
-      '<html><head><meta name="viewport" content="maximum-scale=1.5"></head></html>',
-      { count: 1, ruleId: RULE_ID },
-    );
-  });
-
-  it("passes maximum-scale=2", () => {
+  it("accepts a maximum scale of exactly 200% zoom", () => {
     expectNoViolations(
       metaViewport,
-      '<html><head><meta name="viewport" content="maximum-scale=2"></head></html>',
-    );
-  });
-
-  it("passes maximum-scale=5", () => {
-    expectNoViolations(
-      metaViewport,
-      '<html><head><meta name="viewport" content="maximum-scale=5"></head></html>',
+      '<head><meta name="viewport" content="maximum-scale=2"></head>',
     );
   });
 });

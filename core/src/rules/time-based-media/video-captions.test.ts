@@ -1,83 +1,60 @@
 import { describe, it } from "vitest";
 import { videoCaptions } from "./video-captions";
-import { expectViolations, expectNoViolations } from "../../test-helpers";
+import { expectNoViolations, expectViolations } from "../../test-helpers";
 
 const RULE_ID = "time-based-media/video-captions";
 
 describe(RULE_ID, () => {
-  it("reports video without captions track", () => {
-    expectViolations(videoCaptions, '<html><body><video src="movie.mp4"></video></body></html>', {
-      count: 1,
+  it("reports a video without a text track", () => {
+    expectViolations(videoCaptions, '<video src="movie.mp4"></video>', {
+      targets: ["video"],
       ruleId: RULE_ID,
+      impact: "critical",
     });
   });
 
-  it("passes video with captions track", () => {
+  it("accepts a video with a captions track", () => {
     expectNoViolations(
       videoCaptions,
-      `
-      <html><body>
-        <video src="movie.mp4">
-          <track kind="captions" src="captions.vtt">
-        </video>
-      </body></html>
-    `,
+      `<video src="movie.mp4">
+        <track kind="captions" src="movie.vtt" srclang="en">
+      </video>`,
     );
   });
 
-  it("passes video with subtitles track", () => {
+  it("treats a subtitles track as a caption signal without checking its cues", () => {
     // Subtitles are accepted as a valid caption alternative
     expectNoViolations(
       videoCaptions,
-      `
-      <html><body>
-        <video src="movie.mp4">
-          <track kind="subtitles" src="subs.vtt">
-        </video>
-      </body></html>
-    `,
+      `<video src="movie.mp4">
+        <track kind="subtitles" src="movie.vtt" srclang="en">
+      </video>`,
     );
   });
 
-  it("reports video with wrong track kind (descriptions)", () => {
+  it("reports a video with only a descriptions track", () => {
     expectViolations(
       videoCaptions,
-      `
-      <html><body>
-        <video src="movie.mp4">
-          <track kind="descriptions" src="desc.vtt">
-        </video>
-      </body></html>
-    `,
-      { count: 1, ruleId: RULE_ID },
+      `<video src="movie.mp4">
+        <track kind="descriptions" src="movie.vtt" srclang="en">
+      </video>`,
+      { targets: ["video"], impact: "critical" },
     );
   });
 
-  it("skips muted background videos", () => {
-    expectNoViolations(
-      videoCaptions,
-      '<html><body><video src="bg.mp4" muted autoplay loop></video></body></html>',
-    );
+  it("exempts muted video without checking for an audio track", () => {
+    expectNoViolations(videoCaptions, '<video src="movie.mp4" muted></video>');
   });
 
-  it("skips aria-hidden video", () => {
-    expectNoViolations(
-      videoCaptions,
-      '<html><body><video src="movie.mp4" aria-hidden="true"></video></body></html>',
-    );
+  it("exempts autoplay video even when it is not muted", () => {
+    expectNoViolations(videoCaptions, '<video src="movie.mp4" autoplay></video>');
   });
 
-  it("skips computed-hidden video", () => {
-    expectNoViolations(
-      videoCaptions,
-      '<html><body><video src="movie.mp4" style="display:none"></video></body></html>',
-    );
+  it("ignores a video hidden with aria-hidden", () => {
+    expectNoViolations(videoCaptions, '<video src="movie.mp4" aria-hidden="true"></video>');
   });
 
-  it("skips autoplay-only video", () => {
-    expectNoViolations(
-      videoCaptions,
-      '<html><body><video src="bg.mp4" autoplay></video></body></html>',
-    );
+  it("ignores a video hidden by CSS visibility", () => {
+    expectNoViolations(videoCaptions, '<video src="movie.mp4" style="visibility:hidden"></video>');
   });
 });

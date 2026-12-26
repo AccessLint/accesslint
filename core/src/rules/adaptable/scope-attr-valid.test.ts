@@ -5,54 +5,40 @@ import { scopeAttrValid } from "./scope-attr-valid";
 const RULE_ID = "adaptable/scope-attr-valid";
 
 describe(RULE_ID, () => {
-  it("passes valid scope values", () => {
-    expectNoViolations(
-      scopeAttrValid,
-      `
-      <table>
-        <tr><th scope="col">Name</th><th scope="col">Age</th></tr>
-        <tr><th scope="row">John</th><td>30</td></tr>
-      </table>
-    `,
-    );
-  });
-
-  it("reports invalid scope value", () => {
+  it("reports the header with an invalid column scope", () => {
     expectViolations(
       scopeAttrValid,
-      `
-      <table>
-        <tr><th scope="column">Name</th></tr>
-      </table>
-    `,
+      `<table>
+        <tr><th scope="col">Name</th><th scope="column">Age</th></tr>
+        <tr><th scope="row">Sam</th><td>30</td></tr>
+      </table>`,
       {
-        count: 1,
+        targets: ['th[scope="column"]'],
         ruleId: RULE_ID,
+        impact: "moderate",
         messageMatches: /column/,
       },
     );
   });
 
-  it("passes rowgroup and colgroup", () => {
+  it("accepts column and row headers regardless of case", () => {
     expectNoViolations(
       scopeAttrValid,
-      `
-      <table>
-        <tr><th scope="colgroup" colspan="2">Group</th></tr>
-        <tr><th scope="rowgroup">Subgroup</th><td>Data</td></tr>
-      </table>
-    `,
+      `<table>
+        <tr><th scope="col">Name</th><th scope="COL">Age</th></tr>
+        <tr><th scope="row">Sam</th><td>30</td></tr>
+      </table>`,
     );
   });
 
-  it("is case-insensitive", () => {
+  it("accepts column and row group headers", () => {
     expectNoViolations(
       scopeAttrValid,
-      `
-      <table>
-        <tr><th scope="COL">Name</th></tr>
-      </table>
-    `,
+      `<table>
+        <colgroup span="2"></colgroup>
+        <thead><tr><th scope="colgroup" colspan="2">Group</th></tr></thead>
+        <tbody><tr><th scope="rowgroup">Subgroup</th><td>Data</td></tr></tbody>
+      </table>`,
     );
   });
 });

@@ -21,7 +21,7 @@ describe(RULE_ID, () => {
       ariaHiddenBody,
       '<html><body aria-hidden="true"><main>Content</main></body></html>',
       {
-        count: 1,
+        targets: ["body"],
         ruleId: RULE_ID,
         impact: "critical",
       },

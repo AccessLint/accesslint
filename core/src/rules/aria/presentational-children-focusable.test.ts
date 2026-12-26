@@ -8,11 +8,8 @@ describe(RULE_ID, () => {
   it("reports focusable link inside role=option", () => {
     expectViolations(
       presentationalChildrenFocusable,
-      '<li role="option"><a href="/page">Link</a></li>',
-      {
-        count: 1,
-        ruleId: RULE_ID,
-      },
+      '<div role="option"><a href="/page">Link</a></div>',
+      { targets: ["a"], ruleId: RULE_ID, impact: "serious" },
     );
   });
 
@@ -20,17 +17,14 @@ describe(RULE_ID, () => {
     expectViolations(
       presentationalChildrenFocusable,
       '<div role="tab"><button>Click</button></div>',
-      {
-        count: 1,
-        ruleId: RULE_ID,
-      },
+      { targets: ["button"] },
     );
   });
 
   it("skips link with tabindex=-1 inside role=option", () => {
     expectNoViolations(
       presentationalChildrenFocusable,
-      '<li role="option"><a href="/page" tabindex="-1">Link</a></li>',
+      '<div role="option"><a href="/page" tabindex="-1">Link</a></div>',
     );
   });
 
@@ -51,21 +45,21 @@ describe(RULE_ID, () => {
   it("skips aria-hidden subtrees", () => {
     expectNoViolations(
       presentationalChildrenFocusable,
-      '<li role="option" aria-hidden="true"><a href="/page">Link</a></li>',
+      '<div role="option" aria-hidden="true"><a href="/page">Link</a></div>',
     );
   });
 
   it("reports input inside role=img", () => {
     expectViolations(presentationalChildrenFocusable, '<div role="img"><input type="text"></div>', {
-      count: 1,
-      ruleId: RULE_ID,
+      targets: ["input"],
     });
   });
 
-  it("skips input with tabindex=-1 inside role=img", () => {
-    expectNoViolations(
+  it("reports a visible link in an expanded popup inside role=button", () => {
+    expectViolations(
       presentationalChildrenFocusable,
-      '<div role="img"><input type="text" tabindex="-1"></div>',
+      '<div role="button"><div><a href="/x">Link</a></div></div>',
+      { targets: ["a"] },
     );
   });
 
@@ -113,7 +107,7 @@ describe(RULE_ID, () => {
            <a href="/visible">Visible</a>
          </div>
        </body></html>`,
-      { count: 1, ruleId: RULE_ID, selectorIncludes: "a" },
+      { targets: ['a[href="/visible"]'] },
     );
   });
 
@@ -126,7 +120,7 @@ describe(RULE_ID, () => {
          .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; }
        </style></head>
        <body><div role="button"><a href="/x" class="sr-only">Skip</a></div></body></html>`,
-      { count: 1, ruleId: RULE_ID },
+      { targets: ["a"] },
     );
   });
 });

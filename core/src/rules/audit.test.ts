@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { makeDoc } from "../test-helpers";
+import { completeChunkedAudit, expectViolationResults, makeDoc } from "../test-helpers";
 import { runAudit, diffAudit, getActiveRules, createChunkedAudit } from "./index";
 import { generateDoc, SMALL_SIZE } from "../bench/fixtures";
 import packageJson from "../../package.json";
@@ -62,6 +62,59 @@ describe("runAudit integration", () => {
     expect(a.violations.length).toBe(b.violations.length);
     expect(a.violations.map((v) => v.ruleId)).toEqual(b.violations.map((v) => v.ruleId));
   }, 30_000);
+
+  it("refreshes a button's name across audits when a label is added and removed", () => {
+    const doc = makeDoc("<button></button><button>Cancel</button>");
+    const button = doc.querySelector("button")!;
+    const before = runAudit(doc, { componentMode: true });
+    expect(before.skippedRules).toEqual([]);
+    expectViolationResults(doc, before.violations, {
+      ruleId: "labels-and-names/button-name",
+      targets: ["button:first-child"],
+    });
+    expect(before.violations[0].element).toBe(button);
+    expect(before.violations[0].fix).toEqual({ type: "add-text-content" });
+
+    button.setAttribute("aria-label", "Save");
+    const named = completeChunkedAudit(createChunkedAudit(doc, { componentMode: true }));
+    expect(named).toEqual({ violations: [], skippedRules: [] });
+
+    button.removeAttribute("aria-label");
+    const restored = runAudit(doc, { componentMode: true });
+    expect(restored.skippedRules).toEqual([]);
+    expectViolationResults(doc, restored.violations, {
+      ruleId: "labels-and-names/button-name",
+      targets: ["button:first-child"],
+    });
+    expect(restored.violations[0].element).toBe(button);
+    expect(restored.violations[0].fix).toEqual({ type: "add-text-content" });
+  });
+
+  it("recomputes contrast after editing the same paragraph between completed audits", () => {
+    const doc = makeDoc('<p style="color:#ccc; background-color:white">Payment is due today.</p>');
+    const paragraph = doc.querySelector("p")!;
+    const before = completeChunkedAudit(createChunkedAudit(doc, { componentMode: true }));
+    expect(before.skippedRules).toEqual([]);
+    expectViolationResults(doc, before.violations, {
+      ruleId: "distinguishable/color-contrast",
+      targets: ["p"],
+    });
+    expect(before.violations[0].element).toBe(paragraph);
+
+    paragraph.style.color = "black";
+    const repaired = runAudit(doc, { componentMode: true });
+    expect(repaired.violations).toEqual([]);
+    expect(repaired.skippedRules).toEqual([]);
+
+    paragraph.style.color = "#ccc";
+    const restored = completeChunkedAudit(createChunkedAudit(doc, { componentMode: true }));
+    expect(restored.skippedRules).toEqual([]);
+    expectViolationResults(doc, restored.violations, {
+      ruleId: "distinguishable/color-contrast",
+      targets: ["p"],
+    });
+    expect(restored.violations[0].element).toBe(paragraph);
+  });
 
   it("backfills element from selector when an imperative rule omits it", () => {
     // color-contrast is one of many imperative rules that build violation
@@ -206,18 +259,45 @@ describe("diffAudit", () => {
     expect(diff.added).toHaveLength(0);
   });
 
-  it("detects unchanged violations", () => {
-    const doc1 = makeDoc(
-      '<html lang="en"><head><title>T</title></head><body><main><h1>Hi</h1><img src="x.jpg"></main></body></html>',
-    );
-    const doc2 = makeDoc(
-      '<html lang="en"><head><title>T</title></head><body><main><h1>Hi</h1><img src="x.jpg"></main></body></html>',
-    );
-    const before = runAudit(doc1);
-    const after = runAudit(doc2);
+  it("matches the same rule and target across equivalent renders", () => {
+    const first = makeDoc('<img src="lake.jpg">');
+    const second = makeDoc('<img src="lake.jpg">');
+    const before = runAudit(first, { componentMode: true });
+    const after = runAudit(second, { componentMode: true });
 
     const diff = diffAudit(before, after);
-    expect(diff.unchanged.length).toBe(before.violations.length);
+    expect(before.skippedRules).toEqual([]);
+    expect(after.skippedRules).toEqual([]);
+    expect(diff.unchanged).toHaveLength(1);
+    expect(diff.unchanged[0].ruleId).toBe("text-alternatives/img-alt");
+    expect(diff.unchanged[0].element).toBe(second.querySelector("img"));
+    expect(diff.added).toHaveLength(0);
+    expect(diff.fixed).toHaveLength(0);
+  });
+
+  it("keeps a rule and selector unchanged when the suggested repair changes", () => {
+    const first = makeDoc('<button aria-bad-one="x">Save</button>');
+    const second = makeDoc('<button aria-bad-two="x">Save</button>');
+    const before = runAudit(first, {
+      componentMode: true,
+      disabledRules: ["aria/aria-allowed-attr"],
+    });
+    const after = runAudit(second, {
+      componentMode: true,
+      disabledRules: ["aria/aria-allowed-attr"],
+    });
+
+    expect(before.skippedRules).toEqual([]);
+    expect(after.skippedRules).toEqual([]);
+    expect(before.violations).toHaveLength(1);
+    expect(before.violations[0].ruleId).toBe("aria/aria-valid-attr");
+    expect(before.violations[0].element).toBe(first.querySelector("button"));
+    expect(before.violations[0].fix).toMatchObject({ attribute: "aria-bad-one" });
+    const diff = diffAudit(before, after);
+    expect(diff.unchanged).toHaveLength(1);
+    expect(diff.unchanged[0].ruleId).toBe("aria/aria-valid-attr");
+    expect(diff.unchanged[0].element).toBe(second.querySelector("button"));
+    expect(diff.unchanged[0].fix).toMatchObject({ attribute: "aria-bad-two" });
     expect(diff.added).toHaveLength(0);
     expect(diff.fixed).toHaveLength(0);
   });
@@ -307,7 +387,7 @@ describe("skippedRules", () => {
     const audit = createChunkedAudit(doc, { additionalRules: [throwingRule] });
 
     // Process all rules in one chunk
-    while (audit.processChunk(10_000)) {}
+    expect(audit.processChunk(Number.POSITIVE_INFINITY)).toBe(false);
 
     expect(audit.getSkippedRules()).toEqual([
       { ruleId: "test/chunked-throws", error: "chunked boom" },

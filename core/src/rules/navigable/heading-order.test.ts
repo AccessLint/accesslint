@@ -1,39 +1,41 @@
 import { describe, it } from "vitest";
-import { expectViolations, expectNoViolations } from "../../test-helpers";
+import { expectNoViolations, expectViolations } from "../../test-helpers";
 import { headingOrder } from "./heading-order";
 
 describe("navigable/heading-order", () => {
-  it("passes sequential headings", () => {
-    expectNoViolations(headingOrder, "<html><body><h1>A</h1><h2>B</h2><h3>C</h3></body></html>");
-  });
-
-  it("reports skipped heading level", () => {
-    expectViolations(headingOrder, "<html><body><h1>A</h1><h3>C</h3></body></html>", {
-      count: 1,
+  it("reports the heading that skips a level and suggests the missing level", () => {
+    expectViolations(headingOrder, "<h1>Routes</h1><h3>North</h3>", {
+      targets: ["h3"],
       ruleId: "navigable/heading-order",
-      messageMatches: /3/,
+      impact: "moderate",
+      messageMatches: /\bh2\b/,
+      contextMatches: /Routes/,
     });
   });
 
-  it("allows same level headings", () => {
-    expectNoViolations(headingOrder, "<html><body><h2>A</h2><h2>B</h2></body></html>");
+  it("accepts sequential headings", () => {
+    expectNoViolations(headingOrder, "<h1>Routes</h1><h2>Bus</h2><h3>North</h3>");
   });
 
-  it("allows going back to lower level", () => {
-    expectNoViolations(headingOrder, "<html><body><h1>A</h1><h2>B</h2><h1>C</h1></body></html>");
+  it("reports a skipped level when the intermediate heading is hidden", () => {
+    expectViolations(headingOrder, "<h1>Routes</h1><h2 hidden>Bus</h2><h3>North</h3>", {
+      targets: ["h3"],
+      contextMatches: /Routes/,
+    });
   });
 
-  it("ignores headings in a display:none subtree", () => {
+  it("accepts sibling headings at the same level", () => {
+    expectNoViolations(headingOrder, "<h1>Routes</h1><h2>Bus</h2><h2>Rail</h2>");
+  });
+
+  it("allows a return to a higher level", () => {
+    expectNoViolations(headingOrder, "<h1>Routes</h1><h2>Bus</h2><h3>North</h3><h2>Rail</h2>");
+  });
+
+  it("ignores an out-of-order heading inside a hidden subtree", () => {
     expectNoViolations(
       headingOrder,
-      '<html><body><h1>A</h1><h2>B</h2><div style="display: none"><h2>Popup</h2><h4>Popup detail</h4></div></body></html>',
-    );
-  });
-
-  it("does not let a hidden heading set the expected level", () => {
-    expectNoViolations(
-      headingOrder,
-      "<html><body><h1>A</h1><h4 hidden>Hidden</h4><h2>B</h2></body></html>",
+      '<h1>Routes</h1><div style="display:none"><h4>Popup</h4></div><h2>Bus</h2>',
     );
   });
 });

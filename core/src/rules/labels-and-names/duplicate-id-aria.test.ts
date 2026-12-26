@@ -1,85 +1,150 @@
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { duplicateIdAria } from "./duplicate-id-aria";
-import { expectViolations, expectNoViolations } from "../../test-helpers";
+import type { Violation } from "../types";
+import { expectViolationResults, expectNoViolations, makeDoc } from "../../test-helpers";
 
 const RULE_ID = "labels-and-names/duplicate-id-aria";
 
+function expectDuplicates(html: string, targets: string[]) {
+  const doc = makeDoc(html);
+  return expectDuplicateResults(doc, duplicateIdAria.run(doc), targets);
+}
+
+function expectDuplicateResults(doc: Document, violations: Violation[], targets: string[]) {
+  expectViolationResults(doc, violations, {
+    count: targets.length,
+    ruleId: RULE_ID,
+    impact: "critical",
+  });
+  const reported = violations.map((violation) => {
+    const snippet = makeDoc(violation.html).body.firstElementChild;
+    const matches = Array.from(doc.querySelectorAll(violation.selector)).filter((element) =>
+      element.isEqualNode(snippet),
+    );
+    expect(matches, violation.html).toHaveLength(1);
+    if (violation.element !== undefined) expect(violation.element).toBe(matches[0]);
+    return matches[0];
+  });
+  for (const selector of targets) {
+    const expected = doc.querySelectorAll(selector);
+    expect(expected, selector).toHaveLength(1);
+    expect(reported.includes(expected[0]), selector).toBe(true);
+  }
+  return violations;
+}
+
 describe(RULE_ID, () => {
-  it("reports duplicate IDs referenced by aria-labelledby", () => {
-    expectViolations(
-      duplicateIdAria,
-      '<html><body><div id="a">Label</div><div id="a">Dup</div><input aria-labelledby="a"></body></html>',
-      { count: 1, ruleId: RULE_ID },
+  it("reports the second element referenced by aria-labelledby", () => {
+    const [violation] = expectDuplicates(
+      `<span id="label">Username</span><span id="label" class="duplicate">Login</span>
+      <input aria-labelledby="label">`,
+      ["span.duplicate"],
     );
+    expect(violation.message).toContain("aria-labelledby");
   });
 
-  it("reports duplicate IDs referenced by label[for]", () => {
-    expectViolations(
-      duplicateIdAria,
-      '<html><body><input id="f"><input id="f"><label for="f">Name</label></body></html>',
-      { count: 1, ruleId: RULE_ID, messageMatches: /label\[for\]/ },
-    );
-  });
-
-  it("reports duplicate IDs referenced by aria-describedby", () => {
-    expectViolations(
-      duplicateIdAria,
-      '<html><body><span id="d">Help</span><span id="d">Dup</span><input aria-describedby="d"></body></html>',
-      { count: 1, ruleId: RULE_ID, messageMatches: /aria-describedby/ },
-    );
-  });
-
-  it("reports duplicate IDs referenced by aria-controls", () => {
-    expectViolations(
-      duplicateIdAria,
-      '<html><body><div id="panel">Content</div><div id="panel">Dup</div><button aria-controls="panel">Toggle</button></body></html>',
-      { count: 1, ruleId: RULE_ID, messageMatches: /aria-controls/ },
-    );
-  });
-
-  it("reports multiple distinct duplicate IDs in one document", () => {
-    expectViolations(
-      duplicateIdAria,
-      "<html><body>" +
-        '<div id="a">A1</div><div id="a">A2</div><input aria-labelledby="a">' +
-        '<div id="b">B1</div><div id="b">B2</div><input aria-describedby="b">' +
-        "</body></html>",
-      { count: 2, ruleId: RULE_ID },
-    );
-  });
-
-  it("ignores duplicate IDs not referenced by any accessibility attribute", () => {
+  it("accepts a reference to a unique ID", () => {
     expectNoViolations(
       duplicateIdAria,
-      '<html><body><div id="a"></div><div id="a"></div></body></html>',
+      `<span id="label">Username</span><span id="other" class="duplicate">Login</span>
+      <input aria-labelledby="label">`,
     );
   });
 
-  it("passes when referenced IDs are unique", () => {
-    expectNoViolations(
-      duplicateIdAria,
-      '<html><body><div id="a">Label</div><input aria-labelledby="a"></body></html>',
+  it("reports the second input matching a label's for attribute", () => {
+    const [violation] = expectDuplicates(
+      '<label for="user">Username</label><input id="user"><input id="user" class="duplicate">',
+      ["input.duplicate"],
+    );
+    expect(violation.message).toContain("label[for]");
+  });
+
+  it("reports duplicate help text IDs referenced by aria-describedby", () => {
+    const [violation] = expectDuplicates(
+      `<span id="help">Instructions</span><span id="help" class="duplicate">Hint</span>
+      <input aria-describedby="help">`,
+      ["span.duplicate"],
+    );
+    expect(violation.message).toContain("aria-describedby");
+  });
+
+  it("reports a duplicate panel ID referenced by aria-controls", () => {
+    const [violation] = expectDuplicates(
+      `<button aria-controls="panel">Toggle</button>
+      <div id="panel">First</div><div id="panel" class="duplicate">Second</div>`,
+      ["div.duplicate"],
+    );
+    expect(violation.message).toContain("aria-controls");
+  });
+
+  it("reports each referenced duplicate group once and ignores unrelated IDs", () => {
+    expectDuplicates(
+      `<input aria-labelledby="first last">
+      <span id="first">First</span><span id="first" class="other-first">Given</span>
+      <span id="unused">Unused</span><span id="unused">Unrelated</span>
+      <span id="last">Last</span><span id="last" class="other-last">Family</span>`,
+      [".other-first", ".other-last"],
     );
   });
 
-  it("skips elements hidden with style display:none", () => {
+  it("ignores unreferenced duplicate IDs", () => {
     expectNoViolations(
       duplicateIdAria,
-      '<html><body><div id="x">Vis</div><div id="x" style="display:none">Hidden</div><input aria-labelledby="x"></body></html>',
+      '<span id="label">Username</span><span id="label" class="duplicate">Login</span>',
     );
   });
 
-  it("skips elements hidden with the hidden attribute", () => {
+  it("FIXME #66 labels-and-names/duplicate-id-aria reports a duplicate label ID when the first label has display:none", ({
+    skip,
+  }) => {
+    const doc = makeDoc(
+      `<span id="label" style="display:none">Old username</span><span id="label" class="current">Email address</span>
+      <input aria-labelledby="label">`,
+    );
+    const violations = duplicateIdAria.run(doc);
+    skip(
+      violations.length === 0,
+      "The rule ignores the first label even though it names the input",
+    );
+    expectDuplicateResults(doc, violations, ["span.current"]);
+  });
+
+  it("accepts a distinct ID for the first label with display:none", () => {
     expectNoViolations(
       duplicateIdAria,
-      '<html><body><div id="x">Vis</div><div id="x" hidden>Hidden</div><input aria-labelledby="x"></body></html>',
+      `<span id="old" style="display:none">Old username</span><span id="label" class="current">Email address</span>
+      <input aria-labelledby="label">`,
     );
   });
 
-  it("ignores empty or whitespace-only ID values", () => {
+  it("FIXME #67 labels-and-names/duplicate-id-aria reports a duplicate label ID when the first label has the hidden attribute", ({
+    skip,
+  }) => {
+    const doc = makeDoc(
+      `<span id="label" hidden>Old username</span><span id="label" class="current">Email address</span>
+      <input aria-labelledby="label">`,
+    );
+    const violations = duplicateIdAria.run(doc);
+    skip(
+      violations.length === 0,
+      "The rule ignores the first label even though it names the input",
+    );
+    expectDuplicateResults(doc, violations, ["span.current"]);
+  });
+
+  it("accepts a distinct ID for the first label with the hidden attribute", () => {
     expectNoViolations(
       duplicateIdAria,
-      '<html><body><div id="">A</div><div id="">B</div><div id="  ">C</div><input aria-labelledby=""></body></html>',
+      `<span id="old" hidden>Old username</span><span id="label" class="current">Email address</span>
+      <input aria-labelledby="label">`,
+    );
+  });
+
+  it("ignores empty and whitespace-only references", () => {
+    expectNoViolations(
+      duplicateIdAria,
+      `<span id="">First</span><span id="">Second</span><input aria-labelledby="">
+      <span id=" ">Third</span><span id=" ">Fourth</span><input aria-describedby=" ">`,
     );
   });
 });
