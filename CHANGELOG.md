@@ -1,5 +1,27 @@
 # Changelog
 
+## @accesslint/core v1.0.0-rc.2 (Prerelease)
+
+Install with `npm install @accesslint/core@1.0.0-rc.2`.
+
+RC.2 checks more of the text people see in forms and reduces false positives on hidden or unreachable controls. If you keep audit snapshots, review changes around forms, dialogs, and keyboard navigation.
+
+### Additions
+
+- **Text contrast.** AA and AAA checks now cover numeric text, live input and textarea values, visible placeholders, and selected options. Contrast findings omit field values from their HTML snippets. [#129](https://github.com/AccessLint/accesslint/pull/129)
+
+### Fixes
+
+- **Contrast calculations.** The audit accounts for nested opacity, the position and transparency of text shadows, and disabled fieldsets. Quotation marks in label IDs no longer interrupt contrast checks. [#129](https://github.com/AccessLint/accesslint/pull/129)
+- **ARIA and visibility.** Checks account for CSS visibility, closed disclosures, and inert content. The active modal remains eligible even when its ancestors are inert. [#113](https://github.com/AccessLint/accesslint/pull/113)
+- **Keyboard access.** Focus and frame checks distinguish controls reachable by Tab from disabled, hidden, and negative-tabindex controls. A button marked `aria-disabled` still gets checked if Tab reaches it. [#131](https://github.com/AccessLint/accesslint/pull/131)
+- **Labels and navigation.** Image alternatives can supply a form label. A broken fragment link or empty heading no longer masks a later working skip link or named `h1`. Hidden images no longer trigger redundant alt text warnings. [#131](https://github.com/AccessLint/accesslint/pull/131)
+- **Rule matching.** Role checks use the first recognized role. Spacing and zoom checks ignore similarly named CSS custom properties and viewport directives. Custom regular expressions start fresh for each element. [#131](https://github.com/AccessLint/accesslint/pull/131)
+
+### Maintenance
+
+Rules now share traversal and reporting logic. The Vitest memory suite can run garbage collection in its workers again. [#128](https://github.com/AccessLint/accesslint/pull/128) and [#132](https://github.com/AccessLint/accesslint/pull/132)
+
 ## @accesslint/core v1.0.0-rc.1 (Prerelease)
 
 Install the release candidate with `npm install @accesslint/core@1.0.0-rc.1`.
