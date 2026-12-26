@@ -39,8 +39,16 @@ jobs:
       - name: Run Vitest browser tests
         run: bun run --filter=@accesslint/core test:browser
 
-      - run: npm publish --provenance --access public
+      - name: Publish to npm
         working-directory: core
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          test "$GITHUB_REF_NAME" = "core/v$version"
+          tag=latest
+          if [[ "$version" == *-* ]]; then
+            tag=next
+          fi
+          npm publish --provenance --access public --tag "$tag"
 
       # The release commit body explains why verdicts moved; --generate-notes
       # alone lists PR titles and drops it. Prepend the body when there is one,
@@ -50,17 +58,21 @@ jobs:
           # $(...) strips the trailing newline %b emits, so a subject-only
           # commit tests as empty rather than as a one-byte file.
           NOTES="$(git log -1 --format=%b "$GITHUB_SHA")"
-          printf '%s\n' "$NOTES" > /tmp/release-notes.md
-          if [ -n "$NOTES" ]; then
-            gh release create "$GITHUB_REF_NAME" \
-              --title "@accesslint/core v${GITHUB_REF_NAME#core/v}" \
-              --notes-file /tmp/release-notes.md \
-              --generate-notes
-          else
-            gh release create "$GITHUB_REF_NAME" \
-              --title "@accesslint/core v${GITHUB_REF_NAME#core/v}" \
-              --generate-notes
+          title="@accesslint/core ${GITHUB_REF_NAME#core/}"
+          flags=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            flags+=(--prerelease)
+            entry="$(awk -v title="## $title (Prerelease)" '
+              /^## / { active = ($0 == title); next }
+              active { print }
+            ' CHANGELOG.md)"
+            NOTES="${entry:-$NOTES}"
           fi
+          if [ -n "$NOTES" ]; then
+            printf '%s\n' "$NOTES" > /tmp/release-notes.md
+            flags+=(--notes-file /tmp/release-notes.md)
+          fi
+          gh release create "$GITHUB_REF_NAME" --title "$title" --generate-notes "${flags[@]}"
         env:
           GH_TOKEN: ${{ github.token }}
 
@@ -74,7 +86,7 @@ jobs:
           path: core/act-fixtures/earl-report-browser.json
 
       - name: Notify a11y-agent
-        if: ${{ env.A11Y_AGENT_DISPATCH_TOKEN != '' }}
+        if: ${{ !contains(github.ref_name, '-') && env.A11Y_AGENT_DISPATCH_TOKEN != '' }}
         run: |
           gh api repos/AccessLint/a11y-agent/dispatches \
             -f event_type=core-published \
@@ -84,6 +96,7 @@ jobs:
           A11Y_AGENT_DISPATCH_TOKEN: ${{ secrets.A11Y_AGENT_DISPATCH_TOKEN }}
 
   deploy-earl:
+    if: ${{ !contains(github.ref_name, '-') }}
     needs: publish
     runs-on: ubuntu-latest
     permissions:
