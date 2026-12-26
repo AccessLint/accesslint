@@ -6,7 +6,7 @@
  * Usage: npm run bench:web [-- --size=5000 --concurrency=5 --timeout=30000 --seed=42 --shard=1/10]
  */
 import { readFileSync, writeFileSync } from "node:fs";
-import axePackage from "axe-core/package.json" with { type: "json" };
+import { axeVersion, measureBundles } from "./web-bench/bundles.js";
 import { chromium } from "playwright";
 import playwrightPackage from "playwright/package.json" with { type: "json" };
 import corePackage from "../../core/package.json" with { type: "json" };
@@ -94,7 +94,7 @@ if (options.shardIndex != null && options.shardTotal != null) {
 console.log("\nLaunching browser...");
 const browser = await chromium.launch();
 const versions = {
-  axe: axePackage.version,
+  axe: axeVersion,
   accesslint: corePackage.version,
   playwright: playwrightPackage.version,
   chromium: browser.version(),
@@ -102,6 +102,7 @@ const versions = {
   bun: process.env.BENCH_BUN_VERSION,
   ubuntu: process.env.BENCH_UBUNTU_VERSION,
 };
+const bundles = measureBundles();
 const context = await browser.newContext({
   ignoreHTTPSErrors: true,
   userAgent:
@@ -146,7 +147,7 @@ await runWithConcurrency(sites, options.concurrency, async (site) => {
     options.timeout,
     captureEvidence,
   );
-  const result = { ...audit, versions };
+  const result = { ...audit, versions, bundles, axeIframes: false };
   writer.write(result);
   evidenceWriter?.write({ ...result, evidence });
   allResults.push(result);

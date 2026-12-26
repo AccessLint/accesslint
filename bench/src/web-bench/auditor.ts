@@ -1,10 +1,7 @@
-import { resolve } from "node:path";
+import { AXE_PATH, AL_PATH } from "./bundles.js";
 import type { BrowserContext, Page, Request } from "playwright";
 import type { BrowserAuditResult, SiteAudit, CriterionPageResult } from "./types.js";
 import { extractAxeWcagCriteria, deduplicateOverlapping } from "./wcag-mapping.js";
-
-const AXE_PATH = resolve("node_modules/axe-core/axe.min.js");
-const AL_PATH = resolve("node_modules/@accesslint/core/dist/index.iife.js");
 
 /**
  * Browser-side audit code injected via page.evaluate (as a string to
@@ -29,6 +26,13 @@ function buildAuditCode(timeout: number, captureEvidence: boolean, axeFirst: boo
     ]);
   }
 
+  function elapsedSince(start) {
+    const elapsed = performance.now() - start;
+    if (!Number.isFinite(elapsed) || elapsed <= 0) throw new Error("invalid audit duration");
+    if (elapsed > TIMEOUT) throw new Error("audit timeout");
+    return elapsed;
+  }
+
   const initialElements = new Set(document.querySelectorAll('*'));
 
   var alRuleWcagMap = {};
@@ -48,8 +52,7 @@ function buildAuditCode(timeout: number, captureEvidence: boolean, axeFirst: boo
     var resultTypes = captureEvidence ? ["violations", "incomplete"] : ["violations"];
     return withTimeout(window.axe.run(document, { resultTypes, elementRef: true, iframes: false }), TIMEOUT)
       .then(function(axeResults) {
-        axeTimeMs = performance.now() - axeStart;
-        if (axeTimeMs > TIMEOUT) throw new Error("audit timeout");
+        axeTimeMs = elapsedSince(axeStart);
         axeViolationsRaw = axeResults.violations;
         return { axeTimeMs, axeViolationsRaw, incomplete: axeResults.incomplete, axeStatus: "ok", axeError: null };
       })
@@ -67,8 +70,7 @@ function buildAuditCode(timeout: number, captureEvidence: boolean, axeFirst: boo
     try {
       var alStart = performance.now();
       var alResultsRaw = window.AccessLintCore.runAudit(document);
-      alTimeMs = performance.now() - alStart;
-      if (alTimeMs > TIMEOUT) throw new Error("audit timeout");
+      alTimeMs = elapsedSince(alStart);
       alViolationsRaw = alResultsRaw.violations;
       return { alTimeMs, alViolationsRaw, skippedRules: alResultsRaw.skippedRules, alStatus: "ok", alError: null };
     } catch (e) {

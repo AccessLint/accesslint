@@ -5,11 +5,12 @@
   "description": "Performance and concordance benchmarks for @accesslint/core vs axe-core",
   "type": "module",
   "scripts": {
-    "bench:web": "tsx src/web-bench.ts",
+    "bench:controlled": "node --import ./scripts/resolve-axe.mjs --import tsx src/controlled.ts",
+    "bench:web": "node --import ./scripts/resolve-axe.mjs --import tsx src/web-bench.ts",
     "bench:aggregate": "tsx src/aggregate.ts",
     "diagnose": "tsx src/web-bench/diagnose.ts",
     "rule-agreement": "tsx src/web-bench/rule-agreement.ts",
-    "test": "tsx --test src/web-bench/*.test.ts scripts/*.test.mjs",
+    "test": "tsx --test src/web-bench/*.test.ts src/controlled/*.test.ts scripts/*.test.mjs",
     "test:browser": "tsx --test src/web-bench/auditor.browser.ts",
     "typecheck": "tsc --noEmit"
   },

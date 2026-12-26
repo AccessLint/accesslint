@@ -6,6 +6,20 @@ The standard run audits 5,000 origins with seed 42, concurrency 5 and a 15,000 m
 
 Run `bun run test` and `bun run typecheck` here to check the runner and exporter. To reproduce the export at the tested commit, download `web-bench-results` and `web-bench-sample` into `bench/results/`, set `GITHUB_RUN_ID` and `GITHUB_RUN_ATTEMPT` to the source run and attempt, and run `node scripts/export-bench-data.mjs`.
 
+## Comparing audit time
+
+The web benchmark resolves `axe-core@latest` from npm once per run. All shards receive the same minified script and package manifest with the sample. Each result records both versions and the sizes of the browser scripts, uncompressed and gzipped at level 9. To reproduce the runner with a saved sample artifact, extract it to `bench/results` and run this from `bench` after building the tested commit and installing Chromium.
+
+```sh
+BENCH_AXE_DIR=results/node_modules/axe-core bun run bench:web -- --sample=results/sample.json --size=5000 --concurrency=5 --timeout=15000
+```
+
+Both engines run their own default rules on the same top-level document. Coverage differs. We call `runAudit(document)` and `axe.run(document, { resultTypes: ["violations"], elementRef: true, iframes: false })`. Both can check iframe elements. We skip traversing their child documents. Each pair runs in random order, recorded as `axeFirst`. The runner records the number of frame elements in the initial document as `frameCount`.
+
+We measure elapsed time with `performance.now()` inside Chromium until each call completes. Navigation, script injection and comparing findings fall outside the timer. For each page where both tools finish, we divide axe-core time by AccessLint time. The median of those ratios describes the typical page. We also report the median of the paired differences, each engine’s median and 95th percentile, and results grouped by the initial element count in the main document. The legacy `axeSpeedup` field remains the ratio of the two medians for older website builds.
+
+Live pages and runner load vary. For repeated trials on fixed pages, setup costs and estimates of main-thread blocking, use the [controlled benchmark](CONTROLLED.md).
+
 ## Investigating disagreements
 
 The aggregate summary counts shared and tool-specific WCAG findings by page and by distinct DOM element within each criterion. Only pages where both audits succeeded contribute. Rules without a WCAG mapping and findings without a resolved element are counted separately. A shared element can have different issues, and a disagreement alone cannot establish which result is correct.

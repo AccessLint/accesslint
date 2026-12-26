@@ -1,0 +1,43 @@
+name: Controlled browser benchmark
+
+on:
+  pull_request:
+    paths:
+      - "core/**"
+      - "bench/**"
+      - "bun.lock"
+      - ".github/workflows/controlled-bench.yml"
+  push:
+    branches: [main]
+    paths:
+      - "core/package.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run --cwd core build
+      - working-directory: bench
+        run: |
+          bun run typecheck
+          bun run test
+          bunx playwright install --with-deps chromium
+          bun run bench:controlled
+      - uses: actions/upload-artifact@v7
+        with:
+          name: controlled-benchmark
+          path: bench/results/controlled.json
+          if-no-files-found: error

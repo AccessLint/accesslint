@@ -110,6 +110,37 @@ async function auditChangingPage(
   return { result, calls };
 }
 
+test("runs axe on the main document and preserves frame and order diagnostics", async (t) => {
+  const { result, calls } = await auditChangingPage(t, {
+    onReady: `
+      const frame = document.createElement("iframe");
+      frame.srcdoc = "<h2></h2>";
+      document.body.append(frame);
+    `,
+    afterAxe: `console.log("audit:" + JSON.stringify(args[1]));`,
+  });
+  assert.equal(result.axeStatus, "ok", result.axeError ?? undefined);
+  assert.equal(result.frameCount, 1);
+  assert.equal(result.axeFirst, true);
+  assert.deepEqual(JSON.parse(calls[1]), {
+    resultTypes: ["violations"],
+    elementRef: true,
+    iframes: false,
+  });
+  assert.equal(result.ruleCounts?.axe["empty-heading"], 1);
+  assert.equal(result.ruleCounts?.axe["frame-title"], 1);
+});
+
+test("treats a stalled clock as a failed audit before computing ratios", async (t) => {
+  const { result } = await auditChangingPage(t, {
+    afterAxe: "performance.now = () => 0;",
+  });
+  assert.equal(result.axeStatus, "error");
+  assert.equal(result.alStatus, "error");
+  assert.equal(result.axeError, "invalid audit duration");
+  assert.equal(result.alError, "invalid audit duration");
+});
+
 const redirectAfterInjection = `
   if (location.pathname === "/") setTimeout(() => location.assign("/ready"), 50);
 `;
