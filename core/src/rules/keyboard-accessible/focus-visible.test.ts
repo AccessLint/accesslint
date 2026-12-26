@@ -1,10 +1,5 @@
 import { describe, it } from "vitest";
-import {
-  expectNoViolations,
-  expectViolations,
-  expectViolationResults,
-  makeDoc,
-} from "../../test-helpers";
+import { expectNoViolations, expectViolations } from "../../test-helpers";
 import { focusVisible } from "./focus-visible";
 
 const RULE_ID = "keyboard-accessible/focus-visible";
@@ -22,30 +17,48 @@ describe(RULE_ID, () => {
     expectNoViolations(focusVisible, "<button>Save</button>");
   });
 
-  it("FIXME #64 keyboard-accessible/focus-visible reports a removed outline when the border is also removed", ({
-    skip,
-  }) => {
-    const doc = makeDoc('<button style="outline:none; border:none">Save</button>');
-    const violations = focusVisible.run(doc);
-    skip(violations.length === 0, "The rule accepts border:none as a visible alternative");
-    expectViolationResults(doc, violations, {
+  it("reports a removed outline when the border is also removed", () => {
+    expectViolations(focusVisible, '<button style="outline:none; border:none">Save</button>', {
       targets: ["button"],
       ruleId: RULE_ID,
       impact: "serious",
     });
   });
 
-  it("FIXME #65 keyboard-accessible/focus-visible reports a removed outline when the shadow is also removed", ({
-    skip,
-  }) => {
-    const doc = makeDoc('<button style="outline:none; box-shadow:none">Save</button>');
-    const violations = focusVisible.run(doc);
-    skip(violations.length === 0, "The rule accepts box-shadow:none as a visible alternative");
-    expectViolationResults(doc, violations, {
+  it("reports a removed outline when the shadow is also removed", () => {
+    expectViolations(focusVisible, '<button style="outline:none; box-shadow:none">Save</button>', {
       targets: ["button"],
       ruleId: RULE_ID,
       impact: "serious",
     });
+  });
+
+  it("applies the focus rule only to the button matched by its selector list", () => {
+    expectViolations(
+      focusVisible,
+      `<style>a:focus, .save:focus-visible { box-shadow:0 0 0 3px blue }</style>
+      <button class="save" style="outline:0">Save</button>
+      <button id="cancel" style="outline:0">Cancel</button>`,
+      { targets: ["#cancel"] },
+    );
+  });
+
+  it("ignores a shadow declared only for printing", () => {
+    expectViolations(
+      focusVisible,
+      `<style>@media print { button:focus { box-shadow:0 0 0 3px blue } }</style>
+      <button style="outline:none">Save</button>`,
+      { targets: ["button"] },
+    );
+  });
+
+  it("reports a removed outline when the focus shadow is transparent", () => {
+    expectViolations(
+      focusVisible,
+      `<style>button:focus-visible { box-shadow:0 0 0 3px transparent }</style>
+      <button style="outline:none">Save</button>`,
+      { targets: ["button"] },
+    );
   });
 
   it("ignores a hidden button with its outline removed", () => {
