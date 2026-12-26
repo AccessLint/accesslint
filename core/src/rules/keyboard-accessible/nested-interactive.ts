@@ -1,5 +1,5 @@
 import type { Rule } from "../types";
-import { createViolation } from "../define-rule";
+import { createViolation, resumable } from "../define-rule";
 import { isAriaHidden } from "../utils/aria";
 
 // Elements that are natively interactive (for nesting checks).
@@ -109,13 +109,16 @@ function isInteractiveContainer(el: Element): boolean {
   return false;
 }
 
-function* nestedControls(doc: Document) {
+function* nestedControls(doc: Document, shouldPause: () => boolean) {
+  const violations = [];
   const root = doc.body ?? (doc as unknown as ShadowRoot);
   const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
   const containers: Element[] = [];
+  let visited = 0;
 
   // Process body itself, then walk
   for (let node: Node | null = walker.currentNode; node; node = walker.nextNode()) {
+    if (++visited % 16 === 0 && shouldPause()) yield;
     const child = node as Element;
     if (isAriaHidden(child) || !isInteractive(child)) continue;
 
@@ -125,25 +128,7 @@ function* nestedControls(doc: Document) {
       containers.pop();
       parent = containers.at(-1);
     }
-    if (parent && !isAllowedNesting(parent, child)) yield { parent, child };
-
-    // Only push as ancestor if it's a container where nesting is problematic
-    if (isInteractiveContainer(child)) containers.push(child);
-  }
-}
-
-export const nestedInteractive: Rule = {
-  id: "keyboard-accessible/nested-interactive",
-  category: "keyboard-accessible",
-  wcag: ["4.1.2"],
-  level: "A",
-  fixability: "contextual",
-  description: "Interactive controls must not be nested inside each other.",
-  guidance:
-    "Nesting interactive elements (like a button inside a link, or a link inside a button) creates unpredictable behavior and confuses assistive technologies. The browser may remove the inner element from the accessibility tree. Restructure the HTML so interactive elements are siblings, not nested. If you need a clickable card, use CSS and JavaScript rather than nesting.",
-  run(doc) {
-    const violations = [];
-    for (const { parent, child } of nestedControls(doc)) {
+    if (parent && !isAllowedNesting(parent, child)) {
       violations.push(
         createViolation(nestedInteractive.id, child, {
           impact: "serious",
@@ -155,7 +140,23 @@ export const nestedInteractive: Rule = {
           },
         }),
       );
+      if (shouldPause()) yield;
     }
-    return violations;
-  },
+
+    // Only push as ancestor if it's a container where nesting is problematic
+    if (isInteractiveContainer(child)) containers.push(child);
+  }
+  return violations;
+}
+
+export const nestedInteractive: Rule = {
+  id: "keyboard-accessible/nested-interactive",
+  category: "keyboard-accessible",
+  wcag: ["4.1.2"],
+  level: "A",
+  fixability: "contextual",
+  description: "Interactive controls must not be nested inside each other.",
+  guidance:
+    "Nesting interactive elements (like a button inside a link, or a link inside a button) creates unpredictable behavior and confuses assistive technologies. The browser may remove the inner element from the accessibility tree. Restructure the HTML so interactive elements are siblings, not nested. If you need a clickable card, use CSS and JavaScript rather than nesting.",
+  run: resumable(nestedControls),
 };

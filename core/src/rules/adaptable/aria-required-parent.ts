@@ -1,5 +1,5 @@
 import type { Rule } from "../types";
-import { checkElements } from "../define-rule";
+import { checkElements, resumable } from "../define-rule";
 import { isAriaHidden, getComputedRole } from "../utils/aria";
 import { ownedElements } from "./aria-ownership";
 
@@ -56,9 +56,9 @@ export const ariaRequiredParent: Rule = {
   description: "Certain ARIA roles must be contained within specific parent roles.",
   guidance:
     "Some ARIA roles represent items that must exist within specific container roles. For example, a listitem must be within a list, a tab must be within a tablist. Wrap the element in the appropriate parent, or use native HTML elements that provide this structure (e.g., <li> inside <ul>).",
-  run(doc) {
+  run: resumable(function* (doc, shouldPause) {
     const ownerRoles = collectOwnerRoles(doc);
-    return checkElements(doc, ariaRequiredParent.id, {
+    return yield* checkElements(doc, ariaRequiredParent.id, shouldPause, {
       selector: "[role]",
       check(el) {
         const role = el.getAttribute("role")?.trim().toLowerCase();
@@ -73,5 +73,5 @@ export const ariaRequiredParent: Rule = {
         };
       },
     });
-  },
+  }),
 };

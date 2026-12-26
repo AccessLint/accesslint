@@ -14,9 +14,16 @@ assert.ok(
 const repeats = Number(process.env.REPEATS ?? 10);
 const budget = Number(process.env.BUDGET ?? 12);
 const balanced = process.env.BALANCED === "1";
+const control = process.env.BASE_ASYNC === "1" ? "base-async" + budget : "base-chunk";
 const cases = {
   ...fixtures,
   wide: "<i></i>".repeat(10000),
+  nested: '<a href="#action"><span role="button" tabindex="0">Details</span></a>'.repeat(600),
+  labels: Array.from(
+    { length: 500 },
+    (_, i) =>
+      `<label for="field${i}">First</label><label for="field${i}">Last</label><input id="field${i}" aria-label="Other">`,
+  ).join(""),
   cards:
     "<section><article><div><p>Card <strong>details</strong></p></div></article></section>".repeat(
       400,
@@ -63,7 +70,6 @@ async function compare({ order, live, probe, balanced }) {
       callback();
     }, delay);
   };
-  const reference = window.auditFactory0({ CSS }, setTimeout, MessageChannel);
   class TimedChannel extends MessageChannel {
     constructor() {
       super();
@@ -71,6 +77,7 @@ async function compare({ order, live, probe, balanced }) {
       this.port1.addEventListener("message", resume);
     }
   }
+  const reference = window.auditFactory0({ CSS }, timer, TimedChannel);
   const native = order.some((mode) => mode.startsWith("public"));
   const fallback = order.some((mode) => mode.startsWith("timer"));
   const candidate = window.auditFactory1(
@@ -218,6 +225,7 @@ try {
       budget,
       sample,
       balanced,
+      control,
       probe: !!process.env.PROBE,
       baselineCommit: process.env.BASELINE_COMMIT,
       candidateCommit: process.env.CANDIDATE_COMMIT,
@@ -240,7 +248,7 @@ try {
               "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
           });
           page.setDefaultTimeout(15000);
-          const order = ["base-chunk", "async" + budget];
+          const order = [control, "async" + budget];
           if (index % 2) order.reverse();
           let attempts = 0;
           const timer = setTimeout(() => page.close().catch(() => {}), 30000);
@@ -269,7 +277,7 @@ try {
     for (const fixture of (process.env.FIXTURES ?? Object.keys(cases).join(",")).split(",")) {
       assert.ok(Object.hasOwn(cases, fixture), `Unknown fixture ${fixture}`);
       for (let i = 0; i < repeats; i++) {
-        const order = ["base-sync", "base-chunk", ...modes];
+        const order = ["base-sync", control, ...modes];
         if (i % 2) order.reverse();
         for (const mode of order) {
           const page = await browser.newPage({ offline: true, viewport });

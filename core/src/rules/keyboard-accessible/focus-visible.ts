@@ -1,5 +1,5 @@
 import type { Rule } from "../types";
-import { checkElements } from "../define-rule";
+import { checkElements, resumable } from "../define-rule";
 import { FOCUSABLE_SELECTOR } from "../utils/aria";
 import { getCachedComputedStyle } from "../utils/color";
 import { isTabStop } from "../utils/tab-order";
@@ -151,9 +151,9 @@ export const focusVisible: Rule = {
     doc.querySelector(
       'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
     ) !== null,
-  run(doc) {
+  run: resumable(function* (doc, shouldPause) {
     let rules: IndicatorRule[] | undefined;
-    return checkElements(doc, focusVisible.id, {
+    return yield* checkElements(doc, focusVisible.id, shouldPause, {
       selector: FOCUSABLE_SELECTOR,
       check(el) {
         if (!(el instanceof HTMLElement)) return;
@@ -172,5 +172,5 @@ export const focusVisible: Rule = {
         };
       },
     });
-  },
+  }),
 };

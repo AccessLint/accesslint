@@ -5,7 +5,7 @@ import type {
   ChildInvalidCheck,
   AttributeValueCheck,
 } from "./types";
-import { checkElements } from "./define-rule";
+import { checkElements, resumable } from "./define-rule";
 
 const CHECK_TYPES = new Set<string>([
   "selector-exists",
@@ -129,10 +129,10 @@ export function compileDeclarativeRule(spec: DeclarativeRule): Rule {
     browserHint: spec.browserHint,
     description: spec.description,
     guidance: spec.guidance,
-    run(doc) {
+    run: resumable(function* (doc, shouldPause) {
       const messageFor = createMessageCheck(spec.check, spec.message);
       if (!messageFor) return [];
-      return checkElements(doc, spec.id, {
+      return yield* checkElements(doc, spec.id, shouldPause, {
         selector: spec.selector,
         skipAriaHidden,
         check(element) {
@@ -141,7 +141,7 @@ export function compileDeclarativeRule(spec: DeclarativeRule): Rule {
           return { impact: spec.impact, message, fix: spec.fix, element };
         },
       });
-    },
+    }),
   };
 }
 
