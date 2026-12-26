@@ -7,8 +7,16 @@ export function clearSelectorCache(): void {
 }
 
 /** Escape a string for use inside a CSS `[attr="value"]` selector. */
-function escapeAttrVal(s: string): string {
-  return s.replace(/["\\\n\r\f]/g, CSS.escape);
+export function escapeAttrVal(s: string): string {
+  return s.replace(
+    /["\\\n\r\f]/g,
+    globalThis.CSS?.escape ?? ((char) => `\\${char.charCodeAt(0).toString(16)} `),
+  );
+}
+
+function idSelector(id: string): string {
+  const escaped = globalThis.CSS?.escape?.(id);
+  return escaped ? `#${escaped}` : `[id="${escapeAttrVal(id)}"]`;
 }
 
 /**
@@ -106,7 +114,7 @@ function buildPath(
   while (current && current !== docEl) {
     // Anchor to nearest ancestor with a stable ID
     if (current !== el && isStableId(current.id)) {
-      const anchor = `#${CSS.escape(current.id)}`;
+      const anchor = idSelector(current.id);
       if (!positional || resolvesTo(root, anchor, current)) {
         parts.unshift(anchor);
         break;
@@ -132,7 +140,7 @@ function buildPath(
 function buildSelectorWithinRoot(el: Element): string {
   const root = el.getRootNode() as Document | ShadowRoot;
   if (isStableId(el.id) && (!root.getElementById || root.getElementById(el.id) === el)) {
-    return `#${CSS.escape(el.id)}`;
+    return idSelector(el.id);
   }
   const docEl = root instanceof ShadowRoot ? null : (root as Document).documentElement;
 

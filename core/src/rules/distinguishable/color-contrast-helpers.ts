@@ -1,14 +1,15 @@
+import type { Violation } from "../types";
 import { getSelector, getHtmlSnippet } from "../utils/selector";
-import { composedChildren, composedParent } from "../utils/dom";
+import { composedChildren, composedParent, getWindow } from "../utils/dom";
 import { isAriaHidden } from "../utils/aria";
 import {
   getCachedComputedStyle,
   parseColor,
   parseColorAlpha,
   compositeColors,
+  compositeStack,
+  getBackground,
   getEffectiveBackgroundColor,
-  getLuminance,
-  getContrastRatio,
   isLargeText,
   mayBeOverImage,
   parseGradientStops,
@@ -17,8 +18,9 @@ import {
   rgbToHex,
   getContrastWithShadow,
   getAccumulatedOpacity,
+  supportsPseudoElementStyles,
 } from "../utils/color";
-import type { TextShadow } from "../utils/color";
+import type { GradientBackground, OpacityGroup, TextShadow } from "../utils/color";
 import {
   NON_TEXT_TAGS,
   isHiddenByStyle,
@@ -26,151 +28,115 @@ import {
   isLabelForDisabledControl,
   isInsideNativeSelect,
   hasOnlyNonTextCharacters,
-  isInAriaDisabledGroup,
 } from "../utils/visibility";
 import { hasUnreliableVisualEffects } from "../utils/filters";
 
-interface BackgroundLayer {
-  color: [number, number, number];
+type RGB = [number, number, number];
+
+interface TextPaint {
+  color: RGB;
   alpha: number;
-}
-
-interface GradientBackground {
-  bgImage: string;
-  /** Opaque color painted behind the gradient, for translucent stops. */
-  behind: [number, number, number];
-  /** Translucent layers painted over the gradient, innermost first. */
-  overlays: BackgroundLayer[];
-}
-
-/** Resolve the opaque color painted behind a gradient element. */
-function colorBehindGradient(gradientEl: Element): [number, number, number] {
-  const parent = composedParent(gradientEl);
-  const base = (parent && getEffectiveBackgroundColor(parent)) || [255, 255, 255];
-  const bg = getCachedComputedStyle(gradientEl).backgroundColor;
-  const own = parseColor(bg);
-  if (!own) return base;
-  const alpha = parseColorAlpha(bg);
-  if (alpha <= 0) return base;
-  return alpha >= 1 ? own : compositeColors(own, base, alpha);
-}
-
-/**
- * Find the nearest ancestor (or self) with a CSS gradient background, along
- * with any translucent background layers between it and the text.
- */
-function findAncestorGradient(el: Element): GradientBackground | null {
-  const overlays: BackgroundLayer[] = [];
-  let current: Element | null = el;
-  while (current) {
-    const style = getCachedComputedStyle(current);
-    const bgImg = style.backgroundImage;
-    if (bgImg && bgImg !== "none" && bgImg !== "initial") {
-      if (!bgImg.includes("gradient(")) return null;
-      return { bgImage: bgImg, behind: colorBehindGradient(current), overlays };
-    }
-    const bg = style.backgroundColor;
-    if (!bg || bg === "transparent" || bg === "rgba(0, 0, 0, 0)" || bg === "rgba(0 0 0 / 0)") {
-      current = composedParent(current);
-      continue;
-    }
-    const alpha = parseColorAlpha(bg);
-    // Nearly transparent — keep looking
-    if (alpha < 0.01) {
-      current = composedParent(current);
-      continue;
-    }
-    const color = parseColor(bg);
-    if (!color) return null;
-    // Opaque background found — no gradient shows through
-    if (alpha >= 1) return null;
-    // Translucent layer — the gradient still shows through it
-    overlays.push({ color, alpha });
-    current = composedParent(current);
-  }
-  return null;
+  large: boolean;
+  groups: OpacityGroup[];
+  shadows: TextShadow[];
 }
 
 /** Paint the translucent layers (innermost first) over a gradient stop. */
-function applyOverlays(
-  stop: [number, number, number],
-  overlays: BackgroundLayer[],
-): [number, number, number] {
-  let result = stop;
-  for (let i = overlays.length - 1; i >= 0; i--) {
-    result = compositeColors(overlays[i].color, result, overlays[i].alpha);
-  }
-  return result;
+function applyOverlays(stop: RGB, gradient: GradientBackground): RGB {
+  // Translucent layer — the gradient still shows through it
+  return compositeStack(gradient.overlays, stop);
 }
 
-/** Check gradient background contrast and return a violation if insufficient. */
-function checkGradientContrast(
-  el: Element,
-  fg: [number, number, number],
-  fgAlpha: number,
-  accumulatedOpacity: number,
-  threshold: number,
+function compositeText({ color, alpha, groups, shadows }: TextPaint, background: RGB, stop?: RGB) {
+  // Composite semi-transparent foreground over background
+  let foreground = compositeColors(color, background, alpha);
+
+  // Factor in element opacity: composite effective fg over bg at given opacity
+  for (const { parent, opacity } of groups) {
+    const backdrop: RGB | null = parent
+      ? getEffectiveBackgroundColor(parent, stop)
+      : [255, 255, 255];
+    if (!backdrop) return;
+    foreground = compositeColors(foreground, backdrop, opacity);
+    background = compositeColors(background, backdrop, opacity);
+    if (shadows.length)
+      shadows = shadows.map((shadow) => ({
+        ...shadow,
+        color: compositeColors(shadow.color, backdrop, opacity),
+      }));
+  }
+  return { foreground, background, shadows };
+}
+
+function describeColor(color: RGB): string {
+  return `${rgbToHex(color)} rgb(${color.join(", ")})`;
+}
+
+function contrastViolation(
+  element: Element,
   ruleId: string,
   level: "AA" | "AAA",
-  gradient: GradientBackground,
-) {
-  const stops = parseGradientStops(gradient.bgImage, gradient.behind).map((stop) =>
-    applyOverlays(stop, gradient.overlays),
-  );
-  if (stops.length === 0) return null;
+  threshold: number,
+  foreground: RGB,
+  background: RGB | "gradient",
+  ratio: number,
+): Violation {
+  const roundedRatio = Math.round(ratio * 100) / 100;
+  const enhanced = level === "AAA" ? " enhanced" : "";
+  const backgroundDescription = background === "gradient" ? background : describeColor(background);
+  const suggestion = `Adjust the text color (${rgbToHex(foreground)}) or background (${background === "gradient" ? background : rgbToHex(background)}) to reach ${threshold}:1 contrast.`;
 
-  // Use the gradient stop that gives the BEST contrast with fg.
-  // ACT rule afw4f7: if the highest possible contrast of any text
-  // character meets the threshold, the element passes. Only flag
-  // when even the best stop fails.
-  let bestRatio = 0;
-  let bestBg = stops[0];
-  for (const stop of stops) {
-    let testFg = fg;
-    if (fgAlpha < 1) testFg = compositeColors(fg, stop, fgAlpha);
-    if (accumulatedOpacity < 1) testFg = compositeColors(testFg, stop, accumulatedOpacity);
-    const r = getContrastRatio(
-      getLuminance(testFg[0], testFg[1], testFg[2]),
-      getLuminance(stop[0], stop[1], stop[2]),
-    );
-    if (r > bestRatio) {
-      bestRatio = r;
-      bestBg = stop;
-    }
-  }
-
-  if (bestRatio >= threshold) return null;
-
-  let effectiveFg = fg;
-  if (fgAlpha < 1) effectiveFg = compositeColors(fg, bestBg, fgAlpha);
-  if (accumulatedOpacity < 1)
-    effectiveFg = compositeColors(effectiveFg, bestBg, accumulatedOpacity);
-  const roundedRatio = Math.round(bestRatio * 100) / 100;
   return {
     ruleId,
-    element: el,
-    selector: getSelector(el),
-    html: getHtmlSnippet(el),
-    impact: "serious" as const,
-    message: `Insufficient${level === "AAA" ? " enhanced" : ""} color contrast ratio of ${roundedRatio}:1 (required ${threshold}:1).`,
-    context: `foreground: ${rgbToHex(effectiveFg)} rgb(${effectiveFg.join(", ")}), background: gradient, ratio: ${roundedRatio}:1, required: ${threshold}:1`,
-    fix: {
-      type: "suggest" as const,
-      suggestion: `Change the text color or gradient background so the contrast ratio meets ${threshold}:1. The current foreground is ${rgbToHex(effectiveFg)}.`,
-    },
+    selector: getSelector(element),
+    html: contrastHtml(element),
+    element,
+    impact: "serious",
+    message: `Insufficient${enhanced} color contrast ratio of ${roundedRatio}:1 (required ${threshold}:1).`,
+    context: `foreground: ${describeColor(foreground)}, background: ${backgroundDescription}, ratio: ${roundedRatio}:1, required: ${threshold}:1`,
+    fix: { type: "suggest", suggestion },
   };
 }
 
-function* renderedText(body: Element, includeShadowDom: boolean): Generator<Text> {
+function contrastHtml(element: Element): string {
+  if (!element.matches("input, textarea, select")) return getHtmlSnippet(element);
+  const field = element.cloneNode(false) as Element;
+  field.removeAttribute("value");
+  return getHtmlSnippet(field);
+}
+
+const NON_TEXT_INPUTS = /^(hidden|checkbox|radio|range|color|image|file)$/;
+
+function isTextField(el: Element): el is HTMLInputElement | HTMLTextAreaElement {
+  return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
+}
+
+function* contrastTargets(body: Element, includeShadowDom: boolean): Generator<Element> {
   const pending: Node[] = [body];
   while (pending.length) {
     const node = pending.pop()!;
     if (node.nodeType === Node.TEXT_NODE) {
-      yield node as Text;
+      // Skip non-text characters (symbols, punctuation, math operators)
+      if (!node.textContent || hasOnlyNonTextCharacters(node.textContent)) continue;
+      const parent = composedParent(node as Text);
+      if (parent) yield parent;
       continue;
     }
     if (node.nodeType !== Node.ELEMENT_NODE) continue;
     const el = node as Element;
+    if (isTextField(el)) {
+      if (!NON_TEXT_INPUTS.test(el.type)) yield el;
+      continue;
+    }
+    if (el instanceof HTMLSelectElement) {
+      if (
+        Array.from(el.options).some(
+          (option) => option.selected && (option.getAttribute("label") || option.text).trim(),
+        )
+      )
+        yield el;
+      continue;
+    }
     const children = includeShadowDom ? composedChildren(el) : el.childNodes;
     for (let i = children.length - 1; i >= 0; i--) {
       const child = children[i];
@@ -178,6 +144,129 @@ function* renderedText(body: Element, includeShadowDom: boolean): Generator<Text
       pending.push(child);
     }
   }
+}
+
+function shouldCheckText(el: Element, doc: Document): boolean {
+  if (NON_TEXT_TAGS.has(el.tagName)) return false;
+  if (el.namespaceURI === "http://www.w3.org/2000/svg" && el.closest("title, desc, metadata"))
+    return false;
+
+  // Skip <body> and <html> text nodes
+  if (el.tagName === "BODY" || el.tagName === "HTML") return false;
+
+  // Skip elements inside native <select> — browser-controlled rendering
+  if (el.tagName !== "SELECT" && isInsideNativeSelect(el)) return false;
+  // Skip elements inside aria-disabled containers
+  if (isDisabledFormElement(el) || isLabelForDisabledControl(el, doc)) return false;
+  return !isHiddenByStyle(el);
+}
+
+function getTextPaint(el: Element): TextPaint | undefined {
+  let style = getCachedComputedStyle(el);
+  let placeholderOpacity = 1;
+  if (isTextField(el) && !el.value.trim()) {
+    const defaultCaption =
+      (el.type === "submit" || el.type === "reset") && !el.hasAttribute("value");
+    if (!defaultCaption) {
+      if (
+        !el.placeholder.trim() ||
+        !supportsPseudoElementStyles() ||
+        !el.matches(":placeholder-shown")
+      )
+        return;
+      const placeholder = getWindow(el)?.getComputedStyle(el, "::placeholder");
+      if (!placeholder) return;
+      style = placeholder;
+      placeholderOpacity = parseFloat(style.opacity);
+    }
+  }
+
+  const groups: OpacityGroup[] = [];
+  // Skip effectively invisible elements
+  if (getAccumulatedOpacity(el, groups) === 0) return;
+
+  // Parse text-shadow for three-way contrast computation
+  const textShadow = style.textShadow;
+  let shadows: TextShadow[] | null = [];
+  if (textShadow && textShadow !== "none" && textShadow !== "initial") {
+    shadows = parseTextShadow(textShadow);
+    if (!shadows) return; // unparseable → skip (conservative)
+  }
+
+  // Bail out on visual effects that make contrast unreliable
+  if (hasUnreliableVisualEffects(el)) return;
+
+  // Skip elements where a pseudo-element provides a visual background
+  if (hasPseudoElementBackground(el)) return;
+
+  const color = parseColor(style.color);
+  if (!color) return;
+
+  // Extract foreground alpha
+  const alpha = parseColorAlpha(style.color) * placeholderOpacity;
+  // Skip transparent/zero-opacity text
+  if (alpha === 0) return;
+
+  // Skip text that may be visually overlaid on an image/video element
+  if (mayBeOverImage(el)) return;
+
+  return { color, alpha, groups, shadows, large: isLargeText(style) };
+}
+
+/** Check gradient background contrast and return a violation if insufficient. */
+function checkElementContrast(
+  element: Element,
+  ruleId: string,
+  level: "AA" | "AAA",
+): Violation | undefined {
+  const paint = getTextPaint(element);
+  if (!paint) return;
+  const threshold = level === "AAA" ? (paint.large ? 4.5 : 7) : paint.large ? 3 : 4.5;
+
+  // If no solid background found, check ancestor chain for gradient backgrounds
+  const base = getBackground(element);
+  if (!base) return;
+  // Gradient + text-shadow is too complex — skip
+  const gradient = !Array.isArray(base);
+  if (gradient && paint.shadows.length) return;
+  const stops = gradient ? parseGradientStops(base.bgImage, base.behind) : [base];
+
+  // Use the gradient stop that gives the BEST contrast with fg.
+  // ACT rule afw4f7: if the highest possible contrast of any text
+  // character meets the threshold, the element passes. Only flag
+  // when even the best stop fails.
+  let bestRatio = 0;
+  let best: { foreground: RGB; background: RGB } | undefined;
+  for (const stop of stops) {
+    const colors = gradient
+      ? compositeText(paint, applyOverlays(stop, base), stop)
+      : compositeText(paint, stop);
+    if (!colors) return;
+    const { foreground, background, shadows } = colors;
+    if (
+      !gradient &&
+      !shadows.length &&
+      foreground.every((channel, index) => channel === background[index]) &&
+      isAriaHidden(element)
+    )
+      return;
+    const ratio = getContrastWithShadow(foreground, background, shadows);
+    if (ratio >= threshold) return;
+    if (ratio > bestRatio) {
+      bestRatio = ratio;
+      best = colors;
+    }
+  }
+  if (best)
+    return contrastViolation(
+      element,
+      ruleId,
+      level,
+      threshold,
+      best.foreground,
+      gradient ? "gradient" : best.background,
+      bestRatio,
+    );
 }
 
 export function checkContrast(
@@ -192,136 +281,13 @@ export function checkContrast(
 
   const checked = new Set<Element>();
 
-  for (const node of renderedText(body, includeShadowDom)) {
-    if (!node.textContent || !node.textContent.trim()) continue;
-
-    // Skip non-text characters (symbols, punctuation, math operators)
-    if (hasOnlyNonTextCharacters(node.textContent)) continue;
-
-    const el = composedParent(node);
-    if (!el) continue;
+  for (const el of contrastTargets(body, includeShadowDom)) {
     if (checked.has(el)) continue;
     checked.add(el);
+    if (!shouldCheckText(el, doc)) continue;
 
-    if (NON_TEXT_TAGS.has(el.tagName)) continue;
-    if (el.namespaceURI === "http://www.w3.org/2000/svg" && el.closest("title, desc, metadata"))
-      continue;
-
-    // Skip <body> and <html> text nodes
-    const tag = el.tagName;
-    if (tag === "BODY" || tag === "HTML") continue;
-
-    // Skip elements inside native <select> — browser-controlled rendering
-    if (isInsideNativeSelect(el)) continue;
-
-    if (isDisabledFormElement(el)) continue;
-    if (isLabelForDisabledControl(el, doc)) continue;
-    // Skip elements inside aria-disabled containers
-    if (isInAriaDisabledGroup(el)) continue;
-    if (isHiddenByStyle(el)) continue;
-
-    const style = getCachedComputedStyle(el);
-
-    // Skip transparent/zero-opacity text
-    if (parseFloat(style.opacity) === 0) continue;
-
-    const accumulatedOpacity = getAccumulatedOpacity(el);
-    // Skip effectively invisible elements
-    if (accumulatedOpacity < 0.1) continue;
-
-    // Parse text-shadow for three-way contrast computation
-    const textShadow = style.textShadow;
-    let parsedShadows: TextShadow[] | null = null;
-    if (textShadow && textShadow !== "none" && textShadow !== "initial") {
-      parsedShadows = parseTextShadow(textShadow);
-      if (!parsedShadows) continue; // unparseable → skip (conservative)
-    }
-
-    // Bail out on visual effects that make contrast unreliable
-    if (hasUnreliableVisualEffects(el)) continue;
-
-    // Skip elements where a pseudo-element provides a visual background
-    if (hasPseudoElementBackground(el)) continue;
-
-    const fg = parseColor(style.color);
-    if (!fg) continue;
-
-    // Extract foreground alpha
-    const fgAlpha = parseColorAlpha(style.color);
-    if (fgAlpha === 0) continue;
-
-    // Skip text that may be visually overlaid on an image/video element
-    if (mayBeOverImage(el)) continue;
-
-    const threshold = level === "AAA" ? (isLargeText(el) ? 4.5 : 7) : isLargeText(el) ? 3 : 4.5;
-
-    const bg = getEffectiveBackgroundColor(el);
-
-    // If no solid background found, check ancestor chain for gradient backgrounds
-    if (!bg) {
-      // Gradient + text-shadow is too complex — skip
-      if (parsedShadows) continue;
-      const gradientInfo = findAncestorGradient(el);
-      if (gradientInfo) {
-        const violation = checkGradientContrast(
-          el,
-          fg,
-          fgAlpha,
-          accumulatedOpacity,
-          threshold,
-          ruleId,
-          level,
-          gradientInfo,
-        );
-        if (violation) violations.push(violation);
-      }
-      continue;
-    }
-
-    // Composite semi-transparent foreground over background
-    let effectiveFg = fg;
-    if (fgAlpha < 1) {
-      effectiveFg = compositeColors(fg, bg, fgAlpha);
-    }
-
-    // Factor in element opacity: composite effective fg over bg at given opacity
-    if (accumulatedOpacity < 1) {
-      effectiveFg = compositeColors(effectiveFg, bg, accumulatedOpacity);
-    }
-
-    if (
-      !parsedShadows &&
-      effectiveFg.every((channel, i) => channel === bg[i]) &&
-      isAriaHidden(el)
-    ) {
-      continue;
-    }
-
-    const fgLum = getLuminance(effectiveFg[0], effectiveFg[1], effectiveFg[2]);
-    const bgLum = getLuminance(bg[0], bg[1], bg[2]);
-    const ratio = parsedShadows
-      ? getContrastWithShadow(effectiveFg, bg, parsedShadows)
-      : getContrastRatio(fgLum, bgLum);
-
-    if (ratio < threshold) {
-      const roundedRatio = Math.round(ratio * 100) / 100;
-      const fgHex = rgbToHex(effectiveFg);
-      const bgHex = rgbToHex(bg);
-      violations.push({
-        ruleId,
-        element: el,
-        selector: getSelector(el),
-        html: getHtmlSnippet(el),
-        impact: "serious" as const,
-        message: `Insufficient${level === "AAA" ? " enhanced" : ""} color contrast ratio of ${roundedRatio}:1 (required ${threshold}:1).`,
-        context: `foreground: ${fgHex} rgb(${effectiveFg.join(", ")}), background: ${bgHex} rgb(${bg.join(", ")}), ratio: ${roundedRatio}:1, required: ${threshold}:1`,
-        fix: {
-          type: "suggest" as const,
-          suggestion: `Change the text color or background color so the contrast ratio meets ${threshold}:1. Current foreground is ${fgHex}, background is ${bgHex}.`,
-        },
-      });
-    }
+    const violation = checkElementContrast(el, ruleId, level);
+    if (violation) violations.push(violation);
   }
-
   return violations;
 }

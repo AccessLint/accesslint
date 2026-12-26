@@ -2,12 +2,12 @@ import { composedParent, getWindow } from "./dom";
 import { parseColorFunction } from "./color-spaces";
 
 let _computedStyleCache = new WeakMap<Element, CSSStyleDeclaration>();
-let _effectiveBgCache = new WeakMap<Element, [number, number, number] | null>();
+let _effectiveBgCache = new WeakMap<Element, Background>();
 let _overImageCache = new WeakMap<Element, boolean>();
 // null = not yet tested; real browsers return 'none', DOM-only runtimes return '' (unimplemented)
 let _pseudoElementStylesSupported: boolean | null = null;
 
-function supportsPseudoElementStyles(): boolean {
+export function supportsPseudoElementStyles(): boolean {
   if (_pseudoElementStylesSupported !== null) return _pseudoElementStylesSupported;
   if (typeof getComputedStyle !== "function" || typeof document === "undefined") {
     return (_pseudoElementStylesSupported = false);
@@ -73,6 +73,19 @@ const NAMED_COLORS: Record<string, [number, number, number]> = {
   olive: [128, 128, 0],
 };
 
+function rgbChannels(color: string) {
+  // Legacy comma-separated: rgb(r, g, b) / rgba(r, g, b, a)
+  // Modern space-separated (CSS Color Level 4): rgb(r g b) / rgb(r g b / a)
+  return color.match(
+    /^rgba?\(\s*(\d+)(?:\s*,\s*|\s+)(\d+)(?:\s*,\s*|\s+)(\d+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/,
+  );
+}
+
+function hexChannels(color: string): string | undefined {
+  const hex = color.match(/^#([\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/)?.[1];
+  if (hex) return hex.length <= 4 ? hex.replace(/./g, "$&$&") : hex;
+}
+
 export function parseColor(color: string): [number, number, number] | null {
   const trimmed = color.trim().toLowerCase();
 
@@ -80,29 +93,16 @@ export function parseColor(color: string): [number, number, number] | null {
   if (NAMED_COLORS[trimmed]) return NAMED_COLORS[trimmed];
 
   // Hex: #RGB, #RRGGBB
-  const hex3 = trimmed.match(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/);
-  if (hex3) {
+  const digits = hexChannels(trimmed);
+  if (digits)
     return [
-      parseInt(hex3[1] + hex3[1], 16),
-      parseInt(hex3[2] + hex3[2], 16),
-      parseInt(hex3[3] + hex3[3], 16),
+      parseInt(digits.slice(0, 2), 16),
+      parseInt(digits.slice(2, 4), 16),
+      parseInt(digits.slice(4, 6), 16),
     ];
-  }
-  const hex6 = trimmed.match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/);
-  if (hex6) {
-    return [parseInt(hex6[1], 16), parseInt(hex6[2], 16), parseInt(hex6[3], 16)];
-  }
 
-  // Legacy comma-separated: rgb(r, g, b) / rgba(r, g, b, a)
-  const comma = color.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*[\d.]+)?\s*\)/);
-  if (comma) {
-    return [parseInt(comma[1]), parseInt(comma[2]), parseInt(comma[3])];
-  }
-  // Modern space-separated (CSS Color Level 4): rgb(r g b) / rgb(r g b / a)
-  const space = color.match(/rgba?\(\s*(\d+)\s+(\d+)\s+(\d+)\s*(?:\/\s*[\d.]+%?)?\s*\)/);
-  if (space) {
-    return [parseInt(space[1]), parseInt(space[2]), parseInt(space[3])];
-  }
+  const rgb = rgbChannels(trimmed);
+  if (rgb) return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])];
 
   // oklch() / oklab() / lab() / lch() / color() — Chromium leaves these
   // unconverted in computed styles.
@@ -114,17 +114,15 @@ export function parseColor(color: string): [number, number, number] | null {
  * Returns 1.0 if no alpha is specified.
  */
 export function parseColorAlpha(color: string): number {
+  const trimmed = color.trim().toLowerCase();
+  const digits = hexChannels(trimmed);
+  if (digits) return digits.length === 8 ? parseInt(digits.slice(6), 16) / 255 : 1;
   // Legacy: rgba(r, g, b, a)
-  const legacy = color.match(/rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*([\d.]+)\s*\)/);
-  if (legacy) return parseFloat(legacy[1]);
   // Modern: rgb(r g b / a) or rgba(r g b / a)
-  const modern = color.match(/rgba?\([^)]+\/\s*([\d.]+%?)\s*\)/);
-  if (modern) {
-    const val = modern[1];
-    return val.endsWith("%") ? parseFloat(val) / 100 : parseFloat(val);
-  }
+  const alpha = rgbChannels(trimmed)?.[4];
+  if (alpha) return alpha.endsWith("%") ? parseFloat(alpha) / 100 : parseFloat(alpha);
   // oklch(l c h / a), color(srgb r g b / a), and friends
-  return parseColorFunction(color.trim().toLowerCase())?.alpha ?? 1.0;
+  return parseColorFunction(trimmed)?.alpha ?? 1.0;
 }
 
 /**
@@ -134,16 +132,54 @@ export function parseColorAlpha(color: string): number {
 export function compositeColors(
   fg: [number, number, number],
   bg: [number, number, number],
-  alpha: number,
+  alpha = 1,
 ): [number, number, number] {
-  return [
-    Math.round(fg[0] * alpha + bg[0] * (1 - alpha)),
-    Math.round(fg[1] * alpha + bg[1] * (1 - alpha)),
-    Math.round(fg[2] * alpha + bg[2] * (1 - alpha)),
-  ];
+  if (alpha === 1) return fg;
+  return fg.map((channel, i) => Math.round(channel * alpha + bg[i] * (1 - alpha))) as RGB;
 }
 
-export function getEffectiveBackgroundColor(el: Element): [number, number, number] | null {
+type RGB = [number, number, number];
+type Background = RGB | GradientBackground | null;
+
+export function getEffectiveBackgroundColor(el: Element, stop?: RGB): RGB | null {
+  const background = getBackground(el);
+  // Opaque background found — no gradient shows through
+  if (!background || Array.isArray(background)) return background;
+  // A gradient paints on top of the element's own backgroundColor, so that
+  // color is not what shows behind the text. Return null so the caller
+  // evaluates the gradient stops instead.
+  return stop ? compositeStack(background.overlays, stop) : null;
+}
+
+interface BackgroundLayer {
+  color: RGB;
+  alpha: number;
+}
+
+export interface GradientBackground {
+  bgImage: string;
+  /** Opaque color painted behind the gradient, for translucent stops. */
+  behind: RGB;
+  /** Translucent layers painted over the gradient, innermost first. */
+  overlays: BackgroundLayer[];
+}
+
+/** Resolve the opaque color painted behind a gradient element. */
+function colorBehindGradient(gradientEl: Element): RGB {
+  const parent = composedParent(gradientEl);
+  const base = (parent && getEffectiveBackgroundColor(parent)) || [255, 255, 255];
+  const bg = getCachedComputedStyle(gradientEl).backgroundColor;
+  const own = parseColor(bg);
+  if (!own) return base;
+  const alpha = parseColorAlpha(bg);
+  return compositeColors(own, base, alpha);
+}
+
+/**
+ * Find the nearest ancestor (or self) with a CSS gradient background, along
+ * with any translucent background layers between it and the text.
+ */
+export function getBackground(el: Element): Background {
   const cached = _effectiveBgCache.get(el);
   if (cached !== undefined) return cached;
 
@@ -155,10 +191,7 @@ export function getEffectiveBackgroundColor(el: Element): [number, number, numbe
 /**
  * Composite a stack of semi-transparent layers (outermost first) over a base color.
  */
-function _compositeStack(
-  layers: { color: [number, number, number]; alpha: number }[],
-  base: [number, number, number],
-): [number, number, number] {
+export function compositeStack(layers: BackgroundLayer[], base: RGB): RGB {
   let result = base;
   // Apply layers from outermost (bottom of stack) to innermost (top of stack)
   for (let i = layers.length - 1; i >= 0; i--) {
@@ -167,57 +200,33 @@ function _compositeStack(
   return result;
 }
 
-function _computeEffectiveBg(el: Element): [number, number, number] | null {
-  const layers: { color: [number, number, number]; alpha: number }[] = [];
-  let current: Element | null = el;
-
-  while (current) {
-    const style = getCachedComputedStyle(current);
-    const bgImg = style.backgroundImage;
-    if (bgImg && bgImg !== "none" && bgImg !== "initial") {
-      // A gradient paints on top of the element's own backgroundColor, so that
-      // color is not what shows behind the text. Return null so the caller
-      // evaluates the gradient stops instead.
-      if (bgImg.includes("gradient(")) return null;
+function _computeEffectiveBg(el: Element): Background {
+  const layers: BackgroundLayer[] = [];
+  for (let current: Element | null = el; current; current = composedParent(current)) {
+    const { backgroundImage: bgImage, backgroundColor: bg } = getCachedComputedStyle(current);
+    if (bgImage && bgImage !== "none" && bgImage !== "initial") {
+      if (bgImage.includes("gradient("))
+        return { bgImage, behind: colorBehindGradient(current), overlays: layers };
       // Background image found — composite accumulated layers over
       // the solid backgroundColor if available, otherwise return null.
-      const bg = style.backgroundColor;
-      if (bg && bg !== "transparent" && bg !== "rgba(0, 0, 0, 0)" && bg !== "rgba(0 0 0 / 0)") {
-        const base = parseColor(bg);
-        if (base) {
-          return layers.length > 0 ? _compositeStack(layers, base) : base;
-        }
-      }
-      return null;
+      const base = bg && !isTransparent(bg) && parseColor(bg);
+      return base ? compositeStack(layers, base) : null;
     }
-    const bg = style.backgroundColor;
     // Skip fully transparent
-    if (bg === "transparent" || bg === "rgba(0, 0, 0, 0)" || bg === "rgba(0 0 0 / 0)") {
-      current = composedParent(current);
-      continue;
-    }
-    const alpha = parseColorAlpha(bg);
+    if (!bg || isTransparent(bg)) continue;
     // Skip nearly transparent (< 1% opacity)
-    if (alpha < 0.01) {
-      current = composedParent(current);
-      continue;
-    }
+    const alpha = parseColorAlpha(bg);
+    // Nearly transparent — keep looking
+    if (alpha < 0.01) continue;
     const color = parseColor(bg);
-    if (!color) {
-      current = composedParent(current);
-      continue;
-    }
+    if (!color) continue;
     // Opaque background — composite any accumulated layers over it and return
-    if (alpha >= 1) {
-      return layers.length > 0 ? _compositeStack(layers, color) : color;
-    }
+    if (alpha >= 1) return compositeStack(layers, color);
     // Semi-transparent — accumulate for compositing
     layers.push({ color, alpha });
-    current = composedParent(current);
   }
   // Default to white; composite any accumulated layers over it
-  const white: [number, number, number] = [255, 255, 255];
-  return layers.length > 0 ? _compositeStack(layers, white) : white;
+  return compositeStack(layers, [255, 255, 255]);
 }
 
 /**
@@ -382,8 +391,7 @@ function fontSizeToPx(raw: string): number {
   return value; // px or unitless
 }
 
-export function isLargeText(el: Element): boolean {
-  const style = getCachedComputedStyle(el);
+export function isLargeText(style: CSSStyleDeclaration): boolean {
   const fontSizePx = fontSizeToPx(style.fontSize);
   const fontWeight = parseInt(style.fontWeight) || (style.fontWeight === "bold" ? 700 : 400);
   // Large text: >= 18pt (24px) or >= 14pt (18.66px) bold.
@@ -394,6 +402,7 @@ export function isLargeText(el: Element): boolean {
 export interface TextShadow {
   color: [number, number, number];
   blur: number;
+  alpha?: number;
 }
 
 /**
@@ -402,21 +411,25 @@ export interface TextShadow {
  * Returns null if any shadow is unparseable.
  */
 export function parseTextShadow(textShadow: string): TextShadow[] | null {
-  const parts = splitByComma(textShadow);
   const shadows: TextShadow[] = [];
-  for (const part of parts) {
-    const trimmed = part.trim();
+  for (const trimmed of splitByComma(textShadow)) {
     if (!trimmed) continue;
     // Extract rgb()/rgba() color
-    const colorMatch = trimmed.match(/rgba?\([^)]+\)/);
-    const color = colorMatch ? parseColor(colorMatch[0]) : null;
+    const value = trimmed.match(/\b[a-z]+\([^)]+\)|#[\da-f]+|\b[a-z]+\b/i)?.[0];
+    if (!value) return null;
+    if (value === "transparent") continue;
+    const color = parseColor(value);
     if (!color) return null;
+    const alpha = parseColorAlpha(value);
+    if (alpha === 0) continue;
     // Extract px lengths (offset-x, offset-y, optional blur)
-    const lengths = trimmed.replace(/rgba?\([^)]+\)/, "").match(/[\d.]+px/g);
-    const blur = lengths && lengths.length >= 3 ? parseFloat(lengths[2]) : 0;
-    shadows.push({ color, blur });
+    const [x, y, blur = 0] = trimmed.replace(value, "").trim().split(/\s+/).map(parseFloat);
+    const offset = Math.max(Math.abs(x), Math.abs(y));
+    if (!Number.isFinite(offset + blur)) return null;
+    if ((!offset && !blur) || offset > Math.max(1, blur)) continue;
+    shadows.push(alpha < 1 ? { color, blur, alpha } : { color, blur });
   }
-  return shadows.length > 0 ? shadows : null;
+  return shadows;
 }
 
 function isTransparent(bg: string): boolean {
@@ -440,28 +453,37 @@ export function getContrastWithShadow(
   bg: [number, number, number],
   shadows: TextShadow[],
 ): number {
-  const fgLum = getLuminance(fg[0], fg[1], fg[2]);
-  const bgLum = getLuminance(bg[0], bg[1], bg[2]);
+  const fgLum = getLuminance(...fg);
+  const bgLum = getLuminance(...bg);
   let best = getContrastRatio(fgLum, bgLum);
   for (const shadow of shadows) {
-    const sLum = getLuminance(shadow.color[0], shadow.color[1], shadow.color[2]);
+    const color = compositeColors(shadow.color, bg, shadow.alpha);
+    const sLum = getLuminance(...color);
     best = Math.max(best, getContrastRatio(fgLum, sLum), getContrastRatio(sLum, bgLum));
   }
   return best;
+}
+
+export interface OpacityGroup {
+  parent: Element | null;
+  opacity: number;
 }
 
 /**
  * Walk up the tree and multiply opacity values.
  * Returns the accumulated opacity (0–1).
  */
-export function getAccumulatedOpacity(el: Element): number {
+export function getAccumulatedOpacity(el: Element, groups: OpacityGroup[] = []): number {
   let opacity = 1;
   let current: Element | null = el;
   while (current) {
     const style = getCachedComputedStyle(current);
     const o = parseFloat(style.opacity);
-    if (!isNaN(o)) opacity *= o;
     current = composedParent(current);
+    if (o < 1) {
+      groups.push({ parent: current, opacity: o });
+      opacity *= o;
+    }
   }
   return opacity;
 }

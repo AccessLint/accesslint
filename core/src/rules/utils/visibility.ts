@@ -1,5 +1,6 @@
 import { composedParent } from "./dom";
 import { getCachedComputedStyle } from "./color";
+import { escapeAttrVal } from "./selector";
 
 export const NON_TEXT_TAGS = new Set([
   "SCRIPT",
@@ -68,46 +69,31 @@ export function isHiddenByStyle(el: Element): boolean {
 }
 
 export function isDisabledFormElement(el: Element): boolean {
-  if (
-    el instanceof HTMLInputElement ||
-    el instanceof HTMLTextAreaElement ||
-    el instanceof HTMLSelectElement ||
-    el instanceof HTMLButtonElement
-  ) {
-    return el.disabled;
-  }
+  if (el.matches(":disabled")) return true;
   // fieldset[disabled] disables all descendants
-  if (el.closest("fieldset[disabled]")) return true;
+  if (el.closest("fieldset[disabled]") && !el.matches("input, textarea, select, button"))
+    return true;
   // aria-disabled="true" on the element itself or an interactive role ancestor
-  if (el.getAttribute("aria-disabled") === "true") return true;
-  return false;
+  return isInAriaDisabledGroup(el);
 }
 
 /** Check if a label's associated control is disabled. */
 export function isLabelForDisabledControl(el: Element, doc: Document): boolean {
   if (el.tagName !== "LABEL") return false;
   const label = el as HTMLLabelElement;
+  const root = label.getRootNode();
+  const scope = root instanceof ShadowRoot ? root : doc;
   // Explicit for= association
-  const forId = label.htmlFor;
-  if (forId) {
-    const target = doc.getElementById(forId);
-    if (
-      target &&
-      ((target as HTMLInputElement).disabled || target.getAttribute("aria-disabled") === "true")
-    )
-      return true;
-  }
+  const target = label.htmlFor && scope.getElementById(label.htmlFor);
   // Implicit association (control nested inside label)
-  const control = label.querySelector("input, select, textarea, button");
-  if (
-    control &&
-    ((control as HTMLInputElement).disabled || control.getAttribute("aria-disabled") === "true")
-  )
-    return true;
+  const control = target || label.control;
+  if (control?.matches(':disabled, [aria-disabled="true"]')) return true;
   // Label referencing an aria-disabled widget via for + aria-labelledby
   const id = label.id;
   if (id) {
-    const referenced = doc.querySelector(`[aria-labelledby~="${id}"][aria-disabled="true"]`);
+    const referenced = scope.querySelector(
+      `[aria-labelledby~="${escapeAttrVal(id)}"][aria-disabled="true"]`,
+    );
     if (referenced) return true;
   }
   return false;
@@ -124,7 +110,7 @@ export function hasOnlyNonTextCharacters(text: string): boolean {
   const stripped = text.replace(/\s/g, "");
   if (!stripped) return true;
   // \p{L} matches any Unicode letter
-  return !/\p{L}/u.test(stripped);
+  return !/[\p{L}\p{N}]/u.test(stripped);
 }
 
 /** Returns true when the element is inside an aria-disabled container. */
