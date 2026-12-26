@@ -13,7 +13,7 @@ Catch accessibility violations in your Storybook stories as you develop. Powered
 npm install @accesslint/storybook-addon
 ```
 
-`storybook` 9+ and `vitest` 3+ are required as peer dependencies.
+`storybook` 9, 10, or 11 and `vitest` 3+ are required as peer dependencies.
 
 Add the addon to your `.storybook/main.ts` (or `.storybook/main.js`):
 
@@ -289,6 +289,7 @@ Returns AccessLint's preview annotations for use with `setProjectAnnotations` in
 
 | Addon version | Storybook version |
 | ------------- | ----------------- |
+| 0.8.14        | 9.x, 10.x, 11.x   |
 | 0.7.x         | 10.x              |
 | 0.6.x         | 10.x              |
 
