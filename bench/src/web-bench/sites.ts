@@ -1,6 +1,7 @@
 import { createGunzip } from "node:zlib";
 import { pipeline } from "node:stream/promises";
 import { Readable, Writable } from "node:stream";
+import { setTimeout as delay } from "node:timers/promises";
 
 const CRUX_URL =
   "https://raw.githubusercontent.com/zakird/crux-top-lists/main/data/global/current.csv.gz";
@@ -29,15 +30,24 @@ function seededSample<T>(items: T[], n: number, seed: number): T[] {
   return arr.slice(0, n);
 }
 
-async function fetchText(url: string): Promise<string> {
-  const res = await fetch(url);
+async function fetchList(url: string, attempt = 1): Promise<Response> {
+  const res = await fetch(url, { signal: AbortSignal.timeout(30000) });
+  if (attempt < 3 && (res.status === 429 || res.status >= 500)) {
+    await res.body?.cancel();
+    await delay(1000 * 2 ** (attempt - 1));
+    return fetchList(url, attempt + 1);
+  }
   if (!res.ok) throw new Error(`Failed to fetch ${url}: ${res.status}`);
+  return res;
+}
+
+async function fetchText(url: string): Promise<string> {
+  const res = await fetchList(url);
   return res.text();
 }
 
 async function fetchGzippedText(url: string): Promise<string> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`Failed to fetch ${url}: ${res.status}`);
+  const res = await fetchList(url);
 
   const chunks: Buffer[] = [];
   const gunzip = createGunzip();

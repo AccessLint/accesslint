@@ -47,6 +47,7 @@ function buildAuditCode(timeout: number): string {
     return withTimeout(window.axe.run(document, { resultTypes: ["violations"] }), TIMEOUT)
       .then(function(axeResults) {
         axeTimeMs = performance.now() - axeStart;
+        if (axeTimeMs > TIMEOUT) throw new Error("audit timeout");
         axeViolationsRaw = axeResults.violations;
         return { axeTimeMs: axeTimeMs, axeViolationsRaw: axeViolationsRaw, axeStatus: "ok", axeError: null };
       })
@@ -65,10 +66,11 @@ function buildAuditCode(timeout: number): string {
       var alStart = performance.now();
       var alResultsRaw = window.AccessLintCore.runAudit(document);
       alTimeMs = performance.now() - alStart;
+      if (alTimeMs > TIMEOUT) throw new Error("audit timeout");
       alViolationsRaw = alResultsRaw.violations;
-      return Promise.resolve({ alTimeMs: alTimeMs, alViolationsRaw: alViolationsRaw, alStatus: "ok", alError: null });
+      return { alTimeMs: alTimeMs, alViolationsRaw: alViolationsRaw, alStatus: "ok", alError: null };
     } catch (e) {
-      return Promise.resolve({ alTimeMs: -1, alViolationsRaw: [], alStatus: "error", alError: e instanceof Error ? e.message : String(e) });
+      return { alTimeMs: -1, alViolationsRaw: [], alStatus: "error", alError: e instanceof Error ? e.message : String(e) };
     }
   }
 
@@ -79,19 +81,9 @@ function buildAuditCode(timeout: number): string {
   if (axeFirst) {
     axeStart = performance.now();
     axeResult = await runAxe();
-    alResult = await withTimeout(
-      runAl(),
-      TIMEOUT
-    ).catch(function(e) {
-      return { alTimeMs: -1, alViolationsRaw: [], alStatus: "error", alError: e instanceof Error ? e.message : String(e) };
-    });
+    alResult = runAl();
   } else {
-    alResult = await withTimeout(
-      runAl(),
-      TIMEOUT
-    ).catch(function(e) {
-      return { alTimeMs: -1, alViolationsRaw: [], alStatus: "error", alError: e instanceof Error ? e.message : String(e) };
-    });
+    alResult = runAl();
     axeStart = performance.now();
     axeResult = await runAxe();
   }
@@ -268,7 +260,9 @@ export async function auditSite(
     const result = await Promise.race([
       deadline,
       (async (): Promise<SiteResult> => {
-        await page.goto(origin, { waitUntil: "domcontentloaded", timeout });
+        const response = await page.goto(origin, { waitUntil: "domcontentloaded", timeout });
+        if (!response) throw new Error("No navigation response");
+        if (!response.ok()) throw new Error(`HTTP ${response.status()}`);
 
         // Wait for DOM to stabilize (SPA rendering) — up to 3s hard cap
         // Uses a string to avoid tsx __name transforms on arrow functions

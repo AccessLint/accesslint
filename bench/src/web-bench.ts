@@ -5,7 +5,11 @@
  *
  * Usage: npm run bench:web [-- --size=5000 --concurrency=5 --timeout=30000 --seed=42 --shard=1/10]
  */
+import { readFileSync, writeFileSync } from "node:fs";
+import axePackage from "axe-core/package.json" with { type: "json" };
 import { chromium } from "playwright";
+import playwrightPackage from "playwright/package.json" with { type: "json" };
+import corePackage from "../../core/package.json" with { type: "json" };
 import { downloadAndSample } from "./web-bench/sites.js";
 import { auditSite } from "./web-bench/auditor.js";
 import { calculateConcordance } from "./web-bench/concordance.js";
@@ -15,6 +19,14 @@ import type { SiteResult, BenchOptions } from "./web-bench/types.js";
 function parseArg(name: string): string | undefined {
   const arg = process.argv.find((a) => a.startsWith(`--${name}=`));
   return arg?.split("=")[1];
+}
+
+function integerArg(name: string, fallback: number, minimum = 1): number {
+  const value = Number(parseArg(name) ?? fallback);
+  if (!Number.isSafeInteger(value) || value < minimum) {
+    throw new Error(`--${name} must be an integer of at least ${minimum}`);
+  }
+  return value;
 }
 
 // Parse --shard=INDEX/TOTAL (1-indexed)
@@ -36,11 +48,11 @@ const defaultOutput =
   shardIndex != null ? `results/web-bench-shard-${shardIndex}.jsonl` : "results/web-bench.jsonl";
 
 const options: BenchOptions = {
-  sampleSize: parseInt(parseArg("size") ?? "5000", 10),
-  concurrency: parseInt(parseArg("concurrency") ?? "5", 10),
-  timeout: parseInt(parseArg("timeout") ?? "30000", 10),
+  sampleSize: integerArg("size", 5000),
+  concurrency: integerArg("concurrency", 5),
+  timeout: integerArg("timeout", 30000),
   outputFile: parseArg("output") ?? defaultOutput,
-  seed: parseArg("seed") ? parseInt(parseArg("seed")!, 10) : undefined,
+  seed: parseArg("seed") === undefined ? undefined : integerArg("seed", 42, 0),
   shardIndex,
   shardTotal,
 };
@@ -50,7 +62,21 @@ console.log(
 );
 
 // Download and sample sites
-const allSites = await downloadAndSample(options.sampleSize, options.seed);
+const samplePath = parseArg("sample");
+const allSites: Awaited<ReturnType<typeof downloadAndSample>> = samplePath
+  ? JSON.parse(readFileSync(samplePath, "utf8"))
+  : await downloadAndSample(options.sampleSize, options.seed);
+if (
+  allSites.length !== options.sampleSize ||
+  new Set(allSites.map((site) => site.origin)).size !== options.sampleSize
+) {
+  throw new Error(`Expected a sample of ${options.sampleSize} distinct origins`);
+}
+const saveSample = parseArg("save-sample");
+if (saveSample) {
+  writeFileSync(saveSample, JSON.stringify(allSites));
+  process.exit(0);
+}
 
 // Apply sharding if requested
 let sites = allSites;
@@ -67,6 +93,13 @@ if (options.shardIndex != null && options.shardTotal != null) {
 // Launch browser
 console.log("\nLaunching browser...");
 const browser = await chromium.launch();
+const versions = {
+  axe: axePackage.version,
+  accesslint: corePackage.version,
+  playwright: playwrightPackage.version,
+  chromium: browser.version(),
+  node: process.versions.node,
+};
 const context = await browser.newContext({
   ignoreHTTPSErrors: true,
   userAgent:
@@ -99,7 +132,10 @@ async function runWithConcurrency<T>(
 console.log(`\nAuditing ${sites.length} sites...\n`);
 
 await runWithConcurrency(sites, options.concurrency, async (site) => {
-  const result = await auditSite(context, site.origin, site.rank, options.timeout);
+  const result = {
+    ...(await auditSite(context, site.origin, site.rank, options.timeout)),
+    versions,
+  };
   writer.write(result);
   allResults.push(result);
   completed++;

@@ -1,5 +1,14 @@
+export interface BenchmarkVersions {
+  axe: string;
+  accesslint: string;
+  playwright: string;
+  chromium: string;
+  node: string;
+}
+
 /** Per-site raw result — one line of JSONL output */
 export interface SiteResult {
+  versions?: BenchmarkVersions;
   origin: string;
   rank: number;
   status: "ok" | "error";
