@@ -1,11 +1,6 @@
 import { describe, it } from "vitest";
 import { audioTranscript } from "./audio-transcript";
-import {
-  expectNoViolations,
-  expectViolationResults,
-  expectViolations,
-  makeDoc,
-} from "../../test-helpers";
+import { expectNoViolations, expectViolations } from "../../test-helpers";
 
 const RULE_ID = "time-based-media/audio-transcript";
 
@@ -28,21 +23,14 @@ describe(RULE_ID, () => {
     );
   });
 
-  it("FIXME #76 time-based-media/audio-transcript reports audio with only a descriptions track", ({
-    skip,
-  }) => {
-    const doc = makeDoc(
+  it("reports audio with only a descriptions track", () => {
+    expectViolations(
+      audioTranscript,
       `<audio src="podcast.mp3" controls style="display:block">
         <track kind="descriptions" src="episode.vtt">
       </audio>`,
+      { targets: ["audio"], ruleId: RULE_ID, impact: "critical" },
     );
-    const violations = audioTranscript.run(doc);
-    skip(violations.length === 0, "The rule counts descriptions of visuals as a transcript");
-    expectViolationResults(doc, violations, {
-      targets: ["audio"],
-      ruleId: RULE_ID,
-      impact: "critical",
-    });
   });
 
   it("accepts audio with a descriptions track and a linked transcript", () => {
@@ -64,22 +52,29 @@ describe(RULE_ID, () => {
     );
   });
 
-  it("FIXME #77 time-based-media/audio-transcript reports audio when aria-describedby points to a missing transcript", ({
-    skip,
-  }) => {
-    const doc = makeDoc(
+  it("reports audio when aria-describedby points to a missing transcript", () => {
+    expectViolations(
+      audioTranscript,
       '<audio src="podcast.mp3" controls style="display:block" aria-describedby="transcript"></audio>',
+      { targets: ["audio"], ruleId: RULE_ID, impact: "critical" },
     );
-    const violations = audioTranscript.run(doc);
-    skip(
-      violations.length === 0,
-      "The rule accepts aria-describedby even when its target is missing",
+  });
+
+  it("reports audio when the referenced transcript is empty", () => {
+    expectViolations(
+      audioTranscript,
+      `<audio src="podcast.mp3" controls style="display:block" aria-describedby="transcript"></audio>
+      <p id="transcript"> </p>`,
+      { targets: ["audio"] },
     );
-    expectViolationResults(doc, violations, {
-      targets: ["audio"],
-      ruleId: RULE_ID,
-      impact: "critical",
-    });
+  });
+
+  it("accepts a transcript when only the second description reference resolves", () => {
+    expectNoViolations(
+      audioTranscript,
+      `<audio src="podcast.mp3" controls style="display:block" aria-describedby="missing transcript"></audio>
+      <p id="transcript">Host: Welcome to the show.</p>`,
+    );
   });
 
   it("accepts audio with a nearby transcript link", () => {
