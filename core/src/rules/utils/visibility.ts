@@ -1,3 +1,4 @@
+import { composedParent } from "./dom";
 import { getCachedComputedStyle } from "./color";
 
 export const NON_TEXT_TAGS = new Set([
@@ -45,7 +46,23 @@ export function isHiddenByStyle(el: Element): boolean {
     const style = getCachedComputedStyle(current);
     if (style.display === "none" || style.visibility === "hidden") return true;
     if (isVisuallyHidden(style)) return true;
-    current = current.parentElement;
+    if (
+      current !== el &&
+      current !== el.ownerDocument.body &&
+      current !== el.ownerDocument.documentElement
+    ) {
+      const clipX = style.overflowX === "hidden" || style.overflowX === "clip";
+      const clipY = style.overflowY === "hidden" || style.overflowY === "clip";
+      if (clipX || clipY) {
+        const rect = el.getBoundingClientRect();
+        const clip = current.getBoundingClientRect();
+        if (rect.width && clipX && (rect.right <= clip.left || rect.left >= clip.right))
+          return true;
+        if (rect.height && clipY && (rect.bottom <= clip.top || rect.top >= clip.bottom))
+          return true;
+      }
+    }
+    current = composedParent(current);
   }
   return false;
 }

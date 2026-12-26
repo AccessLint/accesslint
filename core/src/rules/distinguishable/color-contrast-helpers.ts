@@ -1,4 +1,5 @@
 import { getSelector, getHtmlSnippet } from "../utils/selector";
+import { composedChildren, composedParent } from "../utils/dom";
 import { isAriaHidden } from "../utils/aria";
 import {
   getCachedComputedStyle,
@@ -44,7 +45,7 @@ interface GradientBackground {
 
 /** Resolve the opaque color painted behind a gradient element. */
 function colorBehindGradient(gradientEl: Element): [number, number, number] {
-  const parent = gradientEl.parentElement;
+  const parent = composedParent(gradientEl);
   const base = (parent && getEffectiveBackgroundColor(parent)) || [255, 255, 255];
   const bg = getCachedComputedStyle(gradientEl).backgroundColor;
   const own = parseColor(bg);
@@ -70,13 +71,13 @@ function findAncestorGradient(el: Element): GradientBackground | null {
     }
     const bg = style.backgroundColor;
     if (!bg || bg === "transparent" || bg === "rgba(0, 0, 0, 0)" || bg === "rgba(0 0 0 / 0)") {
-      current = current.parentElement;
+      current = composedParent(current);
       continue;
     }
     const alpha = parseColorAlpha(bg);
     // Nearly transparent — keep looking
     if (alpha < 0.01) {
-      current = current.parentElement;
+      current = composedParent(current);
       continue;
     }
     const color = parseColor(bg);
@@ -85,7 +86,7 @@ function findAncestorGradient(el: Element): GradientBackground | null {
     if (alpha >= 1) return null;
     // Translucent layer — the gradient still shows through it
     overlays.push({ color, alpha });
-    current = current.parentElement;
+    current = composedParent(current);
   }
   return null;
 }
@@ -147,6 +148,7 @@ function checkGradientContrast(
   const roundedRatio = Math.round(bestRatio * 100) / 100;
   return {
     ruleId,
+    element: el,
     selector: getSelector(el),
     html: getHtmlSnippet(el),
     impact: "serious" as const,
@@ -159,27 +161,51 @@ function checkGradientContrast(
   };
 }
 
-export function checkContrast(doc: Document, ruleId: string, level: "AA" | "AAA") {
+function* renderedText(body: Element, includeShadowDom: boolean): Generator<Text> {
+  const pending: Node[] = [body];
+  while (pending.length) {
+    const node = pending.pop()!;
+    if (node.nodeType === Node.TEXT_NODE) {
+      yield node as Text;
+      continue;
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) continue;
+    const el = node as Element;
+    const children = includeShadowDom ? composedChildren(el) : el.childNodes;
+    for (let i = children.length - 1; i >= 0; i--) {
+      const child = children[i];
+      if (!includeShadowDom && el.shadowRoot && !(child as Element | Text).assignedSlot) continue;
+      pending.push(child);
+    }
+  }
+}
+
+export function checkContrast(
+  doc: Document,
+  ruleId: string,
+  level: "AA" | "AAA",
+  includeShadowDom = true,
+) {
   const violations = [];
   const body = doc.body;
   if (!body) return [];
 
-  const walker = doc.createTreeWalker(body, NodeFilter.SHOW_TEXT);
   const checked = new Set<Element>();
 
-  let node: Text | null;
-  while ((node = walker.nextNode() as Text | null)) {
+  for (const node of renderedText(body, includeShadowDom)) {
     if (!node.textContent || !node.textContent.trim()) continue;
 
     // Skip non-text characters (symbols, punctuation, math operators)
     if (hasOnlyNonTextCharacters(node.textContent)) continue;
 
-    const el = node.parentElement;
+    const el = composedParent(node);
     if (!el) continue;
     if (checked.has(el)) continue;
     checked.add(el);
 
     if (NON_TEXT_TAGS.has(el.tagName)) continue;
+    if (el.namespaceURI === "http://www.w3.org/2000/svg" && el.closest("title, desc, metadata"))
+      continue;
 
     // Skip <body> and <html> text nodes
     const tag = el.tagName;
@@ -283,6 +309,7 @@ export function checkContrast(doc: Document, ruleId: string, level: "AA" | "AAA"
       const bgHex = rgbToHex(bg);
       violations.push({
         ruleId,
+        element: el,
         selector: getSelector(el),
         html: getHtmlSnippet(el),
         impact: "serious" as const,
