@@ -41,7 +41,7 @@ export interface Rule {
    * Never called during regular audits; only invoked by `runRuleByActId`.
    */
   applicable?: (doc: Document) => boolean;
-  run(doc: Document): Violation[];
+  run(doc: Document, options?: { includeShadowDom?: boolean }): Violation[];
 }
 
 /** Structured fix suggestion for agents and automated tooling */

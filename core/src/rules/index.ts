@@ -280,6 +280,7 @@ export interface ChunkedAudit {
 }
 
 export interface AuditOptions {
+  includeShadowDom?: boolean;
   /** Additional rules to include (e.g. compiled declarative rules) */
   additionalRules?: Rule[];
   /** Rule IDs to disable */
@@ -337,7 +338,7 @@ export function createChunkedAudit(doc: Document, options?: AuditOptions): Chunk
       while (index < activeRules.length) {
         const rule = activeRules[index];
         try {
-          const result = rule.run(doc);
+          const result = rule.run(doc, options);
           for (let i = 0; i < result.length; i++) violations.push(result[i]);
         } catch (e) {
           skippedRules.push({ ruleId: rule.id, error: e instanceof Error ? e.message : String(e) });
@@ -375,7 +376,7 @@ export function runAudit(doc: Document, options?: AuditOptions): AuditResult {
   const skippedRules: { ruleId: string; error: string }[] = [];
   for (const rule of activeRules) {
     try {
-      const result = rule.run(doc);
+      const result = rule.run(doc, options);
       for (let i = 0; i < result.length; i++) violations.push(result[i]);
     } catch (e) {
       skippedRules.push({ ruleId: rule.id, error: e instanceof Error ? e.message : String(e) });

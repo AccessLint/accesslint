@@ -37,6 +37,7 @@ export interface AccessibleMatcherOptions extends BaseAccessibleMatcherOptions {
  * to be JSON-serializable because `page.evaluate` sends it across the boundary.
  */
 export interface CoreAuditOptions {
+  includeShadowDom?: boolean;
   disabledRules?: string[];
   includeAAA?: boolean;
   componentMode?: boolean;
@@ -263,6 +264,7 @@ export async function auditFrames(
   options?: AuditFramesOptions,
 ): Promise<AuditViolation[]> {
   const violations: AuditViolation[] = [];
+  const frameOpts = { ...coreOpts, includeShadowDom };
   const mainFrame = page.mainFrame();
   const pageOrigin = options?.sameOriginOnly ? originOf(mainFrame.url()) : null;
 
@@ -285,7 +287,7 @@ export async function auditFrames(
           impact: v.impact,
           message: v.message,
         }));
-      }, coreOpts);
+      }, frameOpts);
 
       for (const v of frameViolations) {
         v.selector = prefix + " " + v.selector;
@@ -293,7 +295,7 @@ export async function auditFrames(
       }
 
       if (includeShadowDom) {
-        const shadowViolations = await auditShadowDom(frame, coreOpts);
+        const shadowViolations = await auditShadowDom(frame, frameOpts);
         for (const v of shadowViolations) {
           v.selector = prefix + " " + v.selector;
           violations.push(v);
@@ -315,6 +317,7 @@ export async function accesslintAudit(
   await ensureInjected(page);
 
   const coreOpts: CoreAuditOptions = {
+    includeShadowDom: options?.includeShadowDom,
     disabledRules: options?.disabledRules,
     includeAAA: options?.includeAAA,
     componentMode: options?.componentMode ?? !isPage(target),
