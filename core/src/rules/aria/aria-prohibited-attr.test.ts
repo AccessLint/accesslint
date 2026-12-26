@@ -78,10 +78,22 @@ describe(RULE_ID, () => {
     );
   });
 
-  it("AccessLint does not report aria-label on a div with an implicit generic role", () => {
+  it("reports names on divs with implicit generic roles", () => {
+    expectViolations(
+      ariaProhibitedAttr,
+      '<div id="news" aria-label="News">Today</div><div id="more" aria-labelledby="news"></div>',
+      { targets: ["#news", "#more"] },
+    );
+  });
+
+  it("allows a named region on a div", () => {
+    expectNoViolations(ariaProhibitedAttr, '<div role="region" aria-label="News">Today</div>');
+  });
+
+  it("ignores the label on a hidden generic div", () => {
     // div without role has implicit generic role, but checking varies
     // This test ensures we don't over-report
-    expectNoViolations(ariaProhibitedAttr, '<div aria-label="Container">Content</div>');
+    expectNoViolations(ariaProhibitedAttr, '<div hidden aria-label="Container">Content</div>');
   });
 
   it("reports a prohibited state on a status region", () => {

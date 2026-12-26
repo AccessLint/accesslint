@@ -45,6 +45,38 @@ describe(RULE_ID, () => {
     expectNoViolations(ariaValidAttrValue, '<div aria-live="polite"></div>');
   });
 
+  it("reports a selected tab that points to a missing panel", () => {
+    expectViolations(
+      ariaValidAttrValue,
+      '<button role="tab" aria-selected="true" aria-controls="products">Products</button><div id="product"></div>',
+      { targets: ["button"], messageMatches: /aria-controls.*products/ },
+    );
+  });
+
+  it("reports one finding for a broken list of controlled IDs on an expanded control", () => {
+    expectViolations(
+      ariaValidAttrValue,
+      '<button aria-expanded="true" aria-controls="one two three">More</button><div id="one"></div>',
+      { targets: ["button"], messageMatches: /two.*three/ },
+    );
+  });
+
+  it("accepts hidden targets and IDs containing CSS punctuation", () => {
+    expectNoViolations(
+      ariaValidAttrValue,
+      '<button role="tab" aria-selected="true" aria-controls="p:1  p.2">More</button><div id="p:1" hidden></div><div id="p.2"></div>',
+    );
+  });
+
+  it("leaves inactive and hidden controls alone when their panels are absent", () => {
+    expectNoViolations(
+      ariaValidAttrValue,
+      `<button role="tab" aria-selected="false" aria-controls="next">Next</button>
+       <button aria-expanded="false" aria-controls="menu">Menu</button>
+       <button hidden aria-expanded="true" aria-controls="items">Items</button>`,
+    );
+  });
+
   it("accepts aria-labelledby pointing to an existing ID", () => {
     expectNoViolations(
       ariaValidAttrValue,
