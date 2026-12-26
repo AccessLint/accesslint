@@ -30,25 +30,15 @@ function visibleTextMatches(accessibleName: string, visibleText: string): boolea
 
   // Per WCAG 2.5.3, the visible label text should be included in the accessible name.
   // Check if accessible name contains the visible text (primary check).
-  if (normAccessible.includes(normVisible)) return true;
-
   // Also accept: visible text contains the accessible name (e.g. button
   // shows "Submit Order" but aria-label is "Submit").
-  if (normVisible.includes(normAccessible)) return true;
-
   // Accept if most significant words of the visible text appear in the
   // accessible name.  This handles cases like "Parks By State" (aria-label)
   // vs "By State..." (visible text after icons/prefixes are stripped).
   // A control whose visible text is a single significant word beside
   // decorative glyphs passes on that word alone, as in
   // `<a aria-label="Deploy on Vercel"><span>\u25b2</span><span>Deploy</span></a>`.
-  const visibleWords = normVisible.split(" ").filter((w) => w.length > 2);
-  if (visibleWords.length >= 1) {
-    const matchingWords = visibleWords.filter((w) => normAccessible.includes(w));
-    if (matchingWords.length / visibleWords.length > 0.5) return true;
-  }
-
-  return false;
+  return ` ${normAccessible} `.includes(` ${normVisible} `);
 }
 
 /**
@@ -117,7 +107,7 @@ export const labelContentMismatch: Rule = {
       // A control that holds a heading passes on the heading alone, so the
       // metadata printed next to it cannot swing the verdict.
       const headingText = getLabelHeadingText(el).trim();
-      if (headingText && normalizeText(accessibleName).includes(normalizeText(headingText))) {
+      if (headingText && visibleTextMatches(accessibleName, headingText)) {
         continue;
       }
 

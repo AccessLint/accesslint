@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { labelContentMismatch } from "./label-content-mismatch";
-import {
-  expectViolations,
-  expectNoViolations,
-  expectViolationResults,
-  makeDoc,
-} from "../../test-helpers";
+import { expectViolations, expectNoViolations } from "../../test-helpers";
 
 const RULE_ID = "labels-and-names/label-content-mismatch";
 
@@ -39,16 +34,8 @@ describe(RULE_ID, () => {
     expectNoViolations(labelContentMismatch, '<button aria-label="Go, to">Go to</button>');
   });
 
-  it("FIXME #68 labels-and-names/label-content-mismatch reports a button named 'Submit' when its label says 'Submit now'", ({
-    skip,
-  }) => {
-    const doc = makeDoc('<button aria-label="Submit">Submit now</button>');
-    const violations = labelContentMismatch.run(doc);
-    skip(
-      violations.length === 0,
-      "The rule accepts a name that contains only the start of the label",
-    );
-    expectViolationResults(doc, violations, {
+  it("reports a button named 'Submit' when its label says 'Submit now'", () => {
+    expectViolations(labelContentMismatch, '<button aria-label="Submit">Submit now</button>', {
       targets: ["button"],
       ruleId: RULE_ID,
       impact: "serious",
@@ -59,23 +46,45 @@ describe(RULE_ID, () => {
     expectNoViolations(labelContentMismatch, '<button aria-label="Submit now">Submit now</button>');
   });
 
-  it("FIXME #69 labels-and-names/label-content-mismatch reports a button whose name omits 'selected' from 'Delete selected files'", ({
-    skip,
-  }) => {
-    const doc = makeDoc('<button aria-label="Delete files">Delete selected files</button>');
-    const violations = labelContentMismatch.run(doc);
-    skip(violations.length === 0, "The rule accepts a name that omits the scope of the deletion");
-    expectViolationResults(doc, violations, {
-      targets: ["button"],
-      ruleId: RULE_ID,
-      impact: "serious",
-    });
+  it("reports a button whose name omits 'selected' from 'Delete selected files'", () => {
+    expectViolations(
+      labelContentMismatch,
+      '<button aria-label="Delete files">Delete selected files</button>',
+      {
+        targets: ["button"],
+        ruleId: RULE_ID,
+        impact: "serious",
+      },
+    );
   });
 
   it("accepts the complete name 'Delete selected files'", () => {
     expectNoViolations(
       labelContentMismatch,
       '<button aria-label="Delete selected files">Delete selected files</button>',
+    );
+  });
+
+  it("reports a visible word found only inside another word in the name", () => {
+    expectViolations(labelContentMismatch, '<button aria-label="Saved items">Save</button>', {
+      targets: ["button"],
+    });
+  });
+
+  it("reports a name that separates the words in a visible label", () => {
+    expectViolations(
+      labelContentMismatch,
+      '<button aria-label="Save all items">Save items</button>',
+      {
+        targets: ["button"],
+      },
+    );
+  });
+
+  it("accepts the complete visible label between additional words", () => {
+    expectNoViolations(
+      labelContentMismatch,
+      '<button aria-label="Please save items now">Save items</button>',
     );
   });
 
