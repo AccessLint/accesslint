@@ -1,4 +1,5 @@
 import { getSelector, getHtmlSnippet } from "../utils/selector";
+import { isAriaHidden } from "../utils/aria";
 import {
   getCachedComputedStyle,
   parseColor,
@@ -19,7 +20,7 @@ import {
 import type { TextShadow } from "../utils/color";
 import {
   NON_TEXT_TAGS,
-  isHidden,
+  isHiddenByStyle,
   isDisabledFormElement,
   isLabelForDisabledControl,
   isInsideNativeSelect,
@@ -191,7 +192,7 @@ export function checkContrast(doc: Document, ruleId: string, level: "AA" | "AAA"
     if (isLabelForDisabledControl(el, doc)) continue;
     // Skip elements inside aria-disabled containers
     if (isInAriaDisabledGroup(el)) continue;
-    if (isHidden(el)) continue;
+    if (isHiddenByStyle(el)) continue;
 
     const style = getCachedComputedStyle(el);
 
@@ -260,6 +261,14 @@ export function checkContrast(doc: Document, ruleId: string, level: "AA" | "AAA"
     // Factor in element opacity: composite effective fg over bg at given opacity
     if (accumulatedOpacity < 1) {
       effectiveFg = compositeColors(effectiveFg, bg, accumulatedOpacity);
+    }
+
+    if (
+      !parsedShadows &&
+      effectiveFg.every((channel, i) => channel === bg[i]) &&
+      isAriaHidden(el)
+    ) {
+      continue;
     }
 
     const fgLum = getLuminance(effectiveFg[0], effectiveFg[1], effectiveFg[2]);
