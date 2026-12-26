@@ -6,15 +6,9 @@ import type {
   TestCase,
   TestResult,
 } from "@playwright/test/reporter";
-import { writeFileSync, mkdirSync } from "node:fs";
-import { resolve, dirname } from "node:path";
 import { generateEarlReport, isCorrectOutcome, type FixtureOutcome } from "./earl-report";
+import { beginReport, fixtureDirectory, writeReport } from "./report-files";
 import { version } from "../metadata";
-
-const EARL_OUTPUT_PATH = resolve(
-  import.meta.dirname,
-  "../../act-fixtures/earl-report-browser.json",
-);
 
 /**
  * Playwright reporter that generates a W3C EARL report from browser ACT tests.
@@ -29,85 +23,76 @@ function readAnnotation(
   return annotations.find((a) => a.type === type)?.description;
 }
 
-export default class BrowserEarlReporter implements Reporter {
-  private outcomes: FixtureOutcome[] = [];
+type Attempt = Pick<TestResult, "annotations" | "status"> & Partial<Pick<TestResult, "errors">>;
 
-  onTestEnd(test: TestCase, result: TestResult): void {
-    const annotations = test.annotations;
-    const actRuleId = readAnnotation(annotations, "actRuleId");
-    const coreRuleId = readAnnotation(annotations, "coreRuleId");
-    const testcaseId = readAnnotation(annotations, "testcaseId");
-    const expectedRaw = readAnnotation(annotations, "expected");
-    if (!actRuleId || !coreRuleId || !testcaseId || !expectedRaw) return;
-    if (expectedRaw !== "passed" && expectedRaw !== "failed" && expectedRaw !== "inapplicable")
-      return;
-    const expected = expectedRaw;
+export function finalOutcome(
+  test: Pick<TestCase, "annotations"> & { results: Attempt[] },
+): FixtureOutcome {
+  const actRuleId = readAnnotation(test.annotations, "actRuleId");
+  const coreRuleId = readAnnotation(test.annotations, "coreRuleId");
+  const source = readAnnotation(test.annotations, "source");
+  if (!actRuleId || !coreRuleId || !source) throw new Error("Missing ACT test identity");
+  const identity = { actRuleId, coreRuleId, source };
+  const result = test.results.at(-1);
+  if (!result) return { ...identity, actual: "cantTell", info: "not run" };
+  const status = result.status; // "passed" | "failed" | "timedOut" | "skipped" | "interrupted"
 
-    const status = result.status; // "passed" | "failed" | "timedOut" | "skipped" | "interrupted"
-    const testcaseTitle = test.title.replace(/^\[[^\]]+\]\s*/, "");
-
-    // Skipped tests (external stylesheets, Shadow DOM) can't be evaluated —
-    // record as cantTell so the EARL report reflects total coverage.
-    if (status === "skipped" || status === "timedOut" || status === "interrupted") {
-      this.outcomes.push({
-        testcaseId,
-        testcaseTitle,
-        actRuleId,
-        coreRuleId,
-        expected,
-        actual: "cantTell",
-        correct: isCorrectOutcome(expected, "cantTell"),
-      });
-      return;
-    }
-
-    // The tool distinguishes "inapplicable" via the applicable() guard on each
-    // rule. When the test runner detects inapplicability it pushes an annotation.
-    const isInapplicable = result.annotations?.some(
-      (a) => a.type === "inapplicable" && a.description === "true",
-    );
-    let actual: "passed" | "failed" | "cantTell" | "inapplicable";
-    if (status === "passed") {
-      if (isInapplicable) {
-        actual = "inapplicable";
-      } else {
-        // violations found → failed, no violations → passed.
-        actual = expected === "failed" ? "failed" : "passed";
-      }
-    } else {
-      // Test failed — but was it an assertion mismatch or a runtime error?
-      // Playwright sets status="failed" for both; check for an error that
-      // isn't an expect() assertion failure to distinguish crashes.
-      const isAssertionFailure = result.errors?.some(
-        (e) => e.message?.includes("expect(") || e.message?.includes("Expected"),
-      );
-      if (!isAssertionFailure && result.errors?.length) {
-        // Rule threw a runtime error — outcome is indeterminate
-        actual = "cantTell";
-      } else {
-        // Assertion mismatch — invert the expectation
-        actual = expected === "failed" ? "passed" : "failed";
-      }
-    }
-
-    this.outcomes.push({
-      testcaseId,
-      testcaseTitle,
-      actRuleId,
-      coreRuleId,
-      expected,
-      actual,
-      correct: isCorrectOutcome(expected, actual),
-    });
+  // Skipped tests (external stylesheets, Shadow DOM) can't be evaluated —
+  // record as cantTell so the EARL report reflects total coverage.
+  if (status === "skipped" || status === "timedOut" || status === "interrupted") {
+    const exclusion = status === "skipped" && readAnnotation(test.annotations, "exclusion");
+    return { ...identity, actual: "cantTell", info: exclusion || status };
   }
 
-  onEnd(_result: FullResult): void {
-    if (this.outcomes.length === 0) return;
+  // The tool distinguishes "inapplicable" via the applicable() guard on each
+  // rule. When the test runner detects inapplicability it pushes an annotation.
+  const actual = readAnnotation(result.annotations, "actual");
+  if (actual === "passed" || actual === "failed" || actual === "inapplicable") {
+    const expected = readAnnotation(test.annotations, "expected");
+    if (expected !== "passed" && expected !== "failed" && expected !== "inapplicable") {
+      throw new Error(`Missing ACT expectation for ${source}`);
+    }
+    if (
+      status === "failed" &&
+      (isCorrectOutcome(expected, actual) || (result.errors?.length ?? 0) > 1)
+    ) {
+      return { ...identity, actual: "cantTell", info: "runtime failure after observation" };
+    }
+    return { ...identity, actual };
+  }
+  return { ...identity, actual: "cantTell", info: `${status} without an observation` };
+}
 
-    const report = generateEarlReport(this.outcomes, version);
-    const outputDir = dirname(EARL_OUTPUT_PATH);
-    mkdirSync(outputDir, { recursive: true });
-    writeFileSync(EARL_OUTPUT_PATH, JSON.stringify(report, null, 2) + "\n");
-    console.log(`\nBrowser EARL report written to ${EARL_OUTPUT_PATH}\n`);
+export default class BrowserEarlReporter implements Reporter {
+  private tests: TestCase[] = [];
+  private inputs?: string;
+  private runError = false;
+
+  onError(): void {
+    this.runError = true;
+  }
+
+  onBegin(_config: FullConfig, suite: Suite): void {
+    this.inputs = beginReport(fixtureDirectory);
+    this.tests = suite.allTests();
+  }
+
+  async onEnd(result: FullResult) {
+    if (
+      this.runError ||
+      !this.inputs ||
+      result.status === "interrupted" ||
+      result.status === "timedout"
+    ) {
+      return { status: "failed" as const };
+    }
+    try {
+      const report = generateEarlReport(this.tests.map(finalOutcome), version);
+      const path = writeReport(fixtureDirectory, this.inputs, report);
+      console.log(`\nBrowser EARL report written to ${path}\n`);
+    } catch (error) {
+      console.error(error);
+      return { status: "failed" as const };
+    }
   }
 }

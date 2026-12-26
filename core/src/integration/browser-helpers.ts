@@ -109,16 +109,13 @@ export async function runRuleByActId(
       if (!iwin?.AccessLint) throw new Error("AccessLint missing in iframe realm");
       iwin.AccessLint.clearAllCaches();
       const matching = iwin.AccessLint.rules.filter((r) => r.actRuleIds?.includes(actId));
-      if (matching.length === 0) return { violations: [], inapplicable: false };
+      if (matching.length === 0) throw new Error(`No matching rule for ACT ${actId}`);
       const violations = matching.flatMap((r) => r.run(cdoc));
       // Inapplicable: no violations AND every rule with an applicable() guard
       // reports the document is out of scope. Rules without applicable() are
       // treated as always applicable (conservative).
-      const withGuard = matching.filter((r) => typeof r.applicable === "function");
       const inapplicable =
-        violations.length === 0 &&
-        withGuard.length > 0 &&
-        withGuard.every((r) => !r.applicable!(cdoc));
+        violations.length === 0 && matching.every((r) => r.applicable?.(cdoc) === false);
       return { violations, inapplicable };
     },
     { actId: actRuleId, html, contentType, iifeText: IIFE_TEXT },

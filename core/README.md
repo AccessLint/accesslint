@@ -385,6 +385,14 @@ npm run build   # produces dist/index.js, dist/index.cjs, dist/index.d.ts, dist/
 
 To capture a local HTML fixture in an installed copy of Firefox, run `node scripts/firefox-screenshot.mjs fixture.html result.png` from `core/`. Choose a new output filename. The command uses a temporary profile and launches Firefox through LaunchServices on macOS to avoid a [headless startup hang](https://bugzilla.mozilla.org/show_bug.cgi?id=2060476).
 
+### ACT conformance
+
+Run `bunx turbo run act --filter=@accesslint/core` from the repository root with Playwright Chromium installed. Turbo builds the browser bundle, prepares the approved W3C examples, runs the browser tests and checks the EARL report. Use `--force` to bypass cached tasks. From `core/`, `bun run act:check` validates existing results. A direct `npx playwright test` run can focus on individual cases without replacing the report.
+
+The gate checks the generated fixtures against the index and source documents. Each combination of ACT requirement, source URL and core rule must have exactly one assertion from the final Playwright attempt. The report and its checksum in `act-fixtures/` must match the fixture manifest, browser bundle and test code. For ACT requirements with multiple contributing rules, the results still reflect their combined findings.
+
+Each represented core rule needs at least one evaluated example and 80% agreement. A correct finding on an example expected to fail counts as agreement. The summary shows coverage of expected failures separately and counts exchanges between `passed` and `inapplicable` as agreement. Only documented external stylesheet and Shadow DOM skips can be excluded as `cantTell`. Missing observations, unexpected skips and runtime errors fail the gate.
+
 Found a bug or have a suggestion? [Open an issue](https://github.com/AccessLint/accesslint/issues).
 
 ## License
