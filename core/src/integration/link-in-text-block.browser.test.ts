@@ -4,6 +4,37 @@ import { expectNoViolations, expectViolations } from "../test-helpers";
 import { setContent } from "./vitest-browser-helpers";
 
 describe("link colors in rendered prose", () => {
+  it("ignores a standalone link next to a separate paragraph", () => {
+    setContent(`
+      <style>div { color: black } a { color: #323232; text-decoration: none }</style>
+      <div><a href="/guide">Guide</a><p>Learn about our school.</p></div>
+    `);
+    expectNoViolations(linkInTextBlock, document);
+  });
+
+  it("ignores a link when the only other words belong to a script", () => {
+    setContent(`
+      <style>div { color: black } a { color: #323232; text-decoration: none }</style>
+      <div><a href="/guide">Guide</a><script type="text/plain">Learn about our school.</script></div>
+    `);
+    expectNoViolations(linkInTextBlock, document);
+  });
+
+  it("compares a link to inline prose even when a paragraph precedes it", () => {
+    setContent(`
+      <style>
+        div { color: black }
+        p { color: white }
+        a { color: #323232; text-decoration: none }
+      </style>
+      <div>
+        <p><span>Learn about our school.</span></p>
+        <span>Read our</span> <a href="/guide">guide</a> today.
+      </div>
+    `);
+    expectViolations(linkInTextBlock, document, { targets: ["a"], contextMatches: /1\.64:1/ });
+  });
+
   it("compares only the visible link and surrounding words", () => {
     setContent(`
       <style>
@@ -42,7 +73,7 @@ describe("link colors in rendered prose", () => {
         a { color: #1eaaf1; text-decoration: none }
         h4 { color: white; font-size: 24px; font-weight: 500 }
       </style>
-      <div><a href="/guide"><h4>Our guide</h4></a><p>Learn about our school.</p></div>
+      <div><a href="/guide"><h4>Our guide</h4></a>Learn about our school.</div>
     `);
     expectNoViolations(linkInTextBlock, document);
   });

@@ -63,15 +63,11 @@ function getTextBlockContext(
   while ((node = walker.nextNode() as Text | null)) {
     if (!node.data.trim()) continue;
     let cur: Element | null = node.parentElement;
-    let insideLink = false;
     while (cur && cur !== block) {
-      if (cur.tagName === "A") {
-        insideLink = true;
-        break;
-      }
+      if (cur.tagName === "A" || BLOCK_DISPLAYS.has(getCachedComputedStyle(cur).display)) break;
       cur = cur.parentElement;
     }
-    if (insideLink || !node.parentElement || !isRenderedText(node.parentElement)) continue;
+    if (cur !== block || !node.parentElement || !isRenderedText(node.parentElement)) continue;
     nonLinkText += node.data;
     textColor ??= renderedTextColor(node.parentElement);
   }
