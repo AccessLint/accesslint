@@ -4,31 +4,17 @@ import { chromium, type Page } from "playwright";
 import playwright from "playwright/package.json" with { type: "json" };
 import core from "../../core/package.json" with { type: "json" };
 import { AXE_PATH, AL_PATH, axeVersion } from "./web-bench/bundles.js";
+import { fixtures, viewport } from "./controlled/fixtures.js";
 import { repeats, summarize, type Pair } from "./controlled/summary.js";
 
 declare const axe: typeof import("axe-core");
 declare const AccessLintCore: { version: string; runAudit(document: Document): unknown };
-
-const fixtures = {
-  forms: `<form>${'<label>Email <input type="email"></label><select><option>Home</option></select>'.repeat(12)}<button>Save</button></form>`,
-  components: `<iframe title="Details" srcdoc="<button></button>"></iframe>
-    <script>
-      for (let i = 0; i < 60; i++) {
-        const card = document.querySelector('main').appendChild(document.createElement('article'));
-        card.attachShadow({mode:'open'}).innerHTML = '<h2>Order</h2><button></button><a href="#">Details</a>';
-      }
-    </script>`,
-  table: `<table><tr><th>Item</th><th>Units</th><th>Price</th><th>Status</th></tr>
-    ${'<tr><td>Chair</td><td>2</td><td>$49</td><td style="color:#aaa">In stock</td></tr>'.repeat(600)}
-    </table>`,
-};
 
 const bundles = {
   axe: readFileSync(AXE_PATH, "utf8"),
   accesslint: readFileSync(AL_PATH, "utf8"),
 };
 type Tool = keyof typeof bundles;
-const viewport = { width: 1280, height: 720 };
 
 function audit(page: Page, tool: Tool) {
   return page.evaluate(async (engine) => {

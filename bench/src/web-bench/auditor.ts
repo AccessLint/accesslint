@@ -317,11 +317,12 @@ async function waitForDom(page: Page) {
   })`);
 }
 
-async function auditStableDocument(
+export async function auditStableDocument<T extends object>(
   page: Page,
   origin: string,
-  runPair: (axeFirst: boolean, attempt: number) => Promise<BrowserAuditResult | { unstable: true }>,
-): Promise<BrowserAuditResult> {
+  runPair: (axeFirst: boolean, attempt: number) => Promise<T | { unstable: true }>,
+  scripts: Array<{ path: string } | { content: string }> = [{ path: AXE_PATH }, { path: AL_PATH }],
+): Promise<T> {
   let latest: Request | undefined;
   let ready: Request | undefined;
   const trackNavigation = (request: Request) => {
@@ -345,8 +346,7 @@ async function auditStableDocument(
       if (!response) throw new Error("No navigation response");
       if (!response.ok()) throw new Error(`HTTP ${response.status()}`);
       try {
-        await page.addScriptTag({ path: AXE_PATH });
-        await page.addScriptTag({ path: AL_PATH });
+        for (const script of scripts) await page.addScriptTag(script);
         while (pairs < 2) {
           await waitForDom(page);
           if (navigation !== latest) break;
@@ -394,10 +394,14 @@ export async function auditSite(
     const result = await Promise.race([
       deadline,
       (async (): Promise<SiteAudit> => {
-        const raw = await auditStableDocument(page, origin, (axeFirst, attempt) => {
-          auditAttempts = attempt;
-          return page.evaluate(buildAuditCode(timeout, captureEvidence, axeFirst));
-        });
+        const raw = await auditStableDocument<BrowserAuditResult>(
+          page,
+          origin,
+          (axeFirst, attempt) => {
+            auditAttempts = attempt;
+            return page.evaluate(buildAuditCode(timeout, captureEvidence, axeFirst));
+          },
+        );
         const { axeWcag, alWcag, detail } = buildCriteriaDetail(raw);
 
         const axeViolationCount = raw.axeViolations.reduce((sum, v) => sum + v.nodeCount, 0);

@@ -58,6 +58,7 @@ import { letterSpacing } from "./distinguishable/letter-spacing";
 import { lineHeight } from "./distinguishable/line-height";
 import { wordSpacing } from "./distinguishable/word-spacing";
 import { linkInTextBlock } from "./distinguishable/link-in-text-block";
+import { contrastChecks, type ResumeContrast } from "./distinguishable/color-contrast-helpers";
 import { colorContrast } from "./distinguishable/color-contrast";
 import { colorContrastEnhanced } from "./distinguishable/color-contrast-enhanced";
 
@@ -320,23 +321,33 @@ export function createChunkedAudit(doc: Document, options?: AuditOptions): Chunk
   return createAuditSession(doc, options);
 }
 
-function createAuditSession(doc: Document, options?: AuditOptions) {
+function createAuditSession(doc: Document, options?: AuditOptions, signal?: AbortSignal) {
   const inAudit = createAuditScope();
   const activeRules = getActiveRules(options);
   const locale = options?.locale;
   const violations: Violation[] = [];
   const skippedRules: { ruleId: string; error: string }[] = [];
   let index = 0;
+  let resume: ResumeContrast | undefined;
 
   return {
     ruleCount: activeRules.length,
     processChunk(budgetMs: number) {
       return inAudit(() => {
-        const start = budgetMs === Infinity ? 0 : performance.now();
+        const deadline = budgetMs === Infinity ? Infinity : performance.now() + budgetMs;
         while (index < activeRules.length) {
+          signal?.throwIfAborted();
           const rule = activeRules[index];
           try {
-            const result = rule.run(doc, options);
+            if (!resume && deadline !== Infinity)
+              resume = contrastChecks.get(rule.run)?.(doc, options);
+            let result;
+            if (resume) {
+              result = resume(deadline);
+              if (!result) return true;
+            } else {
+              result = rule.run(doc, options);
+            }
             for (let i = 0; i < result.length; i++) violations.push(result[i]);
           } catch (e) {
             skippedRules.push({
@@ -344,8 +355,9 @@ function createAuditSession(doc: Document, options?: AuditOptions) {
               error: e instanceof Error ? e.message : String(e),
             });
           }
+          resume = undefined;
           index++;
-          if (budgetMs !== Infinity && performance.now() - start >= budgetMs) break;
+          if (deadline !== Infinity && performance.now() >= deadline) break;
         }
         if (index === activeRules.length) clearAllCaches();
         return index < activeRules.length;
@@ -366,6 +378,10 @@ export { clearAllCaches };
 export function runAudit(doc: Document, options?: AuditOptions): AuditResult {
   const audit = createAuditSession(doc, options);
   audit.processChunk(Infinity);
+  return auditResult(doc, audit);
+}
+
+function auditResult(doc: Document, audit: ReturnType<typeof createAuditSession>): AuditResult {
   const violations = audit.getViolations();
   return {
     url: doc.location?.href ?? "",
@@ -375,6 +391,47 @@ export function runAudit(doc: Document, options?: AuditOptions): AuditResult {
     ruleCount: audit.ruleCount,
     skippedRules: audit.getSkippedRules(),
   };
+}
+
+export interface AsyncAuditOptions extends AuditOptions {
+  budgetMs?: number;
+  signal?: AbortSignal;
+}
+
+function yieldToBrowser(): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof MessageChannel === "undefined") {
+      setTimeout(resolve, 0);
+      return;
+    }
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => {
+      port1.close();
+      port2.close();
+      resolve();
+    };
+    port2.postMessage(null);
+  });
+}
+
+export async function runAuditAsync(
+  doc: Document,
+  options?: AsyncAuditOptions,
+): Promise<AuditResult> {
+  const { budgetMs = 12, signal } = options ?? {};
+  signal?.throwIfAborted();
+  if (!Number.isFinite(budgetMs) || budgetMs <= 0) {
+    throw new RangeError("budgetMs must be a finite positive number");
+  }
+  const audit = createAuditSession(doc, options, signal);
+  while (audit.processChunk(budgetMs)) {
+    signal?.throwIfAborted();
+    await yieldToBrowser();
+  }
+  signal?.throwIfAborted();
+  const result = auditResult(doc, audit);
+  signal?.throwIfAborted();
+  return result;
 }
 
 /**

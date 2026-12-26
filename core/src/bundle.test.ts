@@ -27,11 +27,11 @@ if (!existsSync(bundlePath)) {
 const SIZE_BUDGETS: Record<string, { raw: number; gzip: number }> = {
   // gzip bumped 50_000 → 52_000 for CSS Color 4 conversion (oklch/oklab/lab/
   // lch/color), measured at +1296 bytes gzipped over the prior 48_803.
-  "index.iife.js": { raw: 190_000, gzip: 52_000 },
+  "index.iife.js": { raw: 190_000, gzip: 53_000 },
   "index.cjs": { raw: 410_000, gzip: 100_000 },
   "index.js": { raw: 410_000, gzip: 100_000 },
-  "index.d.ts": { raw: 15_500, gzip: 5_500 },
-  "index.d.cts": { raw: 15_500, gzip: 5_500 },
+  "index.d.ts": { raw: 16_000, gzip: 5_500 },
+  "index.d.cts": { raw: 16_000, gzip: 5_500 },
 };
 
 describe("bundle size budgets", () => {
@@ -52,6 +52,7 @@ describe("CJS bundle smoke test", () => {
 
   it("exports runAudit", () => {
     expect(typeof bundle.runAudit).toBe("function");
+    expect(typeof bundle.runAuditAsync).toBe("function");
   });
 
   it("exports rules array", () => {
@@ -109,6 +110,7 @@ describe("ESM bundle smoke test", () => {
 
   it("exports runAudit", () => {
     expect(typeof esm.runAudit).toBe("function");
+    expect(typeof esm.runAuditAsync).toBe("function");
   });
 
   it("exports rules array", () => {
@@ -148,6 +150,7 @@ describe("IIFE bundle smoke test", () => {
 
   it("exposes runAudit on the AccessLint global", () => {
     expect(typeof iife.runAudit).toBe("function");
+    expect(typeof iife.runAuditAsync).toBe("function");
   });
 
   it("exposes the rules array", () => {

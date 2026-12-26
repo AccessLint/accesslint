@@ -176,6 +176,24 @@ interface SourceLocation {
 }
 ```
 
+### `runAuditAsync(doc: Document, options?: AsyncAuditOptions): Promise<AuditResult>`
+
+Use this on a live page to let the browser handle input and rendering during a long audit. It starts immediately and returns the same result shape as `runAudit`. The rules run in order on the main thread. Small audits can finish in one task.
+
+```ts
+import { runAuditAsync } from "@accesslint/core";
+
+const controller = new AbortController();
+const result = await runAuditAsync(document, {
+  budgetMs: 12,
+  signal: controller.signal,
+});
+```
+
+All `AuditOptions` apply. The optional `budgetMs` defaults to 12 and must be finite and positive. Both automatic and manual chunking check the budget between rules and within the AA and AAA contrast checks. A single expensive target, another rule or result processing can still exceed the budget.
+
+Keep the DOM and styles stable while the audit runs. Call `controller.abort()` when the page changes and start a fresh audit after it settles. Cancellation is cooperative. The promise rejects with the signal's reason at the next cancellation check.
+
 ### `version: string`
 
 The engine version, mirroring `axe.version`. Also available as `AccessLint.version` on the standalone (IIFE) global.
