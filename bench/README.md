@@ -10,6 +10,12 @@ Run `bun run test` and `bun run typecheck` here to check the runner and exporter
 
 The aggregate summary counts shared and tool-specific WCAG findings by page and by distinct DOM element within each criterion. Only pages where both audits succeeded contribute. Rules without a WCAG mapping and findings without a resolved element are counted separately. A shared element can have different issues, and a disagreement alone cannot establish which result is correct.
 
+Before each pair of audits the runner waits for one second without changes to the document's child nodes, text or attributes, up to three seconds. If the page navigates during capture, the runner discards any interrupted pair, checks the new HTTP response and restarts setup once on the new document.
+
+If a violation points to a detached element or a new element in the main document, the runner discards the pair and retries once in the same order. Only the final pair contributes timings and findings. Setup and both attempts share the original page deadline. Look for `auditAttempts: 2` in the raw records to identify retries. Pages with changed targets on both attempts receive an `Unstable DOM` error and are excluded from comparisons.
+
+This check tracks element identity. Text, attributes and styling can still change on an existing target during an audit.
+
 Enable **evidence** on a manual workflow run or run `bun run bench:web -- --size=10 --seed=42 --evidence` from this directory after building core and installing Chromium. To reuse a saved sample, add `--sample=sample.json` and set `--size` to its length. Run `bun run test:browser` to check both modes against a local test page.
 
 Each output file has a separate `.evidence.jsonl` file in evidence mode. Within a page, compare non-null `elementId` values across tools. IDs start over on each page. Use selectors and snippets to locate findings on another visit. The `visible` field records Chromium's `checkVisibility` after both scans, which can miss clipping and offscreen content. Review axe's `axeIncomplete` and AccessLint's `alSkippedRules` separately from violations.

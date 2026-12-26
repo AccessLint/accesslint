@@ -37,6 +37,7 @@ export interface SiteResult {
   rank: number;
   status: "ok" | "error";
   error?: string;
+  auditAttempts?: number;
   domElementCount: number;
   axeTimeMs: number;
   alTimeMs: number;
