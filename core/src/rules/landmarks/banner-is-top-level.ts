@@ -1,6 +1,6 @@
-import { makeNestedLandmarkRule } from "./constants";
+import { defineNestedLandmarkRule } from "./landmark-rules";
 
-export const bannerIsTopLevel = makeNestedLandmarkRule({
+export const bannerIsTopLevel = defineNestedLandmarkRule({
   id: "landmarks/banner-is-top-level",
   selector: '[role="banner"]',
   landmarkName: "Banner",

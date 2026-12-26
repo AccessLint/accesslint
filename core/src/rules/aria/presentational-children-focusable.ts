@@ -1,5 +1,5 @@
 import type { Rule } from "../types";
-import { getSelector, getHtmlSnippet } from "../utils/selector";
+import { createViolation } from "../define-rule";
 import { isAriaHidden, isComputedHidden, getComputedRole, FOCUSABLE_SELECTOR } from "../utils/aria";
 
 /**
@@ -27,6 +27,25 @@ const CHILDREN_PRESENTATIONAL_ROLES = new Set([
   "tab",
 ]);
 
+function firstFocusableDescendant(el: Element): Element | undefined {
+  for (const child of el.querySelectorAll(FOCUSABLE_SELECTOR)) {
+    // Skip the element itself (it's expected to be focusable)
+    if (child === el) continue;
+    // Skip disabled elements
+    if ("disabled" in child && child.disabled) continue;
+    // Skip elements with tabindex="-1" — they are not keyboard-focusable
+    // (they can receive programmatic focus, but are not reachable via Tab)
+    if (child.getAttribute("tabindex") === "-1") continue;
+    // Skip hidden descendants — display:none / visibility:hidden elements are
+    // never in the tab order, so they cannot strand a keyboard user. The check
+    // must be computed, not inline: collapsed popups and disclosure panels are
+    // typically hidden by a stylesheet class.
+    if (isComputedHidden(child)) continue;
+
+    return child; // one violation per parent
+  }
+}
+
 export const presentationalChildrenFocusable: Rule = {
   id: "aria/presentational-children-focusable",
   category: "aria",
@@ -49,29 +68,15 @@ export const presentationalChildrenFocusable: Rule = {
       if (!role || !CHILDREN_PRESENTATIONAL_ROLES.has(role)) continue;
 
       // Check for focusable descendants
-      for (const child of el.querySelectorAll(FOCUSABLE_SELECTOR)) {
-        // Skip the element itself (it's expected to be focusable)
-        if (child === el) continue;
-        // Skip disabled elements
-        if ((child as HTMLButtonElement | HTMLInputElement).disabled) continue;
-        // Skip elements with tabindex="-1" — they are not keyboard-focusable
-        // (they can receive programmatic focus, but are not reachable via Tab)
-        if (child.getAttribute("tabindex") === "-1") continue;
-        // Skip hidden descendants — display:none / visibility:hidden elements are
-        // never in the tab order, so they cannot strand a keyboard user. The check
-        // must be computed, not inline: collapsed popups and disclosure panels are
-        // typically hidden by a stylesheet class.
-        if (isComputedHidden(child)) continue;
+      const child = firstFocusableDescendant(el);
+      if (!child) continue;
 
-        violations.push({
-          ruleId: "aria/presentational-children-focusable",
-          selector: getSelector(child),
-          html: getHtmlSnippet(child),
-          impact: "serious" as const,
+      violations.push(
+        createViolation(presentationalChildrenFocusable.id, child, {
+          impact: "serious",
           message: `Focusable element inside a "${role}" role whose children are presentational.`,
-        });
-        break; // one violation per parent
-      }
+        }),
+      );
     }
 
     return violations;

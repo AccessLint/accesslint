@@ -1,6 +1,6 @@
-import type { Rule, Fixability, FixSuggestion } from "../types";
-import { getSelector, getHtmlSnippet } from "../utils/selector";
-import { getAccessibleName, isAriaHidden, isHiddenForAria, isInShadowDOM } from "../utils/aria";
+import type { Rule, FixSuggestion } from "../types";
+import { defineElementRule } from "../define-rule";
+import { getAccessibleName, isHiddenForAria, isInShadowDOM } from "../utils/aria";
 
 export function createNameRule(opts: {
   id: string;
@@ -9,10 +9,9 @@ export function createNameRule(opts: {
   selector: string;
   message: string;
   actRuleIds?: string[];
-  fixability?: Fixability;
   roleSet?: Set<string>;
   /** Structured fix suggestion for agents and automated tooling */
-  fix?: FixSuggestion;
+  fix: FixSuggestion;
   /** Skip elements hidden via computed styles (display:none, visibility:hidden, etc.) */
   checkComputedHidden?: boolean;
   /** Skip elements inside shadow DOM (name resolution can't cross shadow boundaries) */
@@ -20,45 +19,38 @@ export function createNameRule(opts: {
   /** CSS selector for native elements handled by other rules (e.g. "input, select, textarea") */
   skipNative?: string;
 }): Rule {
-  return {
-    id: opts.id,
-    category: opts.id.split("/")[0],
-    ...(opts.actRuleIds ? { actRuleIds: opts.actRuleIds } : {}),
+  const {
+    selector,
+    roleSet,
+    checkComputedHidden,
+    checkShadowDOM,
+    skipNative,
+    message,
+    fix,
+    ...metadata
+  } = opts;
+  return defineElementRule({
+    ...metadata,
     wcag: ["4.1.2"],
     level: "A",
-    ...(opts.fixability ? { fixability: opts.fixability } : {}),
-    description: opts.description,
-    guidance: opts.guidance,
-    run(doc) {
-      const violations = [];
+    fixability: "contextual",
+    selector,
+    skipAriaHidden: !checkComputedHidden,
+    check(el) {
+      if (checkComputedHidden && isHiddenForAria(el)) return;
+      if (checkShadowDOM && isInShadowDOM(el)) return;
 
-      for (const el of doc.querySelectorAll(opts.selector)) {
-        if (opts.checkComputedHidden ? isHiddenForAria(el) : isAriaHidden(el)) continue;
-        if (opts.checkShadowDOM && isInShadowDOM(el)) continue;
-
-        // Check if role matches (if roleSet provided)
-        if (opts.roleSet) {
-          const role = el.getAttribute("role")?.trim().toLowerCase();
-          if (!role || !opts.roleSet.has(role)) continue;
-        }
-
-        // Skip native elements handled by other rules
-        if (opts.skipNative && el.matches(opts.skipNative)) continue;
-
-        const name = getAccessibleName(el);
-        if (!name) {
-          violations.push({
-            ruleId: opts.id,
-            selector: getSelector(el),
-            html: getHtmlSnippet(el),
-            impact: "serious" as const,
-            message: opts.message,
-            ...(opts.fix ? { fix: opts.fix } : {}),
-          });
-        }
+      // Check if role matches (if roleSet provided)
+      if (roleSet) {
+        const role = el.getAttribute("role")?.trim().toLowerCase();
+        if (!role || !roleSet.has(role)) return;
       }
 
-      return violations;
+      // Skip native elements handled by other rules
+      if (skipNative && el.matches(skipNative)) return;
+      if (getAccessibleName(el)) return;
+
+      return { impact: "serious", message, fix };
     },
-  };
+  });
 }

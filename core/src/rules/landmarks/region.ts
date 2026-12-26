@@ -1,7 +1,21 @@
+import { createViolation } from "../define-rule";
 import type { Rule, Violation } from "../types";
-import { getSelector, getHtmlSnippet } from "../utils/selector";
 import { isComputedHidden, getAccessibleTextContent } from "../utils/aria";
 import { LANDMARK_SELECTOR } from "./constants";
+
+function hasUncontainedContent(child: Element): boolean {
+  if (isComputedHidden(child)) return false;
+
+  // Skip links are allowed outside landmarks
+  if (child.matches('a[href^="#"]')) return false;
+
+  // Check if it's a landmark or inside one
+  if (child.matches(LANDMARK_SELECTOR) || !child.textContent?.trim()) return false;
+
+  // Check if this element contains landmarks (wrapper divs are ok)
+  if (child.querySelector(LANDMARK_SELECTOR)) return false;
+  return Boolean(getAccessibleTextContent(child).trim());
+}
 
 export const region: Rule = {
   id: "landmarks/region",
@@ -15,33 +29,17 @@ export const region: Rule = {
     "Screen reader users navigate pages by landmarks. Content outside landmarks is harder to find and understand. Wrap all visible content in appropriate landmarks: <header>, <nav>, <main>, <aside>, <footer>, or <section> with a label. Skip links may exist outside landmarks.",
   run(doc) {
     const violations: Violation[] = [];
-    const body = doc.body;
-    if (!body) return [];
+    if (!doc.body) return violations;
 
     // Walk through direct children of body
-    for (const child of body.children) {
-      if (isComputedHidden(child)) continue;
-
-      // Skip links are allowed outside landmarks
-      if (child.matches('a[href^="#"]')) continue;
-
-      // Check if it's a landmark or inside one
-      const isLandmark = child.matches(LANDMARK_SELECTOR);
-      const containsContent = child.textContent?.trim();
-
-      if (!isLandmark && containsContent) {
-        // Check if this element contains landmarks (wrapper divs are ok)
-        const hasLandmarkChild = child.querySelector(LANDMARK_SELECTOR);
-        if (!hasLandmarkChild && getAccessibleTextContent(child).trim()) {
-          violations.push({
-            ruleId: "landmarks/region",
-            selector: getSelector(child),
-            html: getHtmlSnippet(child),
-            impact: "moderate" as const,
-            message: "Content is not contained within a landmark region.",
-          });
-        }
-      }
+    for (const child of doc.body.children) {
+      if (!hasUncontainedContent(child)) continue;
+      violations.push(
+        createViolation(region.id, child, {
+          impact: "moderate",
+          message: "Content is not contained within a landmark region.",
+        }),
+      );
     }
     return violations;
   },

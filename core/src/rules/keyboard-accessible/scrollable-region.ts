@@ -1,6 +1,5 @@
-import type { Rule } from "../types";
-import { getSelector, getHtmlSnippet } from "../utils/selector";
-import { isAriaHidden, FOCUSABLE_SELECTOR } from "../utils/aria";
+import { defineElementRule } from "../define-rule";
+import { FOCUSABLE_SELECTOR } from "../utils/aria";
 import { getCachedComputedStyle } from "../utils/color";
 
 export function scrollDistance(el: Element): number {
@@ -19,9 +18,57 @@ export function scrollDistance(el: Element): number {
   );
 }
 
-export const scrollableRegion: Rule = {
+const EXEMPT_ROLES = new Set([
+  // Skip role="presentation" / role="none" — decorative containers
+  "presentation",
+  "none",
+  // Skip widget containers that manage their own keyboard interaction
+  "listbox",
+  "menu",
+  "tree",
+  "tabpanel",
+]);
+
+function isScrollableRegion(el: HTMLElement): boolean {
+  // Skip <body> and <html> — inherently scrollable via browser
+  const tagName = el.tagName.toLowerCase();
+  if (tagName === "body" || tagName === "html") return false;
+  const role = el.getAttribute("role");
+  if (role && EXEMPT_ROLES.has(role)) return false;
+
+  // Check if element is scrollable
+  const distance = scrollDistance(el);
+  // No overflow at all
+  if (distance <= 0) return false;
+  // Require meaningful overflow — small overflows (< 14px) are often
+  // caused by borders, padding, or sub-pixel rounding, not real content.
+  if (distance < 14) return false;
+  // Skip elements under 64x64px — too small to be meaningful scroll regions
+  if (el.clientWidth < 64 && el.clientHeight < 64) return false;
+  // Skip scrollable regions with no meaningful content
+  // (e.g. decorative scrollbar illustrations with only spacer elements)
+  return Boolean(el.textContent?.trim() || el.querySelector("img, svg, video, canvas, picture"));
+}
+
+function hasKeyboardAccess(el: HTMLElement, doc: Document): boolean {
+  // Check if it's focusable
+  if (el.tabIndex >= 0) return true;
+  if (doc.activeElement === el && !el.hasAttribute("tabindex") && el.matches(":focus-visible")) {
+    return true;
+  }
+
+  // Check if it contains focusable elements
+  return Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).some(
+    (child) =>
+      (!child.hasAttribute("tabindex") || child.tabIndex >= 0) &&
+      !child.matches(":disabled") &&
+      !child.closest("[inert]") &&
+      child.checkVisibility?.({ visibilityProperty: true }) !== false,
+  );
+}
+
+export const scrollableRegion = defineElementRule({
   id: "keyboard-accessible/scrollable-region",
-  category: "keyboard-accessible",
   actRuleIds: ["0ssw9k"],
   wcag: ["2.1.1"],
   level: "A",
@@ -34,70 +81,16 @@ export const scrollableRegion: Rule = {
     doc.querySelector(
       '[style*="overflow: auto"], [style*="overflow: scroll"], [style*="overflow-y: auto"], [style*="overflow-y: scroll"], [style*="overflow:auto"], [style*="overflow:scroll"]',
     ) !== null,
-  run(doc) {
-    const violations = [];
+  selector: "*",
+  check(el, doc) {
+    if (!(el instanceof HTMLElement) || !isScrollableRegion(el)) return;
+    if (hasKeyboardAccess(el, doc)) return;
 
-    for (const el of doc.querySelectorAll("*")) {
-      if (isAriaHidden(el)) continue;
-      if (!(el instanceof HTMLElement)) continue;
-
-      // Skip <body> and <html> — inherently scrollable via browser
-      const tagName = el.tagName.toLowerCase();
-      if (tagName === "body" || tagName === "html") continue;
-
-      // Skip role="presentation" / role="none" — decorative containers
-      const role = el.getAttribute("role");
-      if (role === "presentation" || role === "none") continue;
-
-      // Skip widget containers that manage their own keyboard interaction
-      if (role === "listbox" || role === "menu" || role === "tree" || role === "tabpanel") continue;
-
-      // Check if element is scrollable
-      const distance = scrollDistance(el);
-      // No overflow at all
-      if (distance <= 0) continue;
-      // Require meaningful overflow — small overflows (< 14px) are often
-      // caused by borders, padding, or sub-pixel rounding, not real content.
-      if (distance < 14) continue;
-      // Skip elements under 64x64px — too small to be meaningful scroll regions
-      if (el.clientWidth < 64 && el.clientHeight < 64) continue;
-      // Skip scrollable regions with no meaningful content
-      // (e.g. decorative scrollbar illustrations with only spacer elements)
-      const textLen = el.textContent?.trim().length ?? 0;
-      const hasMedia = el.querySelector("img, svg, video, canvas, picture") !== null;
-      if (textLen === 0 && !hasMedia) continue;
-
-      // Check if it's focusable
-      if (el.tabIndex >= 0) continue;
-      if (
-        doc.activeElement === el &&
-        !el.hasAttribute("tabindex") &&
-        el.matches(":focus-visible")
-      ) {
-        continue;
-      }
-
-      // Check if it contains focusable elements
-      const hasTabStop = Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).some(
-        (child) =>
-          (!child.hasAttribute("tabindex") || child.tabIndex >= 0) &&
-          !child.matches(":disabled") &&
-          !child.closest("[inert]") &&
-          child.checkVisibility?.({ visibilityProperty: true }) !== false,
-      );
-      if (hasTabStop) continue;
-
-      violations.push({
-        ruleId: "keyboard-accessible/scrollable-region",
-        selector: getSelector(el),
-        html: getHtmlSnippet(el),
-        impact: "serious" as const,
-        message: el.hasAttribute("tabindex")
-          ? "Scrollable region is not keyboard accessible. Add tabindex='0' or include focusable elements."
-          : "Verify that Tab reaches this region and the arrow keys scroll its content.",
-      });
-    }
-
-    return violations;
+    return {
+      impact: "serious",
+      message: el.hasAttribute("tabindex")
+        ? "Scrollable region is not keyboard accessible. Add tabindex='0' or include focusable elements."
+        : "Verify that Tab reaches this region and the arrow keys scroll its content.",
+    };
   },
-};
+});

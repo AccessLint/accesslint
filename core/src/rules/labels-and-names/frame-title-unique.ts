@@ -1,7 +1,21 @@
 import type { Rule } from "../types";
-import { getSelector, getHtmlSnippet } from "../utils/selector";
+import { createViolation } from "../define-rule";
 import { isAriaHidden } from "../utils/aria";
-import { isHiddenFrame } from "../landmarks/constants";
+import { isHiddenFrame } from "./frame-helpers";
+
+function groupFramesByTitle(doc: Document): Map<string, Element[]> {
+  const groups = new Map<string, Element[]>();
+  for (const frame of doc.querySelectorAll("iframe[title], frame[title]")) {
+    if (isAriaHidden(frame) || isHiddenFrame(frame)) continue;
+
+    const title = frame.getAttribute("title")?.trim().toLowerCase();
+    if (!title) continue;
+    const group = groups.get(title);
+    if (group) group.push(frame);
+    else groups.set(title, [frame]);
+  }
+  return groups;
+}
 
 export const frameTitleUnique: Rule = {
   id: "labels-and-names/frame-title-unique",
@@ -16,33 +30,15 @@ export const frameTitleUnique: Rule = {
     "When multiple frames have identical titles, screen reader users cannot distinguish between them. Give each frame a unique, descriptive title that explains its specific purpose or content.",
   run(doc) {
     const violations = [];
-    const frames = Array.from(doc.querySelectorAll("iframe[title], frame[title]"));
-    const titleMap = new Map<string, Element[]>();
-
-    for (const frame of frames) {
-      if (isAriaHidden(frame)) continue;
-      if (isHiddenFrame(frame)) continue;
-
-      const title = frame.getAttribute("title")?.trim().toLowerCase();
-      if (title) {
-        const existing = titleMap.get(title) || [];
-        existing.push(frame);
-        titleMap.set(title, existing);
-      }
-    }
-
-    for (const [, elements] of titleMap) {
-      if (elements.length > 1) {
-        // Report all but the first as violations
-        for (const frame of elements.slice(1)) {
-          violations.push({
-            ruleId: "labels-and-names/frame-title-unique",
-            selector: getSelector(frame),
-            html: getHtmlSnippet(frame),
-            impact: "moderate" as const,
+    for (const frames of groupFramesByTitle(doc).values()) {
+      // Report all but the first as violations
+      for (const frame of frames.slice(1)) {
+        violations.push(
+          createViolation(frameTitleUnique.id, frame, {
+            impact: "moderate",
             message: "Frame title is not unique. Use a distinct title for each frame.",
-          });
-        }
+          }),
+        );
       }
     }
     return violations;

@@ -1,11 +1,8 @@
-import type { Rule } from "../types";
-import { getSelector, getHtmlSnippet } from "../utils/selector";
-import { isAriaHidden } from "../utils/aria";
+import { defineElementRule } from "../define-rule";
 import { isValidLangTag, hasVisibleLangText } from "./constants";
 
-export const validLang: Rule = {
+export const validLang = defineElementRule({
   id: "readable/valid-lang",
-  category: "readable",
   actRuleIds: ["de46e4"],
   wcag: ["3.1.2"],
   level: "AA",
@@ -17,46 +14,22 @@ export const validLang: Rule = {
     Array.from(doc.querySelectorAll("[lang]:not([lang=''])")).some(
       (el) => ((el as HTMLElement).innerText?.trim().length ?? 0) > 0,
     ),
-  run(doc) {
-    const violations = [];
+  selector: "[lang]",
+  check(element, doc) {
+    if (element === doc.documentElement) return; // Handled by html-lang-valid
 
-    for (const el of doc.querySelectorAll("[lang]")) {
-      if (isAriaHidden(el)) continue;
-      if (el === doc.documentElement) continue; // Handled by html-lang-valid
+    const rawLang = element.getAttribute("lang");
+    if (!rawLang) return;
+    const lang = rawLang.trim();
+    if (isValidLangTag(lang)) return;
 
-      const rawLang = el.getAttribute("lang");
-      const lang = rawLang?.trim();
+    // Skip elements with no visible text content governed by this lang
+    if (!hasVisibleLangText(element)) return;
 
-      // Whitespace-only lang is invalid
-      if (rawLang && !lang) {
-        if (hasVisibleLangText(el)) {
-          violations.push({
-            ruleId: "readable/valid-lang",
-            selector: getSelector(el),
-            html: getHtmlSnippet(el),
-            impact: "serious" as const,
-            message: "Empty lang attribute value.",
-          });
-        }
-        continue;
-      }
-
-      if (!lang) continue;
-
-      // Skip elements with no visible text content governed by this lang
-      if (!hasVisibleLangText(el)) continue;
-
-      if (!isValidLangTag(lang)) {
-        violations.push({
-          ruleId: "readable/valid-lang",
-          selector: getSelector(el),
-          html: getHtmlSnippet(el),
-          impact: "serious" as const,
-          message: `Invalid lang attribute value "${lang}".`,
-        });
-      }
-    }
-
-    return violations;
+    // Whitespace-only lang is invalid
+    return {
+      impact: "serious",
+      message: lang ? `Invalid lang attribute value "${lang}".` : "Empty lang attribute value.",
+    };
   },
-};
+});

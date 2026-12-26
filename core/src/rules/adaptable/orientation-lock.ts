@@ -1,5 +1,5 @@
 import type { Rule } from "../types";
-import { getSelector, getHtmlSnippet } from "../utils/selector";
+import { createViolation } from "../define-rule";
 
 /**
  * Convert an angle value to degrees.
@@ -24,8 +24,15 @@ function toDegrees(num: number, unit: string): number {
  */
 function isLockedAngle(degrees: number): boolean {
   if (isNaN(degrees)) return false;
-  degrees = ((degrees % 360) + 360) % 360;
-  return (degrees >= 85 && degrees <= 95) || (degrees >= 265 && degrees <= 275);
+  const normalized = ((degrees % 360) + 360) % 360;
+  return Math.abs(normalized - 90) <= 5 || Math.abs(normalized - 270) <= 5;
+}
+
+function isLockedMatrix(match: RegExpMatchArray | null): boolean {
+  if (!match) return false;
+  const cosine = parseFloat(match[1]);
+  const sine = parseFloat(match[2]);
+  return isLockedAngle(Math.atan2(sine, cosine) * (180 / Math.PI));
 }
 
 /**
@@ -45,26 +52,14 @@ function isOrientationLockTransform(value: string): boolean {
   const matrixMatch = value.match(
     /matrix\(\s*(-?[\d.e]+)\s*,\s*(-?[\d.e]+)\s*,\s*(-?[\d.e]+)\s*,\s*(-?[\d.e]+)/i,
   );
-  if (matrixMatch) {
-    const a = parseFloat(matrixMatch[1]);
-    const b = parseFloat(matrixMatch[2]);
-    const degrees = Math.atan2(b, a) * (180 / Math.PI);
-    if (isLockedAngle(degrees)) return true;
-  }
+  if (isLockedMatrix(matrixMatch)) return true;
 
   // matrix3d — 4x4 transform matrix (column-major)
   // For rotation θ around Z: matrix3d(cos θ, sin θ, 0, 0, -sin θ, cos θ, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
   const matrix3dMatch = value.match(
     /matrix3d\(\s*(-?[\d.e]+)\s*,\s*(-?[\d.e]+)\s*,\s*(-?[\d.e]+)\s*,\s*(-?[\d.e]+)\s*,\s*(-?[\d.e]+)\s*,\s*(-?[\d.e]+)/i,
   );
-  if (matrix3dMatch) {
-    const m00 = parseFloat(matrix3dMatch[1]);
-    const m10 = parseFloat(matrix3dMatch[2]);
-    const degrees = Math.atan2(m10, m00) * (180 / Math.PI);
-    if (isLockedAngle(degrees)) return true;
-  }
-
-  return false;
+  return isLockedMatrix(matrix3dMatch);
 }
 
 /**
@@ -75,6 +70,16 @@ function isOrientationLockRotate(value: string): boolean {
   if (!match) return false;
   const degrees = toDegrees(parseFloat(match[1]), match[2]);
   return isLockedAngle(degrees);
+}
+
+function locksOrientation(mediaBody: string): boolean {
+  // Check for transform property with rotation close to 90/270 degrees
+  const transform = mediaBody.match(/transform\s*:\s*([^;]+)/i);
+  if (transform && isOrientationLockTransform(transform[1])) return true;
+
+  // Check for standalone rotate CSS property
+  const rotate = mediaBody.match(/(?:^|[{;\s])rotate\s*:\s*([^;]+)/i);
+  return !!rotate && isOrientationLockRotate(rotate[1]);
 }
 
 export const orientationLock: Rule = {
@@ -101,39 +106,18 @@ export const orientationLock: Rule = {
 
       // Find @media blocks with orientation queries
       const mediaRegex =
-        /@media[^{]*\b(orientation)\s*:\s*(portrait|landscape)\b[^{]*\{([^}]*\{[^}]*\}[^}]*)\}/gi;
-      let match: RegExpExecArray | null;
+        /@media[^{]*\borientation\s*:\s*(portrait|landscape)\b[^{]*\{([^}]*\{[^}]*\}[^}]*)\}/gi;
+      for (const [, orientation, mediaBody] of css.matchAll(mediaRegex)) {
+        if (!locksOrientation(mediaBody)) continue;
 
-      while ((match = mediaRegex.exec(css))) {
-        const mediaBody = match[3];
-        let locked = false;
-
-        // Check for transform property with rotation close to 90/270 degrees
-        const transformMatch = mediaBody.match(/transform\s*:\s*([^;]+)/i);
-        if (transformMatch && isOrientationLockTransform(transformMatch[1])) {
-          locked = true;
-        }
-
-        // Check for standalone rotate CSS property
-        if (!locked) {
-          const rotateMatch = mediaBody.match(/(?:^|[{;\s])rotate\s*:\s*([^;]+)/i);
-          if (rotateMatch && isOrientationLockRotate(rotateMatch[1])) {
-            locked = true;
-          }
-        }
-
-        if (locked) {
-          violations.push({
-            ruleId: "adaptable/orientation-lock",
-            selector: getSelector(style),
-            html: getHtmlSnippet(style),
-            impact: "serious" as const,
-            message: `CSS locks page orientation via @media (orientation: ${match[2]}) with a 90° transform.`,
-          });
-        }
+        violations.push(
+          createViolation(orientationLock.id, style, {
+            impact: "serious",
+            message: `CSS locks page orientation via @media (orientation: ${orientation}) with a 90° transform.`,
+          }),
+        );
       }
     }
-
     return violations;
   },
 };

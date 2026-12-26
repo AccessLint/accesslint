@@ -1,5 +1,4 @@
-import type { Rule } from "../types";
-import { getSelector, getHtmlSnippet } from "../utils/selector";
+import { defineElementRule } from "../define-rule";
 
 /**
  * Matches alt text that starts with a self-referential word used as a prefix.
@@ -19,9 +18,8 @@ const REDUNDANT_PREFIX_RE =
  * text, so these prefixes are redundant.  Separate from image-redundant-alt
  * because axe-core does not have an equivalent check.
  */
-export const imageAltWords: Rule = {
+export const imageAltWords = defineElementRule({
   id: "text-alternatives/image-alt-words",
-  category: "text-alternatives",
   wcag: ["1.1.1"],
   level: "A",
   tags: ["best-practice"],
@@ -32,30 +30,25 @@ export const imageAltWords: Rule = {
     "Image alt text should not start with words like 'image of', 'photo of', or 'picture of' — screen readers already announce the element type.",
   guidance:
     "Screen readers already announce 'image' or 'graphic' before reading alt text, so phrases like 'image of', 'photo of', or 'picture of' are redundant. Remove these words and describe what the image shows. For example, change 'image of a dog' to 'golden retriever playing fetch'.",
-  run(doc) {
-    const violations = [];
-    for (const img of doc.querySelectorAll("img[alt]")) {
-      const alt = img.getAttribute("alt")!.trim();
-      if (!alt) continue;
+  selector: "img[alt]",
+  skipAriaHidden: false,
+  check(img) {
+    const alt = img.getAttribute("alt")?.trim();
+    if (!alt) return;
 
-      const match = alt.match(REDUNDANT_PREFIX_RE);
-      if (match) {
-        const word = match[1].toLowerCase();
-        violations.push({
-          ruleId: "text-alternatives/image-alt-words",
-          selector: getSelector(img),
-          html: getHtmlSnippet(img),
-          impact: "minor" as const,
-          message: `Alt text "${alt}" starts with redundant prefix "${word}".`,
-          context: `Current alt: "${alt}", redundant prefix: "${word}"`,
-          fix: {
-            type: "suggest",
-            suggestion:
-              "Remove the redundant prefix from the alt text; screen readers already announce the element as an image",
-          } as const,
-        });
-      }
-    }
-    return violations;
+    const match = alt.match(REDUNDANT_PREFIX_RE);
+    if (!match) return;
+
+    const word = match[1].toLowerCase();
+    return {
+      impact: "minor",
+      message: `Alt text "${alt}" starts with redundant prefix "${word}".`,
+      context: `Current alt: "${alt}", redundant prefix: "${word}"`,
+      fix: {
+        type: "suggest",
+        suggestion:
+          "Remove the redundant prefix from the alt text; screen readers already announce the element as an image",
+      },
+    };
   },
-};
+});

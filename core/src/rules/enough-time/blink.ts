@@ -1,7 +1,6 @@
-import type { DeclarativeRule } from "../types";
 import { compileDeclarativeRule } from "../engine";
 
-const blinkSpec: DeclarativeRule = {
+export const blink = compileDeclarativeRule({
   id: "enough-time/blink",
   selector: "blink",
   check: { type: "selector-exists" },
@@ -14,6 +13,4 @@ const blinkSpec: DeclarativeRule = {
   guidance:
     "Blinking content can cause seizures in users with photosensitive epilepsy and is distracting for users with attention disorders. The <blink> element is deprecated and should never be used. If you need to draw attention to content, use less intrusive methods like color, borders, or icons.",
   fix: { type: "remove-element" },
-};
-
-export const blink = compileDeclarativeRule(blinkSpec);
+});

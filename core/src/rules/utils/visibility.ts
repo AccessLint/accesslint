@@ -69,12 +69,19 @@ export function isHiddenByStyle(el: Element): boolean {
 }
 
 export function isDisabledFormElement(el: Element): boolean {
-  if (el.matches(":disabled")) return true;
+  if (
+    el instanceof HTMLInputElement ||
+    el instanceof HTMLTextAreaElement ||
+    el instanceof HTMLSelectElement ||
+    el instanceof HTMLButtonElement
+  ) {
+    return el.disabled || el.matches(":disabled");
+  }
   // fieldset[disabled] disables all descendants
-  if (el.closest("fieldset[disabled]") && !el.matches("input, textarea, select, button"))
-    return true;
+  if (el.closest("fieldset[disabled]")) return true;
   // aria-disabled="true" on the element itself or an interactive role ancestor
-  return isInAriaDisabledGroup(el);
+  if (el.getAttribute("aria-disabled") === "true") return true;
+  return false;
 }
 
 /** Check if a label's associated control is disabled. */
@@ -84,10 +91,22 @@ export function isLabelForDisabledControl(el: Element, doc: Document): boolean {
   const root = label.getRootNode();
   const scope = root instanceof ShadowRoot ? root : doc;
   // Explicit for= association
-  const target = label.htmlFor && scope.getElementById(label.htmlFor);
+  const forId = label.htmlFor;
+  if (forId) {
+    const target = scope.getElementById(forId);
+    if (
+      target &&
+      ((target as HTMLInputElement).disabled || target.getAttribute("aria-disabled") === "true")
+    )
+      return true;
+  }
   // Implicit association (control nested inside label)
-  const control = target || label.control;
-  if (control?.matches(':disabled, [aria-disabled="true"]')) return true;
+  const control = label.querySelector("input, select, textarea, button");
+  if (
+    control &&
+    ((control as HTMLInputElement).disabled || control.getAttribute("aria-disabled") === "true")
+  )
+    return true;
   // Label referencing an aria-disabled widget via for + aria-labelledby
   const id = label.id;
   if (id) {
