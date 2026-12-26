@@ -46,3 +46,18 @@ test("timings, violation counts and agreement use the same completed pairs", () 
 test("a run without completed pairs cannot produce a performance report", () => {
   assert.throws(() => buildAggregateSummary(failed, []), /No sites completed both audits/);
 });
+
+test("aggregation preserves the versions recorded during the audit", () => {
+  const versions = {
+    axe: "4.14.1",
+    accesslint: "0.21.0",
+    playwright: "1.66.1",
+    chromium: "161.0.8219.4",
+    node: "26.15.0",
+  };
+  const result = { ...completed, versions };
+  assert.deepEqual(buildAggregateSummary([result], []).versions, versions);
+  assert.equal(buildAggregateSummary([completed], []).versions, undefined);
+  const other = { ...completed, versions: { ...versions, axe: "4.11.3" } };
+  assert.throws(() => buildAggregateSummary([result, other], []), /different tested versions/);
+});

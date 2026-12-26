@@ -6,7 +6,10 @@
  * Usage: npm run bench:web [-- --size=5000 --concurrency=5 --timeout=30000 --seed=42 --shard=1/10]
  */
 import { readFileSync, writeFileSync } from "node:fs";
+import axePackage from "axe-core/package.json" with { type: "json" };
 import { chromium } from "playwright";
+import playwrightPackage from "playwright/package.json" with { type: "json" };
+import corePackage from "../../core/package.json" with { type: "json" };
 import { downloadAndSample } from "./web-bench/sites.js";
 import { auditSite } from "./web-bench/auditor.js";
 import { calculateConcordance } from "./web-bench/concordance.js";
@@ -90,6 +93,13 @@ if (options.shardIndex != null && options.shardTotal != null) {
 // Launch browser
 console.log("\nLaunching browser...");
 const browser = await chromium.launch();
+const versions = {
+  axe: axePackage.version,
+  accesslint: corePackage.version,
+  playwright: playwrightPackage.version,
+  chromium: browser.version(),
+  node: process.versions.node,
+};
 const context = await browser.newContext({
   ignoreHTTPSErrors: true,
   userAgent:
@@ -122,7 +132,10 @@ async function runWithConcurrency<T>(
 console.log(`\nAuditing ${sites.length} sites...\n`);
 
 await runWithConcurrency(sites, options.concurrency, async (site) => {
-  const result = await auditSite(context, site.origin, site.rank, options.timeout);
+  const result = {
+    ...(await auditSite(context, site.origin, site.rank, options.timeout)),
+    versions,
+  };
   writer.write(result);
   allResults.push(result);
   completed++;

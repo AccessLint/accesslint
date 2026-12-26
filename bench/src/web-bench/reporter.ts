@@ -1,5 +1,6 @@
 import { createWriteStream, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import type { SiteResult, CriterionConcordance, BenchOptions } from "./types.js";
 
 export class JsonlWriter {
@@ -65,6 +66,7 @@ export function buildPerfStats(times: number[]): PerfStats {
  * the same picture.
  */
 export interface AggregateSummary {
+  versions?: SiteResult["versions"];
   totalSites: number;
   okSites: number;
   errorSites: number;
@@ -80,6 +82,14 @@ function bothAuditsSucceeded(result: SiteResult): boolean {
   return result.status === "ok" && result.axeStatus === "ok" && result.alStatus === "ok";
 }
 
+function testedVersions(results: SiteResult[]) {
+  const versions = results[0]?.versions;
+  if (results.some((result) => !isDeepStrictEqual(result.versions, versions))) {
+    throw new Error("Cannot combine benchmark results with different tested versions");
+  }
+  return versions;
+}
+
 export function buildAggregateSummary(
   results: SiteResult[],
   concordance: CriterionConcordance[],
@@ -87,6 +97,7 @@ export function buildAggregateSummary(
   const ok = results.filter(bothAuditsSucceeded);
   if (!ok.length) throw new Error("No sites completed both audits");
   return {
+    versions: testedVersions(results),
     totalSites: results.length,
     okSites: ok.length,
     errorSites: results.length - ok.length,
@@ -109,6 +120,14 @@ export function printSummary(
   console.log("\n" + "=".repeat(70));
   console.log(`  Web Benchmark Summary`);
   console.log("=".repeat(70));
+
+  const versions = testedVersions(results);
+  if (versions) {
+    console.log(`  axe-core ${versions.axe}, @accesslint/core ${versions.accesslint}`);
+    console.log(
+      `  Playwright ${versions.playwright}, Chromium ${versions.chromium}, Node ${versions.node}`,
+    );
+  }
 
   console.log(`\n  Sites tested:    ${results.length}`);
   console.log(`    Successful:    ${ok.length}`);
