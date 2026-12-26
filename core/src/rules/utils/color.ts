@@ -7,7 +7,7 @@ let _overImageCache = new WeakMap<Element, boolean>();
 // null = not yet tested; real browsers return 'none', DOM-only runtimes return '' (unimplemented)
 let _pseudoElementStylesSupported: boolean | null = null;
 
-function supportsPseudoElementStyles(): boolean {
+export function supportsPseudoElementStyles(): boolean {
   if (_pseudoElementStylesSupported !== null) return _pseudoElementStylesSupported;
   if (typeof getComputedStyle !== "function" || typeof document === "undefined") {
     return (_pseudoElementStylesSupported = false);
@@ -80,7 +80,7 @@ export function parseColor(color: string): [number, number, number] | null {
   if (NAMED_COLORS[trimmed]) return NAMED_COLORS[trimmed];
 
   // Hex: #RGB, #RRGGBB
-  const hex3 = trimmed.match(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/);
+  const hex3 = trimmed.match(/^#([0-9a-f])([0-9a-f])([0-9a-f])[0-9a-f]?$/);
   if (hex3) {
     return [
       parseInt(hex3[1] + hex3[1], 16),
@@ -88,7 +88,7 @@ export function parseColor(color: string): [number, number, number] | null {
       parseInt(hex3[3] + hex3[3], 16),
     ];
   }
-  const hex6 = trimmed.match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/);
+  const hex6 = trimmed.match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})(?:[0-9a-f]{2})?$/);
   if (hex6) {
     return [parseInt(hex6[1], 16), parseInt(hex6[2], 16), parseInt(hex6[3], 16)];
   }
@@ -114,6 +114,8 @@ export function parseColor(color: string): [number, number, number] | null {
  * Returns 1.0 if no alpha is specified.
  */
 export function parseColorAlpha(color: string): number {
+  const hex = color.trim().match(/^#(?:[\da-f]{3}([\da-f])|[\da-f]{6}([\da-f]{2}))$/i);
+  if (hex) return hex[1] ? parseInt(hex[1], 16) / 15 : parseInt(hex[2], 16) / 255;
   // Legacy: rgba(r, g, b, a)
   const legacy = color.match(/rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*([\d.]+)\s*\)/);
   if (legacy) return parseFloat(legacy[1]);
@@ -382,8 +384,7 @@ function fontSizeToPx(raw: string): number {
   return value; // px or unitless
 }
 
-export function isLargeText(el: Element): boolean {
-  const style = getCachedComputedStyle(el);
+export function isLargeText(style: CSSStyleDeclaration): boolean {
   const fontSizePx = fontSizeToPx(style.fontSize);
   const fontWeight = parseInt(style.fontWeight) || (style.fontWeight === "bold" ? 700 : 400);
   // Large text: >= 18pt (24px) or >= 14pt (18.66px) bold.
@@ -394,6 +395,7 @@ export function isLargeText(el: Element): boolean {
 export interface TextShadow {
   color: [number, number, number];
   blur: number;
+  alpha?: number;
 }
 
 /**
@@ -408,15 +410,21 @@ export function parseTextShadow(textShadow: string): TextShadow[] | null {
     const trimmed = part.trim();
     if (!trimmed) continue;
     // Extract rgb()/rgba() color
-    const colorMatch = trimmed.match(/rgba?\([^)]+\)/);
-    const color = colorMatch ? parseColor(colorMatch[0]) : null;
+    const value = trimmed.match(/\b[a-z]+\([^)]+\)|#[\da-f]+|\b[a-z]+\b/i)?.[0];
+    if (!value) return null;
+    if (value === "transparent") continue;
+    const color = parseColor(value);
     if (!color) return null;
+    const alpha = parseColorAlpha(value);
+    if (alpha === 0) continue;
     // Extract px lengths (offset-x, offset-y, optional blur)
-    const lengths = trimmed.replace(/rgba?\([^)]+\)/, "").match(/[\d.]+px/g);
-    const blur = lengths && lengths.length >= 3 ? parseFloat(lengths[2]) : 0;
-    shadows.push({ color, blur });
+    const [x, y, blur = 0] = trimmed.replace(value, "").trim().split(/\s+/).map(parseFloat);
+    const offset = Math.max(Math.abs(x), Math.abs(y));
+    if (!Number.isFinite(offset + blur)) return null;
+    if ((!offset && !blur) || offset > Math.max(1, blur)) continue;
+    shadows.push(alpha < 1 ? { color, blur, alpha } : { color, blur });
   }
-  return shadows.length > 0 ? shadows : null;
+  return shadows;
 }
 
 function isTransparent(bg: string): boolean {
@@ -444,24 +452,33 @@ export function getContrastWithShadow(
   const bgLum = getLuminance(bg[0], bg[1], bg[2]);
   let best = getContrastRatio(fgLum, bgLum);
   for (const shadow of shadows) {
-    const sLum = getLuminance(shadow.color[0], shadow.color[1], shadow.color[2]);
+    const color = compositeColors(shadow.color, bg, shadow.alpha ?? 1);
+    const sLum = getLuminance(...color);
     best = Math.max(best, getContrastRatio(fgLum, sLum), getContrastRatio(sLum, bgLum));
   }
   return best;
+}
+
+export interface OpacityGroup {
+  parent: Element | null;
+  opacity: number;
 }
 
 /**
  * Walk up the tree and multiply opacity values.
  * Returns the accumulated opacity (0–1).
  */
-export function getAccumulatedOpacity(el: Element): number {
+export function getAccumulatedOpacity(el: Element, groups?: OpacityGroup[]): number {
   let opacity = 1;
   let current: Element | null = el;
   while (current) {
     const style = getCachedComputedStyle(current);
     const o = parseFloat(style.opacity);
-    if (!isNaN(o)) opacity *= o;
     current = composedParent(current);
+    if (o < 1) {
+      groups?.push({ parent: current, opacity: o });
+      opacity *= o;
+    }
   }
   return opacity;
 }

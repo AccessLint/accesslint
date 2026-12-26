@@ -1,6 +1,7 @@
 import { createViolation } from "../define-rule";
 import type { Rule, Violation } from "../types";
-import { composedChildren, composedParent } from "../utils/dom";
+import { getHtmlSnippet } from "../utils/selector";
+import { composedChildren, composedParent, getWindow } from "../utils/dom";
 import { isAriaHidden } from "../utils/aria";
 import {
   getCachedComputedStyle,
@@ -18,8 +19,9 @@ import {
   rgbToHex,
   getContrastWithShadow,
   getAccumulatedOpacity,
+  supportsPseudoElementStyles,
 } from "../utils/color";
-import type { TextShadow } from "../utils/color";
+import type { OpacityGroup, TextShadow } from "../utils/color";
 import {
   NON_TEXT_TAGS,
   isHiddenByStyle,
@@ -50,7 +52,8 @@ const MINIMUM_CONTRAST = {
 interface TextPaint {
   color: RGB;
   alpha: number;
-  opacity: number;
+  large: boolean;
+  groups: OpacityGroup[];
   shadows: TextShadow[] | null;
 }
 
@@ -124,14 +127,28 @@ function applyOverlays(stop: RGB, overlays: BackgroundLayer[]): RGB {
   return result;
 }
 
-function compositeForeground({ color, alpha, opacity }: TextPaint, background: RGB): RGB {
+function compositeText({ color, alpha, groups, shadows }: TextPaint, background: RGB, stop?: RGB) {
   // Composite semi-transparent foreground over background
   let foreground = color;
   if (alpha < 1) foreground = compositeColors(color, background, alpha);
 
   // Factor in element opacity: composite effective fg over bg at given opacity
-  if (opacity < 1) foreground = compositeColors(foreground, background, opacity);
-  return foreground;
+  for (const { parent, opacity } of groups) {
+    let backdrop: RGB | null = parent ? getEffectiveBackgroundColor(parent) : [255, 255, 255];
+    if (!backdrop && parent && stop) {
+      const gradient = findAncestorGradient(parent);
+      if (gradient) backdrop = applyOverlays(stop, gradient.overlays);
+    }
+    if (!backdrop) return;
+    foreground = compositeColors(foreground, backdrop, opacity);
+    background = compositeColors(background, backdrop, opacity);
+    if (shadows)
+      shadows = shadows.map((shadow) => ({
+        ...shadow,
+        color: compositeColors(shadow.color, backdrop, opacity),
+      }));
+  }
+  return { foreground, background, shadows };
 }
 
 function contrastViolation(
@@ -154,13 +171,19 @@ function contrastViolation(
     suggestion = `Change the text color or background color so the contrast ratio meets ${threshold}:1. Current foreground is ${foregroundHex}, background is ${backgroundHex}.`;
   }
 
-  return createViolation(rule.id, element, {
+  const violation = createViolation(rule.id, element, {
     element,
     impact: "serious",
     message: `Insufficient${enhanced} color contrast ratio of ${roundedRatio}:1 (required ${threshold}:1).`,
     context: `foreground: ${foregroundHex} rgb(${foreground.join(", ")}), background: ${backgroundDescription}, ratio: ${roundedRatio}:1, required: ${threshold}:1`,
     fix: { type: "suggest", suggestion },
   });
+  if (element.matches("input, textarea, select")) {
+    const field = element.cloneNode(false) as Element;
+    field.removeAttribute("value");
+    violation.html = getHtmlSnippet(field);
+  }
+  return violation;
 }
 
 /** Check gradient background contrast and return a violation if insufficient. */
@@ -179,8 +202,9 @@ function checkGradientContrast(target: ContrastTarget, paint: TextPaint): Violat
   let bestRatio = 0;
   let bestForeground: RGB | undefined;
   for (const stop of stops) {
-    const background = applyOverlays(stop, gradient.overlays);
-    const foreground = compositeForeground(paint, background);
+    const colors = compositeText(paint, applyOverlays(stop, gradient.overlays), stop);
+    if (!colors) return;
+    const { foreground, background } = colors;
     const ratio = getContrastRatio(getLuminance(...foreground), getLuminance(...background));
     if (ratio >= target.threshold) return;
     if (ratio > bestRatio) {
@@ -191,16 +215,34 @@ function checkGradientContrast(target: ContrastTarget, paint: TextPaint): Violat
   if (bestForeground) return contrastViolation(target, bestForeground, "gradient", bestRatio);
 }
 
-function* renderedText(body: Element, includeShadowDom: boolean): Generator<Text> {
+const NON_TEXT_INPUTS = new Set(["hidden", "checkbox", "radio", "range", "color", "image", "file"]);
+
+function* contrastTargets(body: Element, includeShadowDom: boolean): Generator<Element> {
   const pending: Node[] = [body];
   while (pending.length) {
     const node = pending.pop()!;
     if (node.nodeType === Node.TEXT_NODE) {
-      yield node as Text;
+      // Skip non-text characters (symbols, punctuation, math operators)
+      if (!node.textContent || hasOnlyNonTextCharacters(node.textContent)) continue;
+      const parent = composedParent(node as Text);
+      if (parent) yield parent;
       continue;
     }
     if (node.nodeType !== Node.ELEMENT_NODE) continue;
     const el = node as Element;
+    if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+      if (!NON_TEXT_INPUTS.has(el.type)) yield el;
+      continue;
+    }
+    if (el instanceof HTMLSelectElement) {
+      if (
+        Array.from(el.options).some(
+          (option) => option.selected && (option.getAttribute("label") || option.text).trim(),
+        )
+      )
+        yield el;
+      continue;
+    }
     const children = includeShadowDom ? composedChildren(el) : el.childNodes;
     for (let i = children.length - 1; i >= 0; i--) {
       const child = children[i];
@@ -219,7 +261,7 @@ function shouldCheckText(el: Element, doc: Document): boolean {
   if (el.tagName === "BODY" || el.tagName === "HTML") return false;
 
   // Skip elements inside native <select> — browser-controlled rendering
-  if (isInsideNativeSelect(el)) return false;
+  if (el.tagName !== "SELECT" && isInsideNativeSelect(el)) return false;
   if (isDisabledFormElement(el) || isLabelForDisabledControl(el, doc)) return false;
   // Skip elements inside aria-disabled containers
   if (isInAriaDisabledGroup(el)) return false;
@@ -227,14 +269,31 @@ function shouldCheckText(el: Element, doc: Document): boolean {
 }
 
 function getTextPaint(el: Element): TextPaint | undefined {
-  const style = getCachedComputedStyle(el);
+  let style = getCachedComputedStyle(el);
+  let placeholderOpacity = 1;
+  if ((el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && !el.value.trim()) {
+    const defaultCaption =
+      (el.type === "submit" || el.type === "reset") && !el.hasAttribute("value");
+    if (!defaultCaption) {
+      if (
+        !el.placeholder.trim() ||
+        !supportsPseudoElementStyles() ||
+        !el.matches(":placeholder-shown")
+      )
+        return;
+      const placeholder = getWindow(el)?.getComputedStyle(el, "::placeholder");
+      if (!placeholder) return;
+      style = placeholder;
+      placeholderOpacity = parseFloat(style.opacity);
+    }
+  }
 
   // Skip transparent/zero-opacity text
   if (parseFloat(style.opacity) === 0) return;
 
-  const opacity = getAccumulatedOpacity(el);
+  const groups: OpacityGroup[] = [];
   // Skip effectively invisible elements
-  if (opacity < 0.1) return;
+  if (getAccumulatedOpacity(el, groups) === 0) return;
 
   // Parse text-shadow for three-way contrast computation
   const textShadow = style.textShadow;
@@ -242,6 +301,7 @@ function getTextPaint(el: Element): TextPaint | undefined {
   if (textShadow && textShadow !== "none" && textShadow !== "initial") {
     shadows = parseTextShadow(textShadow);
     if (!shadows) return; // unparseable → skip (conservative)
+    if (!shadows.length) shadows = null;
   }
 
   // Bail out on visual effects that make contrast unreliable
@@ -254,36 +314,38 @@ function getTextPaint(el: Element): TextPaint | undefined {
   if (!color) return;
 
   // Extract foreground alpha
-  const alpha = parseColorAlpha(style.color);
+  const alpha = parseColorAlpha(style.color) * placeholderOpacity;
   if (alpha === 0) return;
 
   // Skip text that may be visually overlaid on an image/video element
   if (mayBeOverImage(el)) return;
 
-  return { color, alpha, opacity, shadows };
+  return { color, alpha, groups, shadows, large: isLargeText(style) };
 }
 
 function checkContrast(element: Element, rule: ContrastRule): Violation | undefined {
   const paint = getTextPaint(element);
   if (!paint) return;
   const minimum = MINIMUM_CONTRAST[rule.level];
-  const threshold = isLargeText(element) ? minimum.large : minimum.normal;
+  const threshold = paint.large ? minimum.large : minimum.normal;
   const target = { element, rule, threshold };
 
   // If no solid background found, check ancestor chain for gradient backgrounds
-  const background = getEffectiveBackgroundColor(element);
-  if (!background) return checkGradientContrast(target, paint);
+  const localBackground = getEffectiveBackgroundColor(element);
+  if (!localBackground) return checkGradientContrast(target, paint);
 
-  const foreground = compositeForeground(paint, background);
+  const colors = compositeText(paint, localBackground);
+  if (!colors) return;
+  const { foreground, background, shadows } = colors;
   if (
-    !paint.shadows &&
+    !shadows &&
     foreground.every((channel, index) => channel === background[index]) &&
     isAriaHidden(element)
   )
     return;
 
-  const ratio = paint.shadows
-    ? getContrastWithShadow(foreground, background, paint.shadows)
+  const ratio = shadows
+    ? getContrastWithShadow(foreground, background, shadows)
     : getContrastRatio(getLuminance(...foreground), getLuminance(...background));
 
   if (ratio < threshold) return contrastViolation(target, foreground, background, ratio);
@@ -301,14 +363,8 @@ export function defineContrastRule(rule: ContrastRule): Rule {
       if (!doc.body) return [];
       const violations = [];
       const checked = new Set<Element>();
-      for (const node of renderedText(doc.body, options?.includeShadowDom ?? true)) {
-        if (!node.textContent?.trim()) continue;
-
-        // Skip non-text characters (symbols, punctuation, math operators)
-        if (hasOnlyNonTextCharacters(node.textContent)) continue;
-
-        const element = composedParent(node);
-        if (!element || checked.has(element)) continue;
+      for (const element of contrastTargets(doc.body, options?.includeShadowDom ?? true)) {
+        if (checked.has(element)) continue;
         checked.add(element);
         if (!shouldCheckText(element, doc)) continue;
 

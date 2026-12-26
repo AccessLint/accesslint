@@ -1,5 +1,6 @@
 import { composedParent } from "./dom";
 import { getCachedComputedStyle } from "./color";
+import { escapeAttrVal } from "./selector";
 
 export const NON_TEXT_TAGS = new Set([
   "SCRIPT",
@@ -74,7 +75,7 @@ export function isDisabledFormElement(el: Element): boolean {
     el instanceof HTMLSelectElement ||
     el instanceof HTMLButtonElement
   ) {
-    return el.disabled;
+    return el.disabled || el.matches(":disabled");
   }
   // fieldset[disabled] disables all descendants
   if (el.closest("fieldset[disabled]")) return true;
@@ -87,10 +88,12 @@ export function isDisabledFormElement(el: Element): boolean {
 export function isLabelForDisabledControl(el: Element, doc: Document): boolean {
   if (el.tagName !== "LABEL") return false;
   const label = el as HTMLLabelElement;
+  const root = label.getRootNode();
+  const scope = root instanceof ShadowRoot ? root : doc;
   // Explicit for= association
   const forId = label.htmlFor;
   if (forId) {
-    const target = doc.getElementById(forId);
+    const target = scope.getElementById(forId);
     if (
       target &&
       ((target as HTMLInputElement).disabled || target.getAttribute("aria-disabled") === "true")
@@ -107,7 +110,9 @@ export function isLabelForDisabledControl(el: Element, doc: Document): boolean {
   // Label referencing an aria-disabled widget via for + aria-labelledby
   const id = label.id;
   if (id) {
-    const referenced = doc.querySelector(`[aria-labelledby~="${id}"][aria-disabled="true"]`);
+    const referenced = scope.querySelector(
+      `[aria-labelledby~="${escapeAttrVal(id)}"][aria-disabled="true"]`,
+    );
     if (referenced) return true;
   }
   return false;
@@ -124,7 +129,7 @@ export function hasOnlyNonTextCharacters(text: string): boolean {
   const stripped = text.replace(/\s/g, "");
   if (!stripped) return true;
   // \p{L} matches any Unicode letter
-  return !/\p{L}/u.test(stripped);
+  return !/[\p{L}\p{N}]/u.test(stripped);
 }
 
 /** Returns true when the element is inside an aria-disabled container. */
