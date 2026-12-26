@@ -1,8 +1,11 @@
-import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { execFile, spawn, type ChildProcess } from "node:child_process";
+import { once } from "node:events";
+import { mkdtempSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import net from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import { Launcher } from "chrome-launcher";
 import { listStates, readState, removeState, writeState, type ChromeState } from "./state.js";
 
@@ -26,7 +29,8 @@ import { listStates, readState, removeState, writeState, type ChromeState } from
 
 const HOST = "127.0.0.1"; // CDP debugging is local-only in practice
 const DEFAULT_PORT = 9222;
-const LAUNCH_READY_TIMEOUT_MS = 12_000;
+const LAUNCH_READY_TIMEOUT_MS = process.platform === "win32" ? 20_000 : 12_000;
+const execFileAsync = promisify(execFile);
 
 export interface EnsureOptions {
   port?: number;
@@ -179,33 +183,37 @@ async function launchOn(port: number, headed = false, download = false): Promise
   ];
   if (!headed) flags.unshift("--headless=new");
 
-  const child = spawn(chromePath, flags, { detached: true, stdio: "ignore" });
-  child.unref();
-  const pid = child.pid;
-  if (pid === undefined) {
-    rmSync(userDataDir, { recursive: true, force: true });
-    throw new Error("Failed to spawn Chrome (no pid).");
-  }
+  let child: ChildProcess | undefined;
+  try {
+    child = spawn(chromePath, flags, { detached: true, stdio: "ignore" });
+    await once(child, "spawn");
+    child.unref();
+    const pid = child.pid;
+    if (pid === undefined) throw new Error("Failed to spawn Chrome (no pid).");
 
-  const info = await waitForDiscovery(port);
-  if (!info) {
-    killTree(pid);
-    rmSync(userDataDir, { recursive: true, force: true });
-    throw new Error(
-      `Launched Chrome (pid ${pid}) but discovery never answered on ${HOST}:${port}.`,
-    );
+    const info = await waitForDiscovery(port, child);
+    writeState({ pid, port, userDataDir, startedAt: new Date().toISOString() });
+    return {
+      ok: true,
+      mode: "launched",
+      host: HOST,
+      port,
+      browser: info.Browser,
+      pid,
+      managed: true,
+    };
+  } catch (error) {
+    const pid = child && !hasExited(child) ? child.pid : undefined;
+    try {
+      await cleanupChrome(pid, userDataDir);
+    } catch (cleanupError) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(`${message} Chrome profile cleanup failed: ${cleanupError}`, {
+        cause: error,
+      });
+    }
+    throw error;
   }
-
-  writeState({ pid, port, userDataDir, startedAt: new Date().toISOString() });
-  return {
-    ok: true,
-    mode: "launched",
-    host: HOST,
-    port,
-    browser: info.Browser,
-    pid,
-    managed: true,
-  };
 }
 
 /** Tear down instances we launched (one port, or `all`), cleaning up profiles. */
@@ -218,11 +226,7 @@ export async function stop(
 
   const stopped: StoppedInstance[] = [];
   for (const state of targets) {
-    killTree(state.pid);
-    // Let Chrome finish exiting before reclaiming the profile, or it races our
-    // delete and rewrites lock/version files into a stale directory.
-    await waitForExit(state.pid);
-    rmSync(state.userDataDir, { recursive: true, force: true });
+    await cleanupChrome(state.pid, state.userDataDir);
     removeState(state.port);
     stopped.push({ port: state.port, pid: state.pid });
   }
@@ -273,21 +277,51 @@ async function downloadChrome(): Promise<string> {
   return installed.executablePath;
 }
 
-async function waitForDiscovery(port: number): Promise<DiscoveryInfo | null> {
-  const deadline = Date.now() + LAUNCH_READY_TIMEOUT_MS;
-  while (Date.now() < deadline) {
+function hasExited(child: ChildProcess): boolean {
+  return child.exitCode !== null || child.signalCode !== null;
+}
+
+async function waitForDiscovery(port: number, child: ChildProcess): Promise<DiscoveryInfo> {
+  const start = Date.now();
+  while (Date.now() - start < LAUNCH_READY_TIMEOUT_MS) {
     const info = await discovery(port);
+    if (hasExited(child)) {
+      const status = child.signalCode ?? `code ${child.exitCode}`;
+      throw new Error(
+        `Chrome (pid ${child.pid}) exited with ${status} after ${Date.now() - start}ms before discovery answered on ${HOST}:${port}.`,
+      );
+    }
     if (info) return info;
     await sleep(200);
   }
-  return null;
+  throw new Error(
+    `Chrome (pid ${child.pid}) did not answer discovery on ${HOST}:${port} within ${LAUNCH_READY_TIMEOUT_MS}ms.`,
+  );
 }
 
-function killTree(pid: number): void {
-  // Detached children lead their own process group, so a negative pid signals
-  // the whole group (Chrome + renderers). Fall back to the bare pid.
+async function cleanupChrome(pid: number | undefined, userDataDir: string): Promise<void> {
+  if (pid !== undefined) {
+    await killTree(pid);
+    // Let Chrome finish exiting before reclaiming the profile, or it races our
+    // delete and rewrites lock/version files into a stale directory.
+    await waitForExit(pid);
+  }
+  await rm(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+}
+
+async function killTree(pid: number): Promise<void> {
   try {
-    process.kill(-pid);
+    if (process.platform === "win32") {
+      const taskkill = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
+      await execFileAsync(taskkill, ["/PID", String(pid), "/T", "/F"], {
+        windowsHide: true,
+        timeout: 1500,
+      });
+    } else {
+      // Detached children lead their own process group, so a negative pid signals
+      // the whole group (Chrome + renderers). Fall back to the bare pid.
+      process.kill(-pid);
+    }
   } catch {
     try {
       process.kill(pid);
