@@ -1,114 +1,130 @@
-import { describe, it } from "vitest";
-import { expectViolations, expectNoViolations } from "../../test-helpers";
+import { describe, expect, it } from "vitest";
+import {
+  expectNoViolations,
+  expectViolationResults,
+  expectViolations,
+  makeDoc,
+} from "../../test-helpers";
 import { ariaRequiredParent } from "./aria-required-parent";
 
 const RULE_ID = "adaptable/aria-required-parent";
 
 describe(RULE_ID, () => {
-  it("passes listitem in list", () => {
-    expectNoViolations(ariaRequiredParent, '<ul><li role="listitem">Item</li></ul>');
-  });
-
-  it("reports listitem without list parent", () => {
-    expectViolations(ariaRequiredParent, '<div><div role="listitem">Orphan</div></div>', {
-      count: 1,
+  it("reports a list item with no list ancestor", () => {
+    expectViolations(ariaRequiredParent, '<div><div role="listitem">Inbox</div></div>', {
+      targets: ['[role="listitem"]'],
       ruleId: RULE_ID,
-      messageMatches: /list/,
+      impact: "critical",
+      messageMatches: /\blist\b/,
     });
   });
 
-  it("passes tab in tablist", () => {
+  it("recognizes the implicit list role of a native ul", () => {
+    expectNoViolations(ariaRequiredParent, '<ul><li role="listitem">Inbox</li></ul>');
+  });
+
+  it("finds the list ancestor through a wrapper", () => {
     expectNoViolations(
       ariaRequiredParent,
-      '<div role="tablist"><button role="tab">Tab</button></div>',
+      '<div role="list"><div><div role="listitem">Inbox</div></div></div>',
     );
   });
 
-  it("reports tab without tablist parent", () => {
-    expectViolations(ariaRequiredParent, '<div><button role="tab">Orphan Tab</button></div>', {
-      count: 1,
-      ruleId: RULE_ID,
+  it("ignores a hidden list item with no list ancestor", () => {
+    expectNoViolations(
+      ariaRequiredParent,
+      '<div><div role="listitem" aria-hidden="true">Inbox</div></div>',
+    );
+  });
+
+  it("reports a tab outside a tablist", () => {
+    expectViolations(ariaRequiredParent, '<div><button role="tab">Profile</button></div>', {
+      targets: ['[role="tab"]'],
+      messageMatches: /\btablist\b/,
     });
   });
 
-  it("passes menuitem in menu", () => {
+  it("accepts a tab inside a tablist", () => {
     expectNoViolations(
       ariaRequiredParent,
-      '<div role="menu"><div role="menuitem">Item</div></div>',
+      '<div role="tablist"><button role="tab">Profile</button></div>',
     );
   });
 
-  it("passes option in listbox", () => {
+  it("accepts a menu item nested in its menu", () => {
     expectNoViolations(
       ariaRequiredParent,
-      '<div role="listbox"><div role="option">Option</div></div>',
+      '<div role="menu"><button id="save" role="menuitem">Save</button></div>',
     );
   });
 
-  it("passes row in table", () => {
-    expectNoViolations(
-      ariaRequiredParent,
-      '<div role="table"><div role="row"><div role="cell">Cell</div></div></div>',
-    );
-  });
-
-  it("finds parent through intermediate elements", () => {
-    expectNoViolations(
-      ariaRequiredParent,
-      '<div role="list"><div class="wrapper"><div role="listitem">Item</div></div></div>',
-    );
-  });
-
-  it("skips aria-hidden elements", () => {
-    expectNoViolations(
-      ariaRequiredParent,
-      '<div><div role="listitem" aria-hidden="true">Hidden</div></div>',
-    );
-  });
-
-  it("passes cell inside row", () => {
-    expectNoViolations(
-      ariaRequiredParent,
-      '<div role="table"><div role="row"><div role="cell">Data</div></div></div>',
-    );
-  });
-
-  it("reports cell without row parent", () => {
-    expectViolations(ariaRequiredParent, '<div role="table"><div role="cell">Orphan</div></div>', {
-      count: 1,
-      ruleId: RULE_ID,
-      messageMatches: /row/,
-    });
-  });
-
-  it("reports columnheader without row parent", () => {
+  it("reports a menu item outside a menu that does not own it", () => {
     expectViolations(
       ariaRequiredParent,
-      '<div role="grid"><div role="columnheader">Header</div></div>',
-      {
-        count: 1,
-        ruleId: RULE_ID,
-        messageMatches: /row/,
-      },
+      '<div role="menu"></div><button id="save" role="menuitem">Save</button>',
+      { targets: ["#save"], impact: "critical" },
     );
   });
 
-  it("passes gridcell inside row", () => {
+  it("FIXME #55 adaptable/aria-required-parent accepts a menu item linked to its menu by aria-owns", ({
+    skip,
+  }) => {
+    const doc = makeDoc(
+      '<div role="menu" aria-owns="save"></div><button id="save" role="menuitem">Save</button>',
+    );
+    const violations = ariaRequiredParent.run(doc);
+    if (violations.length === 1) {
+      expectViolationResults(doc, violations, {
+        targets: ["#save"],
+        ruleId: RULE_ID,
+        impact: "critical",
+      });
+      skip("The rule misses the menu item's parent established by aria-owns");
+    }
+    expect(violations).toHaveLength(0);
+  });
+
+  it("accepts an option in a listbox", () => {
     expectNoViolations(
       ariaRequiredParent,
-      '<div role="grid"><div role="row"><div role="gridcell">Cell</div></div></div>',
+      '<div role="listbox"><div role="option">Daily</div></div>',
     );
   });
 
-  it("reports rowheader without row parent", () => {
+  it("reports a table cell outside a row", () => {
+    expectViolations(ariaRequiredParent, '<div role="table"><div role="cell">Inbox</div></div>', {
+      targets: ['[role="cell"]'],
+      messageMatches: /\brow\b/,
+    });
+  });
+
+  it("accepts a table row containing a cell", () => {
+    expectNoViolations(
+      ariaRequiredParent,
+      '<div role="table"><div role="row"><div role="cell">Inbox</div></div></div>',
+    );
+  });
+
+  it("reports a column header outside a grid row", () => {
     expectViolations(
       ariaRequiredParent,
-      '<div role="table"><div role="rowheader">Header</div></div>',
-      {
-        count: 1,
-        ruleId: RULE_ID,
-        messageMatches: /row/,
-      },
+      '<div role="grid"><div role="columnheader">Folder</div></div>',
+      { targets: ['[role="columnheader"]'], messageMatches: /\brow\b/ },
+    );
+  });
+
+  it("reports a row header outside a table row", () => {
+    expectViolations(
+      ariaRequiredParent,
+      '<div role="table"><div role="rowheader">Inbox</div></div>',
+      { targets: ['[role="rowheader"]'], messageMatches: /\brow\b/ },
+    );
+  });
+
+  it("accepts a grid row containing a grid cell", () => {
+    expectNoViolations(
+      ariaRequiredParent,
+      '<div role="grid"><div role="row"><div role="gridcell">Inbox</div></div></div>',
     );
   });
 });

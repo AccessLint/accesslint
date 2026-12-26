@@ -5,102 +5,65 @@ import { orientationLock } from "./orientation-lock";
 const RULE_ID = "adaptable/orientation-lock";
 
 describe(RULE_ID, () => {
-  it("passes without style elements", () => {
-    expectNoViolations(orientationLock, "<html><head></head><body></body></html>");
-  });
-
-  it("passes with non-orientation media query", () => {
-    expectNoViolations(
-      orientationLock,
-      `<html><head><style>
-      @media (max-width: 768px) { .container { width: 100%; } }
-    </style></head><body></body></html>`,
-    );
-  });
-
-  it("passes with orientation query but no rotation", () => {
-    expectNoViolations(
-      orientationLock,
-      `<html><head><style>
-      @media (orientation: portrait) { .container { width: 100%; } }
-    </style></head><body></body></html>`,
-    );
-  });
-
-  it("reports 90deg rotation in portrait media query", () => {
+  it("reports a quarter turn in portrait mode", () => {
     expectViolations(
       orientationLock,
-      `<html><head><style>
-      @media (orientation: portrait) { .page { transform: rotate(90deg); } }
-    </style></head><body></body></html>`,
-      {
-        count: 1,
-        ruleId: RULE_ID,
-        messageMatches: /portrait/,
-      },
+      "<style>@media (orientation: portrait) { body { transform: rotate(90deg); } }</style>",
+      { targets: ["style"], ruleId: RULE_ID, impact: "serious", messageMatches: /portrait/ },
     );
   });
 
-  it("reports 270deg rotation in landscape media query", () => {
-    expectViolations(
-      orientationLock,
-      `<html><head><style>
-      @media (orientation: landscape) { .page { transform: rotate(270deg); } }
-    </style></head><body></body></html>`,
-      {
-        count: 1,
-        ruleId: RULE_ID,
-        messageMatches: /landscape/,
-      },
-    );
-  });
-
-  it("reports rotateZ(90deg)", () => {
-    expectViolations(
-      orientationLock,
-      `<html><head><style>
-      @media (orientation: portrait) { .page { transform: rotateZ(90deg); } }
-    </style></head><body></body></html>`,
-      {
-        count: 1,
-        ruleId: RULE_ID,
-      },
-    );
-  });
-
-  it("passes with small rotation angle (45deg)", () => {
+  it("accepts the same rotation outside orientation queries", () => {
     expectNoViolations(
       orientationLock,
-      `<html><head><style>
-      @media (orientation: portrait) { .page { transform: rotate(45deg); } }
-    </style></head><body></body></html>`,
+      "<style>@media (max-width: 768px) { body { transform: rotate(90deg); } }</style>",
     );
   });
 
-  it("reports matrix-based 90deg rotation", () => {
+  it("accepts an orientation query without rotation", () => {
+    expectNoViolations(
+      orientationLock,
+      "<style>@media (orientation: portrait) { body { width: 100%; } }</style>",
+    );
+  });
+
+  it("accepts a smaller rotation in portrait mode", () => {
+    expectNoViolations(
+      orientationLock,
+      "<style>@media (orientation: portrait) { body { transform: rotate(45deg); } }</style>",
+    );
+  });
+
+  it("reports a 270 degree rotation in landscape mode", () => {
+    expectViolations(
+      orientationLock,
+      "<style>@media (orientation: landscape) { body { transform: rotate(270deg); } }</style>",
+      { targets: ["style"], messageMatches: /landscape/ },
+    );
+  });
+
+  it("reports a quarter turn around the Z axis", () => {
+    expectViolations(
+      orientationLock,
+      "<style>@media (orientation: portrait) { body { transform: rotateZ(0.25turn); } }</style>",
+      { targets: ["style"] },
+    );
+  });
+
+  it("reports a matrix encoding a quarter turn", () => {
     // matrix for 90deg: matrix(0, 1, -1, 0, 0, 0)
     expectViolations(
       orientationLock,
-      `<html><head><style>
-      @media (orientation: portrait) { .page { transform: matrix(0, 1, -1, 0, 0, 0); } }
-    </style></head><body></body></html>`,
-      {
-        count: 1,
-        ruleId: RULE_ID,
-      },
+      "<style>@media (orientation: portrait) { body { transform: matrix(0, 1, -1, 0, 0, 0); } }</style>",
+      { targets: ["style"] },
     );
   });
 
-  it("reports standalone rotate CSS property", () => {
+  it("reports the standalone rotate property", () => {
     expectViolations(
       orientationLock,
-      `<html><head><style>
-      @media (orientation: portrait) { .page { rotate: 90deg; } }
-    </style></head><body></body></html>`,
-      {
-        count: 1,
-        ruleId: RULE_ID,
-      },
+      "<style>@media (orientation: portrait) { body { rotate: 100grad; } }</style>",
+      { targets: ["style"] },
     );
   });
 });

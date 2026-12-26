@@ -1,108 +1,84 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it } from "vitest";
 import { labelContentMismatch } from "../rules/labels-and-names/label-content-mismatch";
-import { clearColorCaches } from "../rules/utils/color";
-import type { Violation } from "../rules/types";
-import { setContent, resetDocument } from "./vitest-browser-helpers";
+import { expectNoViolations, expectViolations } from "../test-helpers";
+import { setContent } from "./vitest-browser-helpers";
 
-afterEach(() => {
-  clearColorCaches();
-  resetDocument();
-});
-
-function run(): Violation[] {
-  return labelContentMismatch.run(document) as Violation[];
-}
-
-describe("visible text under a real cascade", () => {
-  it("passes: a class-hidden popup duplicate is not visible text", () => {
+describe("label text under the CSS cascade", () => {
+  it("ignores text in a collapsed popup inside a link", () => {
     setContent(`
       <style>.popup { display: none }</style>
       <a href="/story" aria-label="Read the full story, Chapter 4">
         Read the full story
-        <span class="popup">Opens in a new window and may ask you to sign in first</span>
+        <span class="popup">Opens in a new window and requires sign in</span>
       </a>
     `);
-    expect(run()).toHaveLength(0);
+    expectNoViolations(labelContentMismatch, document);
   });
 
-  it("passes: a visibility:hidden duplicate is not visible text", () => {
+  it("reports the link when the popup reveals extra text", () => {
     setContent(`
-      <style>.ghost { visibility: hidden }</style>
+      <style>.popup { display: block }</style>
+      <a href="/story" aria-label="Read the full story, Chapter 4">
+        Read the full story
+        <span class="popup">Opens in a new window and requires sign in</span>
+      </a>
+    `);
+    expectViolations(labelContentMismatch, document, { targets: ['a[href="/story"]'] });
+  });
+
+  it("ignores button text hidden by visibility", () => {
+    setContent(`
+      <style>.stock { visibility: hidden }</style>
       <button aria-label="Add to cart now">
         Add to cart
-        <span class="ghost">Widget Deluxe, three in stock, ships Tuesday</span>
+        <span class="stock">Widget Deluxe, three in stock, ships Tuesday</span>
       </button>
     `);
-    expect(run()).toHaveLength(0);
+    expectNoViolations(labelContentMismatch, document);
   });
 
-  it("still reports a mismatch when the extra text is on screen", () => {
+  it("reports the button when its extra words become visible", () => {
     setContent(`
-      <style>.note { display: block }</style>
-      <a href="/story" aria-label="Read the full story">
-        Continue
-        <span class="note">Subscribers only</span>
-      </a>
+      <style>.stock { visibility: visible }</style>
+      <button aria-label="Add to cart now">
+        Add to cart
+        <span class="stock">Widget Deluxe, three in stock, ships Tuesday</span>
+      </button>
     `);
-    const violations = run();
-    expect(violations).toHaveLength(1);
-    expect(violations[0].ruleId).toBe("labels-and-names/label-content-mismatch");
+    expectViolations(labelContentMismatch, document, { targets: ["button"] });
   });
 
-  it("passes: a card link in a class-hidden carousel slide", () => {
+  it("reports only the visible mismatch in a carousel with a named card and a hidden slide", () => {
     setContent(`
-      <style>.slide { display: none } .slide.current { display: block }</style>
-      <div class="carousel">
-        <div class="slide current">
-          <a href="/post-1" aria-label="The Shape of Quiet Rivers">
-            <h3>The Shape of Quiet Rivers</h3>
-          </a>
-        </div>
-        <div class="slide">
-          <a href="/post-2" aria-label="Read more">
-            <h3>A Longer Way Around</h3>
-            <p>Body prose that nobody on this page can see.</p>
-          </a>
-        </div>
+      <style>
+        .slide { display: none }
+        .slide.current { display: block }
+        .tags span { display: inline-block }
+      </style>
+      <div class="slide current">
+        <a href="/rivers" aria-label="The Shape of Quiet Rivers, ">
+          <h3>The Shape of Quiet Rivers</h3>
+          <div class="tags"><span>Field Notes</span><span>Essays</span><span>Talks</span></div>
+        </a>
+        <a href="/trails" aria-label="Read more"><h3>A Longer Way Around</h3></a>
+      </div>
+      <div class="slide">
+        <a href="/peaks" aria-label="Read more"><h3>A Longer Way Around</h3></a>
       </div>
     `);
-    expect(run()).toHaveLength(0);
+    expectViolations(labelContentMismatch, document, { targets: ['a[href="/trails"]'] });
   });
 
-  it("still reports the on-screen slide when a hidden sibling would also mismatch", () => {
-    setContent(`
-      <style>.slide { display: none } .slide.current { display: block }</style>
-      <div class="carousel">
-        <div class="slide current">
-          <a href="/post-1" aria-label="Read more">
-            <h3>The Shape of Quiet Rivers</h3>
-            <p>Body prose that is on screen.</p>
-          </a>
-        </div>
-        <div class="slide">
-          <a href="/post-2" aria-label="Read more">
-            <h3>A Longer Way Around</h3>
-            <p>Body prose that nobody can see.</p>
-          </a>
-        </div>
-      </div>
-    `);
-    const violations = run();
-    expect(violations).toHaveLength(1);
-    expect(violations[0].selector).toContain("/post-1");
-  });
-
-  it("passes: a control under a visibility:hidden ancestor", () => {
+  it("reports only the button outside a visibility-hidden ancestor", () => {
     setContent(`
       <style>.offstage { visibility: hidden }</style>
-      <div class="offstage">
-        <button aria-label="Send email">Submit</button>
-      </div>
+      <div class="offstage"><button aria-label="Send email">Submit</button></div>
+      <button id="visible" aria-label="Send email">Submit</button>
     `);
-    expect(run()).toHaveLength(0);
+    expectViolations(labelContentMismatch, document, { targets: ["#visible"] });
   });
 
-  it("passes: a labelled field in a class-hidden step of a form", () => {
+  it("ignores a mismatched field inside a collapsed form step", () => {
     setContent(`
       <style>.step { display: none }</style>
       <div class="step">
@@ -110,20 +86,17 @@ describe("visible text under a real cascade", () => {
         <input id="ship" aria-label="Billing address">
       </div>
     `);
-    expect(run()).toHaveLength(0);
+    expectNoViolations(labelContentMismatch, document);
   });
 
-  it("passes: a card link whose name is its title plus a stray comma", () => {
+  it("reports the mismatched field when the form step opens", () => {
     setContent(`
-      <style>.tags span { display: inline-block }</style>
-      <a href="/post" aria-label="The Shape of Quiet Rivers, ">
-        <div class="card">
-          <h3>The Shape of Quiet Rivers</h3>
-          <div><span>Field Notes</span> <span>May 29, 2026</span></div>
-          <div class="tags"><span>Essays</span> <span>Talks</span> <span>Video</span></div>
-        </div>
-      </a>
+      <style>.step { display: block }</style>
+      <div class="step">
+        <label for="ship">Shipping address</label>
+        <input id="ship" aria-label="Billing address">
+      </div>
     `);
-    expect(run()).toHaveLength(0);
+    expectViolations(labelContentMismatch, document, { targets: ["#ship"] });
   });
 });

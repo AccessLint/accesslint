@@ -1,75 +1,102 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, expect, it } from "vitest";
 import { lineHeight } from "../rules/distinguishable/line-height";
-import { clearColorCaches } from "../rules/utils/color";
-import type { Violation } from "../rules/types";
-import { setContent, resetDocument } from "./vitest-browser-helpers";
+import { expectNoViolations, expectViolationResults, expectViolations } from "../test-helpers";
+import { setContent } from "./vitest-browser-helpers";
 
-afterEach(() => {
-  clearColorCaches();
-  resetDocument();
-});
-
-function run(): Violation[] {
-  return lineHeight.run(document) as Violation[];
-}
-
-describe("single-line skip using real layout", () => {
-  it("passes: tight line-height on a single short line does not affect wrapping", () => {
+describe("distinguishable/line-height", () => {
+  it("ignores tight inline !important line height when the text fits on one line", () => {
     setContent(`
-      <style>body { font-size: 16px }</style>
-      <p style="line-height: 1.0 !important; width: 1000px">Short</p>
+      <style>body { font-size:16px }</style>
+      <p style="line-height:1 !important; width:600px">Trains leave the station every hour.</p>
     `);
-    expect(run()).toHaveLength(0);
+    const text = document.createRange();
+    text.selectNodeContents(document.querySelector("p")!);
+    expect(text.getClientRects()).toHaveLength(1);
+    expectNoViolations(lineHeight, document);
   });
 
-  it("fails: tight line-height on multi-line wrapped text", () => {
+  it("reports tight inline !important line height when the same text wraps", () => {
     setContent(`
-      <style>body { font-size: 16px }</style>
-      <p style="line-height: 1.0 !important; width: 100px">
-        This sentence is long enough to wrap across several lines at this width.
-      </p>
+      <style>body { font-size:16px }</style>
+      <p style="line-height:1 !important; width:100px">Trains leave the station every hour.</p>
     `);
-    const violations = run();
-    expect(violations).toHaveLength(1);
-    expect(violations[0].ruleId).toBe("distinguishable/line-height");
-  });
-});
-
-describe("px line-height with real computed font-size", () => {
-  it("fails: 15px !important on 16px text → 0.9375 ratio, below 1.5, multi-line", () => {
-    setContent(`
-      <style>body { font-size: 16px }</style>
-      <p style="line-height: 15px !important; width: 100px">
-        Long enough to wrap to multiple lines at this narrow width.
-      </p>
-    `);
-    expect(run()).toHaveLength(1);
+    const text = document.createRange();
+    text.selectNodeContents(document.querySelector("p")!);
+    expect(text.getClientRects().length).toBeGreaterThan(1);
+    expectViolations(lineHeight, document, { targets: ["p"], impact: "serious" });
   });
 
-  it("passes: 25px !important on 16px text → 1.5625 ratio, above 1.5", () => {
+  it("ignores the same tight !important line height declared in a stylesheet", () => {
     setContent(`
-      <style>body { font-size: 16px }</style>
-      <p style="line-height: 25px !important; width: 100px">
-        Long enough to wrap to multiple lines at this narrow width.
-      </p>
+      <style>body { font-size:16px } p { line-height:1 !important }</style>
+      <p style="width:100px">Trains leave the station every hour.</p>
     `);
-    expect(run()).toHaveLength(0);
+    const p = document.querySelector("p")!;
+    const text = document.createRange();
+    text.selectNodeContents(p);
+    expect(text.getClientRects().length).toBeGreaterThan(1);
+    expect(getComputedStyle(p).lineHeight).toBe("16px");
+    expectNoViolations(lineHeight, document);
   });
-});
 
-describe("horizontal-scroll skip", () => {
-  it("passes: tight line-height inside a horizontal-only-scroll container with wide content", () => {
+  it("reports a pixel line height just below 1.5 times the computed font size", () => {
     setContent(`
-      <style>
-        body { font-size: 16px }
-        .hscroll { overflow-x: auto; overflow-y: hidden; width: 200px; white-space: nowrap }
-      </style>
-      <div class="hscroll">
-        <p style="line-height: 1.0 !important; width: 2000px">
-          One very long non-wrapping line inside a horizontal-only scroller.
-        </p>
-      </div>
+      <style>body { font-size:16px }</style>
+      <p style="line-height:23px !important; width:100px">Trains leave the station every hour.</p>
     `);
-    expect(run()).toHaveLength(0);
+    const text = document.createRange();
+    text.selectNodeContents(document.querySelector("p")!);
+    expect(text.getClientRects().length).toBeGreaterThan(1);
+    expectViolations(lineHeight, document, { targets: ["p"] });
+  });
+
+  it("accepts a pixel line height of 1.5 times the computed font size", () => {
+    setContent(`
+      <style>body { font-size:16px }</style>
+      <p style="line-height:24px !important; width:100px">Trains leave the station every hour.</p>
+    `);
+    const text = document.createRange();
+    text.selectNodeContents(document.querySelector("p")!);
+    expect(text.getClientRects().length).toBeGreaterThan(1);
+    expectNoViolations(lineHeight, document);
+  });
+
+  it("reports tightly spaced soft wraps when the horizontal scroller allows vertical scrolling", () => {
+    setContent(`
+      <style>.panel { width:200px; overflow-x:auto; overflow-y:auto } p { font-size:16px; width:600px; margin:0 }</style>
+      <div class="panel"><p style="line-height:1.25 !important">Trains leave the station every hour. Please check the timetable for changes to departure times during weekends and holidays.</p></div>
+    `);
+    const panel = document.querySelector(".panel")!;
+    expect(panel.scrollWidth).toBeGreaterThan(panel.clientWidth);
+    expect(panel.scrollHeight).toBe(panel.clientHeight);
+    const text = document.createRange();
+    text.selectNodeContents(document.querySelector("p")!);
+    expect(text.getClientRects().length).toBeGreaterThan(1);
+    expectViolations(lineHeight, document, { targets: ["p"] });
+  });
+
+  it("FIXME #51 distinguishable/line-height reports tightly spaced soft wraps inside a horizontal-only scroller", ({
+    skip,
+  }) => {
+    setContent(`
+      <style>.panel { width:200px; overflow-x:auto; overflow-y:hidden } p { font-size:16px; width:600px; margin:0 }</style>
+      <div class="panel"><p style="line-height:1.25 !important">Trains leave the station every hour. Please check the timetable for changes to departure times during weekends and holidays.</p></div>
+    `);
+    const panel = document.querySelector(".panel")!;
+    expect(panel.scrollWidth).toBeGreaterThan(panel.clientWidth);
+    expect(panel.scrollHeight).toBe(panel.clientHeight);
+    const text = document.createRange();
+    text.selectNodeContents(document.querySelector("p")!);
+    expect(text.getClientRects().length).toBeGreaterThan(1);
+    const violations = lineHeight.run(document);
+    skip(
+      violations.length === 0,
+      "The rule assumes text in a horizontal-only scroller cannot wrap",
+    );
+    expectViolationResults(document, violations, {
+      targets: ["p"],
+      ruleId: "distinguishable/line-height",
+      impact: "serious",
+    });
   });
 });

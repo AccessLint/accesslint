@@ -1,86 +1,71 @@
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { buttonName } from "./button-name";
 import { expectViolations, expectNoViolations } from "../../test-helpers";
 
 const RULE_ID = "labels-and-names/button-name";
 
 describe(RULE_ID, () => {
-  it("passes button with text content", () => {
-    expectNoViolations(buttonName, "<html><body><button>My button</button></body></html>");
-  });
-
-  it("passes button with img alt providing name", () => {
-    expectNoViolations(
-      buttonName,
-      "<html><body><button><img src='x' alt='Delete'></button></body></html>",
-    );
-  });
-
-  it("passes button with svg aria-label providing name", () => {
-    expectNoViolations(
-      buttonName,
-      "<html><body><button><svg aria-label='Close'></svg></button></body></html>",
-    );
-  });
-
-  it("passes button whose aria-hidden children don't contribute to the name", () => {
-    expectNoViolations(
-      buttonName,
-      "<html><body><button><span aria-hidden='true'>×</span> Close</button></body></html>",
-    );
-  });
-
-  it("passes button with title attribute as fallback name", () => {
-    expectNoViolations(buttonName, "<html><body><button title='Submit'></button></body></html>");
-  });
-
-  it("passes button named via aria-labelledby to an existing id", () => {
-    expectNoViolations(
-      buttonName,
-      "<html><body><span id='n'>Save</span><button aria-labelledby='n'></button></body></html>",
-    );
-  });
-
-  it("passes input type=submit (UA default value provides name)", () => {
-    expectNoViolations(buttonName, "<html><body><input type='submit'></body></html>");
-  });
-
-  it("passes div role=button with aria-label", () => {
-    expectNoViolations(
-      buttonName,
-      "<html><body><div role='button' aria-label='X'></div></body></html>",
-    );
-  });
-
-  it("reports empty button", () => {
-    expectViolations(buttonName, "<html><body><button></button></body></html>", {
-      count: 1,
+  it("reports an empty button and suggests adding text", () => {
+    const [violation] = expectViolations(buttonName, "<button></button>", {
+      targets: ["button"],
       ruleId: RULE_ID,
+      impact: "critical",
+    });
+    expect(violation.fix).toMatchObject({ type: "add-text-content" });
+  });
+
+  it("accepts a button named by its text", () => {
+    expectNoViolations(buttonName, "<button>Save</button>");
+  });
+
+  it("reports a button containing only whitespace", () => {
+    expectViolations(buttonName, "<button>   </button>", { targets: ["button"] });
+  });
+
+  it("accepts a button named by an image's alt text", () => {
+    expectNoViolations(buttonName, '<button><img src="delete.png" alt="Delete"></button>');
+  });
+
+  it("reports a button containing only an unnamed SVG", () => {
+    expectViolations(buttonName, "<button><svg></svg></button>", { targets: ["button"] });
+  });
+
+  it("accepts a button named by its SVG's aria-label", () => {
+    expectNoViolations(buttonName, '<button><svg aria-label="Close"></svg></button>');
+  });
+
+  it("reports a button whose only text is hidden from assistive technology", () => {
+    expectViolations(buttonName, '<button><span aria-hidden="true">×</span></button>', {
+      targets: ["button"],
     });
   });
 
-  it("reports button containing only whitespace", () => {
-    expectViolations(buttonName, "<html><body><button>   </button></body></html>", {
-      count: 1,
-      ruleId: RULE_ID,
-    });
+  it("accepts a button with visible text beside a hidden icon", () => {
+    expectNoViolations(buttonName, '<button><span aria-hidden="true">×</span> Close</button>');
   });
 
-  it("reports button whose aria-labelledby points to a missing id", () => {
-    expectViolations(
+  it("accepts a title as a fallback button name", () => {
+    expectNoViolations(buttonName, '<button title="Save"></button>');
+  });
+
+  it("accepts a button named by aria-labelledby", () => {
+    expectNoViolations(
       buttonName,
-      "<html><body><button aria-labelledby='missing'></button></body></html>",
-      {
-        count: 1,
-        ruleId: RULE_ID,
-      },
+      '<span id="label">Save</span><button aria-labelledby="label"></button>',
     );
   });
 
-  it("reports button with only an icon and no accessible name", () => {
-    expectViolations(buttonName, "<html><body><button><svg></svg></button></body></html>", {
-      count: 1,
-      ruleId: RULE_ID,
+  it("reports a button whose label reference is unresolved", () => {
+    expectViolations(buttonName, '<button aria-labelledby="label"></button>', {
+      targets: ["button"],
     });
+  });
+
+  it("reports an unnamed button role", () => {
+    expectViolations(buttonName, '<div role="button"></div>', { targets: ["div"] });
+  });
+
+  it("accepts a button role named by aria-label", () => {
+    expectNoViolations(buttonName, '<div role="button" aria-label="Save"></div>');
   });
 });

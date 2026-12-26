@@ -1,31 +1,35 @@
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { expectViolations, expectNoViolations } from "../../test-helpers";
 import { htmlXmlLangMismatch } from "./html-xml-lang-mismatch";
 
-describe("readable/html-xml-lang-mismatch", () => {
-  it("passes when lang and xml:lang match", () => {
+const RULE_ID = "readable/html-xml-lang-mismatch";
+
+describe(RULE_ID, () => {
+  it("reports different primary languages on the document root", () => {
+    const [violation] = expectViolations(
+      htmlXmlLangMismatch,
+      '<html lang="en" xml:lang="fr"><body></body></html>',
+      { targets: ["html"], ruleId: RULE_ID, impact: "moderate" },
+    );
+    expect(violation.fix).toEqual({ type: "remove-attribute", attribute: "xml:lang" });
+  });
+
+  it("accepts matching languages", () => {
     expectNoViolations(htmlXmlLangMismatch, '<html lang="en" xml:lang="en"><body></body></html>');
   });
 
-  it("reports when lang and xml:lang mismatch", () => {
-    expectViolations(htmlXmlLangMismatch, '<html lang="en" xml:lang="fr"><body></body></html>', {
-      count: 1,
-      ruleId: "readable/html-xml-lang-mismatch",
-    });
-  });
-
-  it("passes when only lang is present", () => {
-    expectNoViolations(htmlXmlLangMismatch, '<html lang="en"><body></body></html>');
-  });
-
-  it("passes when only xml:lang is present", () => {
-    expectNoViolations(htmlXmlLangMismatch, '<html xml:lang="en"><body></body></html>');
-  });
-
-  it("passes when region differs but primary language matches", () => {
+  it("accepts different regions with the same primary language", () => {
     expectNoViolations(
       htmlXmlLangMismatch,
       '<html lang="en-US" xml:lang="en-GB"><body></body></html>',
     );
+  });
+
+  it("ignores a document with only lang", () => {
+    expectNoViolations(htmlXmlLangMismatch, '<html lang="en"><body></body></html>');
+  });
+
+  it("ignores a document with only xml:lang", () => {
+    expectNoViolations(htmlXmlLangMismatch, '<html xml:lang="fr"><body></body></html>');
   });
 });

@@ -1,109 +1,81 @@
-import { describe, it } from "vitest";
-import { expectViolations, expectNoViolations } from "../../test-helpers";
+import { describe, expect, it } from "vitest";
+import { expectNoViolations, expectViolations } from "../../test-helpers";
 import { emptyHeading } from "./empty-heading";
 
 const RULE_ID = "navigable/empty-heading";
 
 describe(RULE_ID, () => {
-  it("reports empty h1", () => {
-    expectViolations(emptyHeading, "<html><body><h1></h1></body></html>", {
-      count: 1,
+  it("reports an empty heading and suggests adding text", () => {
+    const [violation] = expectViolations(emptyHeading, "<h1></h1>", {
+      targets: ["h1"],
       ruleId: RULE_ID,
+      impact: "minor",
+    });
+    expect(violation.fix?.type).toBe("add-text-content");
+  });
+
+  it("accepts a heading with text", () => {
+    expectNoViolations(emptyHeading, "<h1>Routes</h1>");
+  });
+
+  it("reports every empty heading and ignores the named sibling", () => {
+    expectViolations(emptyHeading, "<h1></h1><h2></h2><h2>Rail</h2><h3></h3>", {
+      targets: ["h1", "h2:first-of-type", "h3"],
     });
   });
 
-  it("reports empty h2", () => {
-    expectViolations(emptyHeading, "<html><body><h2></h2></body></html>", { count: 1 });
+  it("reports whitespace-only heading text", () => {
+    expectViolations(emptyHeading, "<h1>   </h1>", { targets: ["h1"] });
   });
 
-  it("reports whitespace-only heading", () => {
-    expectViolations(emptyHeading, "<html><body><h1>   </h1></body></html>", { count: 1 });
-  });
-
-  it("reports empty role=heading", () => {
-    expectViolations(
-      emptyHeading,
-      '<html><body><div role="heading" aria-level="2"></div></body></html>',
-      { count: 1 },
-    );
-  });
-
-  it("passes heading with text", () => {
-    expectNoViolations(emptyHeading, "<html><body><h1>Page Title</h1></body></html>");
-  });
-
-  it("passes heading with aria-label", () => {
-    expectNoViolations(emptyHeading, '<html><body><h1 aria-label="Page Title"></h1></body></html>');
-  });
-
-  it("passes heading with aria-labelledby", () => {
-    expectNoViolations(
-      emptyHeading,
-      '<html><body><span id="title">Page Title</span><h1 aria-labelledby="title"></h1></body></html>',
-    );
-  });
-
-  it("skips aria-hidden headings", () => {
-    expectNoViolations(emptyHeading, '<html><body><h1 aria-hidden="true"></h1></body></html>');
-  });
-
-  it("reports multiple empty headings", () => {
-    expectViolations(emptyHeading, "<html><body><h1></h1><h2></h2><h3></h3></body></html>", {
-      count: 3,
+  it("reports an unnamed ARIA heading", () => {
+    expectViolations(emptyHeading, '<div role="heading" aria-level="2"></div>', {
+      targets: ["div"],
     });
   });
 
-  it("passes heading with nested text", () => {
-    expectNoViolations(emptyHeading, "<html><body><h1><span>Title</span></h1></body></html>");
+  it("accepts a heading named by aria-label", () => {
+    expectNoViolations(emptyHeading, '<h1 aria-label="Routes"></h1>');
   });
 
-  it("passes heading with img alt text (accName from content)", () => {
+  it("accepts a heading named by aria-labelledby", () => {
     expectNoViolations(
       emptyHeading,
-      '<html><body><h1><img src="logo.png" alt="Company Name"></h1></body></html>',
+      '<span id="title">Routes</span><h1 aria-labelledby="title"></h1>',
     );
   });
 
-  it("passes heading with img inside a link", () => {
-    expectNoViolations(
-      emptyHeading,
-      '<html><body><h1><a href="/"><img src="logo.png" alt="Home"></a></h1></body></html>',
-    );
+  it("ignores hidden headings", () => {
+    expectNoViolations(emptyHeading, '<h1 aria-hidden="true"></h1>');
   });
 
-  it("reports heading with img with empty alt", () => {
-    expectViolations(
-      emptyHeading,
-      '<html><body><h1><img src="logo.png" alt=""></h1></body></html>',
-      { count: 1 },
-    );
+  it("accepts nested text", () => {
+    expectNoViolations(emptyHeading, "<h1><span>Routes</span></h1>");
   });
 
-  it("passes heading with child element having aria-label", () => {
-    expectNoViolations(
-      emptyHeading,
-      '<html><body><h1><span role="img" aria-label="Logo"></span></h1></body></html>',
-    );
+  it("reports a heading containing only a decorative image", () => {
+    expectViolations(emptyHeading, '<h1><a href="/"><img src="logo.png" alt=""></a></h1>', {
+      targets: ["h1"],
+    });
   });
 
-  it("passes heading with svg with aria-label", () => {
-    expectNoViolations(
-      emptyHeading,
-      '<html><body><h1><svg aria-label="Logo"><path d="M0 0"/></svg></h1></body></html>',
-    );
+  it("accepts a heading named by a linked image alternative", () => {
+    expectNoViolations(emptyHeading, '<h1><a href="/"><img src="logo.png" alt="Home"></a></h1>');
   });
 
-  it("passes heading with svg title element", () => {
-    expectNoViolations(
-      emptyHeading,
-      '<html><body><h1><svg><title>Logo</title><path d="M0 0"/></svg></h1></body></html>',
-    );
+  it("accepts a labelled image role inside a heading", () => {
+    expectNoViolations(emptyHeading, '<h1><span role="img" aria-label="Logo"></span></h1>');
   });
 
-  it("passes heading with img aria-label (no alt)", () => {
-    expectNoViolations(
-      emptyHeading,
-      '<html><body><h1><img src="logo.png" aria-label="Company"></h1></body></html>',
-    );
+  it("accepts a labelled SVG inside a heading", () => {
+    expectNoViolations(emptyHeading, '<h1><svg aria-label="Logo"><path d="M0 0"/></svg></h1>');
+  });
+
+  it("accepts a heading named by the SVG title", () => {
+    expectNoViolations(emptyHeading, '<h1><svg><title>Logo</title><path d="M0 0"/></svg></h1>');
+  });
+
+  it("accepts an image named by aria-label inside a heading", () => {
+    expectNoViolations(emptyHeading, '<h1><img src="logo.png" aria-label="Logo"></h1>');
   });
 });

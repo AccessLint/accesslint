@@ -1,66 +1,67 @@
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { summaryName } from "./summary-name";
 import { expectViolations, expectNoViolations } from "../../test-helpers";
 
 const RULE_ID = "labels-and-names/summary-name";
 
 describe(RULE_ID, () => {
-  it("passes summary with text content", () => {
+  it("reports an empty disclosure summary and suggests adding text", () => {
+    const [violation] = expectViolations(
+      summaryName,
+      "<details><summary></summary>More information</details>",
+      { targets: ["summary"], ruleId: RULE_ID, impact: "serious" },
+    );
+    expect(violation.fix).toMatchObject({ type: "add-text-content" });
+  });
+
+  it("accepts a summary named by its text", () => {
     expectNoViolations(
       summaryName,
-      "<html><body><details><summary>More info</summary>details</details></body></html>",
+      "<details><summary>Details</summary>More information</details>",
     );
   });
 
-  it("passes summary with aria-label", () => {
+  it("reports a whitespace-only summary", () => {
+    expectViolations(summaryName, "<details><summary>   </summary>More information</details>", {
+      targets: ["summary"],
+    });
+  });
+
+  it("accepts a summary named by aria-label", () => {
+    expectNoViolations(summaryName, '<details><summary aria-label="Details"></summary></details>');
+  });
+
+  it("accepts a summary named by aria-labelledby", () => {
     expectNoViolations(
       summaryName,
-      "<html><body><details><summary aria-label='Show more'></summary>x</details></body></html>",
+      `<span id="label">Details</span>
+      <details><summary aria-labelledby="label"></summary></details>`,
     );
   });
 
-  it("passes summary with aria-labelledby to an existing id", () => {
-    expectNoViolations(
-      summaryName,
-      "<html><body><span id='n'>More</span><details><summary aria-labelledby='n'></summary>x</details></body></html>",
-    );
-  });
-
-  it("passes summary with img alt providing name", () => {
-    expectNoViolations(
-      summaryName,
-      "<html><body><details><summary><img src='x' alt='Info'></summary>x</details></body></html>",
-    );
-  });
-
-  it("ignores non-first summary children of details", () => {
-    expectNoViolations(
-      summaryName,
-      "<html><body><details><summary>First</summary><summary></summary>x</details></body></html>",
-    );
-  });
-
-  it("reports empty summary", () => {
+  it("reports a summary whose label reference is unresolved", () => {
     expectViolations(
       summaryName,
-      "<html><body><details><summary></summary>x</details></body></html>",
-      { count: 1, ruleId: RULE_ID },
+      '<details><summary aria-labelledby="label"></summary></details>',
+      {
+        targets: ["summary"],
+      },
     );
   });
 
-  it("reports summary containing only whitespace", () => {
-    expectViolations(
+  it("accepts a summary named by an image's alt text", () => {
+    expectNoViolations(
       summaryName,
-      "<html><body><details><summary>   </summary>x</details></body></html>",
-      { count: 1, ruleId: RULE_ID },
+      '<details><summary><img src="info.png" alt="Details"></summary></details>',
     );
   });
 
-  it("reports summary whose aria-labelledby points to a missing id", () => {
+  it("checks only the first summary in each disclosure", () => {
     expectViolations(
       summaryName,
-      "<html><body><details><summary aria-labelledby='missing'></summary>x</details></body></html>",
-      { count: 1, ruleId: RULE_ID },
+      `<details id="shipping"><summary>Shipping</summary><summary></summary></details>
+      <details id="returns"><summary></summary><summary>Returns</summary></details>`,
+      { targets: ["#returns > summary:first-child"] },
     );
   });
 });

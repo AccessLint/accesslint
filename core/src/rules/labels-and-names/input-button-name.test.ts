@@ -1,64 +1,67 @@
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { inputButtonName } from "./input-button-name";
 import { expectViolations, expectNoViolations } from "../../test-helpers";
 
 const RULE_ID = "labels-and-names/input-button-name";
 
 describe(RULE_ID, () => {
-  it("reports type=button with empty value", () => {
-    expectViolations(inputButtonName, '<input type="button" value="">', {
-      count: 1,
+  it("reports an input button without a value and suggests adding one", () => {
+    const [violation] = expectViolations(inputButtonName, '<input type="button">', {
+      targets: ["input"],
       ruleId: RULE_ID,
+      impact: "critical",
     });
+    expect(violation.fix).toMatchObject({ type: "add-attribute", attribute: "value" });
   });
 
-  it("reports type=button with no value attribute", () => {
-    expectViolations(inputButtonName, '<input type="button">', { count: 1, ruleId: RULE_ID });
+  it("accepts an input button with a visible value", () => {
+    expectNoViolations(inputButtonName, '<input type="button" value="Save">');
   });
 
-  it("reports type=submit with empty value (explicit attribute)", () => {
-    expectViolations(inputButtonName, '<input type="submit" value="">', {
-      count: 1,
-      ruleId: RULE_ID,
-    });
+  it("reports a button with an explicitly empty value", () => {
+    expectViolations(inputButtonName, '<input type="button" value="">', { targets: ["input"] });
   });
 
-  it("passes type=button with value", () => {
-    expectNoViolations(inputButtonName, '<input type="button" value="Click me">');
+  it("accepts an input button named by aria-label", () => {
+    expectNoViolations(inputButtonName, '<input type="button" aria-label="Save">');
   });
 
-  it("passes type=button with aria-label", () => {
-    expectNoViolations(inputButtonName, '<input type="button" aria-label="Click me">');
-  });
-
-  it("passes type=button with aria-labelledby", () => {
+  it("accepts an input button named by aria-labelledby", () => {
     expectNoViolations(
       inputButtonName,
-      '<span id="lbl">Click me</span><input type="button" aria-labelledby="lbl">',
+      '<span id="label">Save</span><input type="button" aria-labelledby="label">',
     );
   });
 
-  it("passes type=submit without value (browser default label)", () => {
+  it("accepts the default submit label when the value is absent", () => {
     expectNoViolations(inputButtonName, '<input type="submit">');
   });
 
-  it("passes type=reset without value (browser default label)", () => {
+  it("reports a submit input with an explicitly empty value", () => {
+    expectViolations(inputButtonName, '<input type="submit" value="">', { targets: ["input"] });
+  });
+
+  it("accepts the default reset label when the value is absent", () => {
     expectNoViolations(inputButtonName, '<input type="reset">');
   });
 
-  it("skips aria-hidden elements", () => {
+  it("reports a reset input with an explicitly empty value", () => {
+    expectViolations(inputButtonName, '<input type="reset" value="">', { targets: ["input"] });
+  });
+
+  it("ignores an input button hidden with aria-hidden", () => {
     expectNoViolations(inputButtonName, '<input type="button" aria-hidden="true">');
   });
 
-  it("skips elements inside aria-hidden ancestor", () => {
+  it("ignores an input button under a hidden ancestor", () => {
     expectNoViolations(inputButtonName, '<div aria-hidden="true"><input type="button"></div>');
   });
 
-  it("skips computed-hidden elements", () => {
-    expectNoViolations(inputButtonName, '<input type="button" style="display:none">');
+  it("ignores an input button hidden by CSS visibility", () => {
+    expectNoViolations(inputButtonName, '<input type="button" style="visibility:hidden">');
   });
 
-  it("does not report non-button input types", () => {
+  it("ignores text inputs", () => {
     expectNoViolations(inputButtonName, '<input type="text">');
   });
 });

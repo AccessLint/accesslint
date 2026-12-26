@@ -1,5 +1,5 @@
 import { describe, it } from "vitest";
-import { expectViolations, expectNoViolations } from "../../test-helpers";
+import { expectNoViolations, expectViolations } from "../../test-helpers";
 import { skipLink } from "./skip-link";
 
 const RULE_ID = "navigable/skip-link";
@@ -7,39 +7,35 @@ const RULE_ID = "navigable/skip-link";
 describe(RULE_ID, () => {
   // --- Pass cases ---
 
-  it("passes: skip link with valid target", () => {
+  it("accepts a skip link to an existing destination", () => {
     expectNoViolations(
       skipLink,
-      '<body><a href="#main">Skip to main content</a><main id="main">Content</main></body>',
+      '<a href="#routes">Skip to content</a><div id="routes">Routes</div>',
     );
   });
 
-  it("passes: non-skip anchor links with missing targets are ignored", () => {
-    expectNoViolations(
-      skipLink,
-      '<body><a href="#section1">Read more</a><a href="#section2">Details</a></body>',
-    );
+  it("ignores an ordinary fragment link with a missing destination", () => {
+    expectNoViolations(skipLink, '<a href="#routes">Read more</a><div>Routes</div>');
   });
 
-  it("passes: anchor with href='#' is skipped", () => {
-    expectNoViolations(skipLink, '<body><a href="#">Skip to main content</a></body>');
+  it("ignores a link to the top of the page", () => {
+    expectNoViolations(skipLink, '<a href="#">Skip to content</a><div>Routes</div>');
   });
 
   // --- Fail cases ---
 
-  it("fails: skip link pointing to nonexistent target", () => {
-    expectViolations(
-      skipLink,
-      '<body><a href="#main">Skip to main content</a><div>No main landmark</div></body>',
-      { count: 1, ruleId: RULE_ID, impact: "moderate", messageMatches: /#main/ },
-    );
+  it("reports the skip link and identifies its missing destination", () => {
+    expectViolations(skipLink, '<a href="#routes">Skip to content</a><div>Routes</div>', {
+      targets: ["a"],
+      ruleId: RULE_ID,
+      impact: "moderate",
+      messageMatches: /#routes/,
+    });
   });
 
-  it("fails: jump to content link with missing target", () => {
-    expectViolations(
-      skipLink,
-      '<body><a href="#content">Jump to content</a><div>Body text</div></body>',
-      { count: 1, ruleId: RULE_ID, messageMatches: /#content/ },
-    );
+  it("recognizes a jump link with a missing destination", () => {
+    expectViolations(skipLink, '<a href="#routes">Jump to content</a><div>Routes</div>', {
+      targets: ["a"],
+    });
   });
 });

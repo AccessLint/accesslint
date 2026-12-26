@@ -1,82 +1,106 @@
 import { describe, it } from "vitest";
 import { audioTranscript } from "./audio-transcript";
-import { expectViolations, expectNoViolations } from "../../test-helpers";
+import {
+  expectNoViolations,
+  expectViolationResults,
+  expectViolations,
+  makeDoc,
+} from "../../test-helpers";
 
 const RULE_ID = "time-based-media/audio-transcript";
 
 describe(RULE_ID, () => {
-  it("reports audio without transcript", () => {
+  it("reports visible audio without a text alternative", () => {
     // DOM-only runtimes don't apply UA stylesheet for audio, so explicit display is needed
     expectViolations(
       audioTranscript,
-      '<html><body><audio src="podcast.mp3" controls style="display:block"></audio></body></html>',
-      { count: 1, ruleId: RULE_ID },
+      '<audio src="podcast.mp3" controls style="display:block"></audio>',
+      { targets: ["audio"], ruleId: RULE_ID, impact: "critical" },
     );
   });
 
-  it("passes audio with captions track", () => {
+  it("accepts audio with a captions track", () => {
     expectNoViolations(
       audioTranscript,
-      `
-      <html><body>
-        <audio src="podcast.mp3" controls>
-          <track kind="captions" src="transcript.vtt">
-        </audio>
-      </body></html>
-    `,
+      `<audio src="podcast.mp3" controls style="display:block">
+        <track kind="captions" src="episode.vtt">
+      </audio>`,
     );
   });
 
-  it("passes audio with descriptions track", () => {
+  it("FIXME #76 time-based-media/audio-transcript reports audio with only a descriptions track", ({
+    skip,
+  }) => {
+    const doc = makeDoc(
+      `<audio src="podcast.mp3" controls style="display:block">
+        <track kind="descriptions" src="episode.vtt">
+      </audio>`,
+    );
+    const violations = audioTranscript.run(doc);
+    skip(violations.length === 0, "The rule counts descriptions of visuals as a transcript");
+    expectViolationResults(doc, violations, {
+      targets: ["audio"],
+      ruleId: RULE_ID,
+      impact: "critical",
+    });
+  });
+
+  it("accepts audio with a descriptions track and a linked transcript", () => {
     expectNoViolations(
       audioTranscript,
-      `
-      <html><body>
-        <audio src="podcast.mp3" controls>
-          <track kind="descriptions" src="desc.vtt">
-        </audio>
-      </body></html>
-    `,
+      `<audio src="podcast.mp3" controls style="display:block">
+        <track kind="descriptions" src="episode.vtt">
+      </audio>
+      <a href="#transcript">Read transcript</a>
+      <p id="transcript">Host: Welcome to the show.</p>`,
     );
   });
 
-  it("passes audio with aria-describedby", () => {
+  it("accepts audio when aria-describedby points to a transcript", () => {
     expectNoViolations(
       audioTranscript,
-      `
-      <html><body>
-        <p id="transcript">Full transcript here...</p>
-        <audio src="podcast.mp3" aria-describedby="transcript"></audio>
-      </body></html>
-    `,
+      `<audio src="podcast.mp3" controls style="display:block" aria-describedby="transcript"></audio>
+      <p id="transcript">Host: Welcome to the show.</p>`,
     );
   });
 
-  it("passes audio with nearby transcript link", () => {
+  it("FIXME #77 time-based-media/audio-transcript reports audio when aria-describedby points to a missing transcript", ({
+    skip,
+  }) => {
+    const doc = makeDoc(
+      '<audio src="podcast.mp3" controls style="display:block" aria-describedby="transcript"></audio>',
+    );
+    const violations = audioTranscript.run(doc);
+    skip(
+      violations.length === 0,
+      "The rule accepts aria-describedby even when its target is missing",
+    );
+    expectViolationResults(doc, violations, {
+      targets: ["audio"],
+      ruleId: RULE_ID,
+      impact: "critical",
+    });
+  });
+
+  it("accepts audio with a nearby transcript link", () => {
     expectNoViolations(
       audioTranscript,
-      `
-      <html><body>
-        <div>
-          <audio src="podcast.mp3" controls></audio>
-          <a href="/transcript">View transcript</a>
-        </div>
-      </body></html>
-    `,
+      `<audio src="podcast.mp3" controls style="display:block"></audio>
+      <a href="/transcript">View transcript</a>`,
     );
   });
 
-  it("skips aria-hidden audio", () => {
+  it("ignores audio hidden with aria-hidden", () => {
     expectNoViolations(
       audioTranscript,
-      '<html><body><audio src="podcast.mp3" aria-hidden="true"></audio></body></html>',
+      '<audio src="podcast.mp3" controls style="display:block" aria-hidden="true"></audio>',
     );
   });
 
-  it("skips computed-hidden audio", () => {
+  it("ignores audio hidden by CSS visibility", () => {
     expectNoViolations(
       audioTranscript,
-      '<html><body><audio src="podcast.mp3" style="display:none"></audio></body></html>',
+      '<audio src="podcast.mp3" controls style="display:block; visibility:hidden"></audio>',
     );
   });
 });

@@ -1,95 +1,48 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it } from "vitest";
 import { focusOrder } from "../rules/keyboard-accessible/focus-order";
 import { headingOrder } from "../rules/navigable/heading-order";
 import { region } from "../rules/landmarks/region";
 import { noDuplicateBanner } from "../rules/landmarks/no-duplicate-banner";
 import { bannerIsTopLevel } from "../rules/landmarks/banner-is-top-level";
-import { setContent, resetDocument } from "./vitest-browser-helpers";
+import { expectNoViolations, expectViolations } from "../test-helpers";
+import { setContent } from "./vitest-browser-helpers";
 
-afterEach(resetDocument);
-
-function popup(display: string): string {
-  return `
-    <style>.popup { display: ${display} }</style>
-    <main>
-      <h1>Marketing page</h1>
-      <h2>Features</h2>
-    </main>
-    <div class="popup">
-      <h4>Join the list</h4>
-      <div tabindex="0">Close</div>
-      <p>Sign up for weekly updates.</p>
-    </div>
-  `;
-}
-
-function wrappedPopup(display: string): string {
-  return `
-    <style>.popup { display: ${display} }</style>
-    <main>Content</main>
-    <div class="wrapper">
-      <div class="popup">
-        <p>Sign up for weekly updates.</p>
-      </div>
-    </div>
-  `;
-}
-
-function alternateHeader(display: string): string {
-  return `
-    <style>.mobile-header { display: ${display} }</style>
-    <header>Site header</header>
-    <header class="mobile-header">Mobile header</header>
-    <main>Content</main>
-  `;
-}
-
-const POPUP_RULES = [focusOrder, headingOrder, region];
-
-describe("content hidden by a stylesheet", () => {
-  it.each(POPUP_RULES)("$id ignores the subtree", (rule) => {
-    setContent(popup("none"));
-    expect(rule.run(document)).toHaveLength(0);
-  });
-
-  it("landmarks/region ignores a hidden popup inside a visible wrapper", () => {
-    setContent(wrappedPopup("none"));
-    expect(region.run(document)).toHaveLength(0);
-  });
-
-  it("landmarks/no-duplicate-banner ignores a hidden alternate header", () => {
-    setContent(alternateHeader("none"));
-    expect(noDuplicateBanner.run(document)).toHaveLength(0);
-  });
-
-  it("landmarks/banner-is-top-level ignores a nested banner in the subtree", () => {
+describe("keyboard-accessible/focus-order", () => {
+  it("ignores a tab stop inside a hidden popup", () => {
     setContent(`
-      <style>.popup { display: none }</style>
-      <main>
-        <div class="popup"><div role="banner">Popup header</div></div>
-      </main>
+      <style>.popup { display:none }</style>
+      <div class="popup"><div tabindex="0">Close</div></div>
     `);
-    expect(bannerIsTopLevel.run(document)).toHaveLength(0);
+    expectNoViolations(focusOrder, document);
+  });
+
+  it("reports the tab stop when the popup is shown", () => {
+    setContent(`
+      <style>.popup { display:block }</style>
+      <div class="popup"><div tabindex="0">Close</div></div>
+    `);
+    expectViolations(focusOrder, document, { targets: ['[tabindex="0"]'] });
   });
 });
 
-describe("visible content is still reported under a real cascade", () => {
-  it.each(POPUP_RULES)("$id reports the same markup once shown", (rule) => {
-    setContent(popup("block"));
-    expect(rule.run(document)).toHaveLength(1);
+describe("navigable/heading-order", () => {
+  it("ignores a skipped heading level inside a hidden popup", () => {
+    setContent(`
+      <style>.popup { display:none }</style>
+      <h1>Routes</h1><div class="popup"><h3>Join the list</h3></div>
+    `);
+    expectNoViolations(headingOrder, document);
   });
 
-  it("landmarks/region reports a shown popup inside a visible wrapper", () => {
-    setContent(wrappedPopup("block"));
-    expect(region.run(document)).toHaveLength(1);
+  it("reports the skipped heading level when the popup is shown", () => {
+    setContent(`
+      <style>.popup { display:block }</style>
+      <h1>Routes</h1><div class="popup"><h3>Join the list</h3></div>
+    `);
+    expectViolations(headingOrder, document, { targets: ["h3"] });
   });
 
-  it("landmarks/no-duplicate-banner reports a shown alternate header", () => {
-    setContent(alternateHeader("block"));
-    expect(noDuplicateBanner.run(document)).toHaveLength(1);
-  });
-
-  it("still reports sr-only content, which screen readers do expose", () => {
+  it("reports a skipped level on a screen-reader-only heading", () => {
     setContent(`
       <style>
         .sr-only {
@@ -100,11 +53,80 @@ describe("visible content is still reported under a real cascade", () => {
           clip: rect(0 0 0 0);
         }
       </style>
-      <main>
-        <h1>Page</h1>
-        <h3 class="sr-only">Skipped level</h3>
-      </main>
+      <h1>Routes</h1><h3 class="sr-only">Join the list</h3>
     `);
-    expect(headingOrder.run(document)).toHaveLength(1);
+    expectViolations(headingOrder, document, { targets: ["h3"] });
+  });
+});
+
+describe("landmarks/region", () => {
+  it("ignores a hidden popup outside main", () => {
+    setContent(`
+      <style>.popup { display:none }</style>
+      <main>Routes</main><div class="popup">Sign up for updates</div>
+    `);
+    expectNoViolations(region, document);
+  });
+
+  it("reports the popup outside main when shown", () => {
+    setContent(`
+      <style>.popup { display:block }</style>
+      <main>Routes</main><div class="popup">Sign up for updates</div>
+    `);
+    expectViolations(region, document, { targets: [".popup"] });
+  });
+
+  it("ignores a visible wrapper whose only content is hidden", () => {
+    setContent(`
+      <style>.popup { display:none }</style>
+      <main>Routes</main>
+      <div class="wrapper"><div class="popup">Sign up for updates</div></div>
+    `);
+    expectNoViolations(region, document);
+  });
+
+  it("reports the wrapper when its content is shown", () => {
+    setContent(`
+      <style>.popup { display:block }</style>
+      <main>Routes</main>
+      <div class="wrapper"><div class="popup">Sign up for updates</div></div>
+    `);
+    expectViolations(region, document, { targets: [".wrapper"] });
+  });
+});
+
+describe("landmarks/no-duplicate-banner", () => {
+  it("ignores a hidden alternate header", () => {
+    setContent(`
+      <style>.mobile-header { display:none }</style>
+      <header>Site header</header><header class="mobile-header">Mobile header</header>
+    `);
+    expectNoViolations(noDuplicateBanner, document);
+  });
+
+  it("reports the alternate header when both headers are shown", () => {
+    setContent(`
+      <style>.mobile-header { display:block }</style>
+      <header>Site header</header><header class="mobile-header">Mobile header</header>
+    `);
+    expectViolations(noDuplicateBanner, document, { targets: [".mobile-header"] });
+  });
+});
+
+describe("landmarks/banner-is-top-level", () => {
+  it("ignores a nested banner inside a hidden popup", () => {
+    setContent(`
+      <style>.popup { display:none }</style>
+      <main><div class="popup"><div role="banner">Popup header</div></div></main>
+    `);
+    expectNoViolations(bannerIsTopLevel, document);
+  });
+
+  it("reports the nested banner when the popup is shown", () => {
+    setContent(`
+      <style>.popup { display:block }</style>
+      <main><div class="popup"><div role="banner">Popup header</div></div></main>
+    `);
+    expectViolations(bannerIsTopLevel, document, { targets: ['[role="banner"]'] });
   });
 });

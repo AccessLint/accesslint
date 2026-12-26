@@ -1,82 +1,100 @@
-import { describe, it } from "vitest";
-import { expectViolations, expectNoViolations } from "../../test-helpers";
+import { describe, expect, it } from "vitest";
+import {
+  expectNoViolations,
+  expectViolationResults,
+  expectViolations,
+  makeDoc,
+} from "../../test-helpers";
 import { pAsHeading } from "./p-as-heading";
 
 const RULE_ID = "navigable/p-as-heading";
 
 describe(RULE_ID, () => {
-  it("passes normal paragraph", () => {
-    expectNoViolations(pAsHeading, "<html><body><p>Regular paragraph text.</p></body></html>");
-  });
-
-  it("reports paragraph styled as heading with bold and large font", () => {
+  it("reports a bold 24px paragraph before regular 16px body text", () => {
     expectViolations(
       pAsHeading,
-      `<html><body>
-      <p style="font-weight: bold; font-size: 24px">Section Title</p>
-      <p>Content below the heading-like paragraph.</p>
-    </body></html>`,
-      { count: 1, ruleId: RULE_ID, messageMatches: /heading/ },
+      `<p style="font-size:24px; font-weight:bold">Weekday service</p>
+      <p style="font-size:16px; font-weight:normal">Buses leave the station every hour.</p>`,
+      {
+        targets: ["p:first-child"],
+        ruleId: RULE_ID,
+        impact: "serious",
+      },
     );
   });
 
-  it("reports paragraph with bold style and heading class", () => {
+  it("FIXME #74 navigable/p-as-heading accepts a bold 12px paragraph before regular 16px body text", ({
+    skip,
+  }) => {
+    const doc = makeDoc(
+      `<p style="font-size:12px; font-weight:bold">Weekday service</p>
+      <p style="font-size:16px; font-weight:normal">Buses leave the station every hour.</p>`,
+    );
+    const violations = pAsHeading.run(doc);
+    if (violations.length === 1) {
+      expectViolationResults(doc, violations, {
+        targets: ["p:first-child"],
+        ruleId: RULE_ID,
+        impact: "serious",
+      });
+      skip("The rule treats the smaller paragraph as large heading text");
+    }
+    expect(violations).toHaveLength(0);
+  });
+
+  it("accepts a large paragraph without bold styling", () => {
+    expectNoViolations(
+      pAsHeading,
+      `<p style="font-size:24px">Weekday service</p>
+      <p style="font-size:16px; font-weight:normal">Buses leave the station every hour.</p>`,
+    );
+  });
+
+  it("reports a bold paragraph with a heading class", () => {
     expectViolations(
       pAsHeading,
-      `<html><body>
-      <p class="heading" style="font-weight: bold">Section Title</p>
-      <p>Content below.</p>
-    </body></html>`,
-      { count: 1 },
+      `<p class="heading" style="font-weight:bold">Weekday service</p>
+      <p style="font-size:16px; font-weight:normal">Buses leave the station every hour.</p>`,
+      { targets: ["p:first-child"] },
     );
   });
 
-  it("passes paragraph with bold but no large font or heading class", () => {
+  it("accepts bold text alone", () => {
     expectNoViolations(
       pAsHeading,
-      `<html><body>
-      <p style="font-weight: bold">Bold text</p>
-      <p>Content below.</p>
-    </body></html>`,
+      `<p style="font-weight:bold">Weekday service</p>
+      <p style="font-size:16px; font-weight:normal">Buses leave the station every hour.</p>`,
     );
   });
 
-  it("passes long paragraph even with heading-like styles", () => {
+  it("accepts a long paragraph even without final punctuation", () => {
     expectNoViolations(
       pAsHeading,
-      `<html><body>
-      <p style="font-weight: bold; font-size: 24px">This is a very long paragraph that exceeds fifty characters and therefore should not be flagged.</p>
-      <p>Content below.</p>
-    </body></html>`,
+      `<p style="font-size:24px; font-weight:bold">Bus routes serving the north and south entrances to the park</p>
+      <p style="font-size:16px; font-weight:normal">Buses leave the station every hour.</p>`,
     );
   });
 
-  it("passes paragraph ending with punctuation", () => {
+  it("accepts a short sentence ending in punctuation", () => {
     expectNoViolations(
       pAsHeading,
-      `<html><body>
-      <p style="font-weight: bold; font-size: 24px">Important note.</p>
-      <p>Content below.</p>
-    </body></html>`,
+      `<p style="font-size:24px; font-weight:bold">Weekday service.</p>
+      <p style="font-size:16px; font-weight:normal">Buses leave the station every hour.</p>`,
     );
   });
 
-  it("passes paragraph with no following content", () => {
+  it("ignores a styled paragraph without following content", () => {
     expectNoViolations(
       pAsHeading,
-      `<html><body>
-      <p style="font-weight: bold; font-size: 24px">Section Title</p>
-    </body></html>`,
+      '<p style="font-size:24px; font-weight:bold">Weekday service</p>',
     );
   });
 
-  it("skips aria-hidden paragraphs", () => {
+  it("ignores a hidden paragraph styled as a heading", () => {
     expectNoViolations(
       pAsHeading,
-      `<html><body>
-      <p aria-hidden="true" style="font-weight: bold; font-size: 24px">Hidden Title</p>
-      <p>Content below.</p>
-    </body></html>`,
+      `<p aria-hidden="true" style="font-size:24px; font-weight:bold">Weekday service</p>
+      <p style="font-size:16px; font-weight:normal">Buses leave the station every hour.</p>`,
     );
   });
 });

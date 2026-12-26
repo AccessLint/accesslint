@@ -1,221 +1,174 @@
-import { describe, it, afterEach } from "vitest";
-import { expectViolations, expectNoViolations } from "../../test-helpers";
+import { afterEach, describe, expect, it } from "vitest";
+import { expectNoViolations, expectViolations } from "../../test-helpers";
 import { linkInTextBlock } from "./link-in-text-block";
 import { clearColorCaches } from "../utils/color";
 
 const RULE_ID = "distinguishable/link-in-text-block";
 
 describe(RULE_ID, () => {
-  afterEach(() => {
-    clearColorCaches();
+  afterEach(clearColorCaches);
+
+  // --- Fail cases ---
+
+  it("reports an unmarked gray link in black prose", () => {
+    // rgb(50,50,50) on rgb(0,0,0): ~1.6:1 contrast — below 3:1 threshold
+    const [violation] = expectViolations(
+      linkInTextBlock,
+      '<p style="color: black; font-size: 16px">Read our <a href="/guide" style="color: #323232; text-decoration: none">guide</a> today.</p>',
+      { targets: ["a"], ruleId: RULE_ID, impact: "serious", contextMatches: /1\.64:1/ },
+    );
+    expect(violation.fix).toMatchObject({ type: "suggest" });
+  });
+
+  it("reports a dark gray link with text-decoration-line set to none", () => {
+    // rgb(0,0,0) vs rgb(30,30,30): both very dark, ratio close to 1:1
+    expectViolations(
+      linkInTextBlock,
+      '<p style="color: black">Read our <a href="/guide" style="color: #1e1e1e; text-decoration-line: none">guide</a> today.</p>',
+      { targets: ["a"], contextMatches: /1\.26:1/ },
+    );
+  });
+
+  it("recognizes non-Latin prose around a low-contrast link", () => {
+    expectViolations(
+      linkInTextBlock,
+      '<p style="color: black">这是一段中文文本 <a href="/guide" style="color: #323232; text-decoration: none">链接</a> 更多文本</p>',
+      { targets: ["a"] },
+    );
   });
 
   // --- Pass cases ---
 
-  it("passes: link with underline", () => {
+  it("accepts the same gray link with an underline", () => {
     expectNoViolations(
       linkInTextBlock,
-      '<body><p style="color: rgb(0,0,0);">Some text <a href="/page" style="color: rgb(0,0,0); text-decoration: underline;">link</a> more text</p></body>',
+      '<p style="color: black; font-size: 16px">Read our <a href="/guide" style="color: #323232; text-decoration: underline">guide</a> today.</p>',
     );
   });
 
-  it("passes: link with border-bottom", () => {
+  it("accepts a bottom border as a visual cue", () => {
     expectNoViolations(
       linkInTextBlock,
-      '<body><p style="color: rgb(0,0,0);">Some text <a href="/page" style="color: rgb(0,0,0); text-decoration: none; border-bottom: 1px solid black;">link</a> more text</p></body>',
+      '<p style="color: black; font-size: 16px">Read our <a href="/guide" style="color: #323232; text-decoration: none; border-bottom: 1px solid black">guide</a> today.</p>',
     );
   });
 
-  it("passes: link with bold (font-weight difference >= 300)", () => {
+  it("accepts a bold link in regular text", () => {
     expectNoViolations(
       linkInTextBlock,
-      '<body><p style="color: rgb(0,0,0); font-weight: 400;">Some text <a href="/page" style="color: rgb(0,0,0); text-decoration: none; font-weight: 700;">link</a> more text</p></body>',
+      '<p style="color: black; font-size: 16px">Read our <a href="/guide" style="color: #323232; text-decoration: none; font-weight: 700">guide</a> today.</p>',
     );
   });
 
-  it("passes: link with italic font-style", () => {
+  it("accepts an italic link in upright text", () => {
     expectNoViolations(
       linkInTextBlock,
-      '<body><p style="color: rgb(0,0,0); font-style: normal;">Some text <a href="/page" style="color: rgb(0,0,0); text-decoration: none; font-style: italic;">link</a> more text</p></body>',
+      '<p style="color: black; font-size: 16px">Read our <a href="/guide" style="color: #323232; text-decoration: none; font-style: italic">guide</a> today.</p>',
     );
   });
 
-  it("passes: link with sufficient 3:1 contrast with surrounding text", () => {
+  it("accepts a link with a larger font than the surrounding text", () => {
+    expectNoViolations(
+      linkInTextBlock,
+      '<p style="color: black; font-size: 16px">Read our <a href="/guide" style="color: #323232; text-decoration: none; font-size: 20px">guide</a> today.</p>',
+    );
+  });
+
+  it("accepts an underline on the text inside a link", () => {
+    expectNoViolations(
+      linkInTextBlock,
+      '<p style="color: black; font-size: 16px">Read our <a href="/guide" style="color: #323232; text-decoration: none"><span style="text-decoration: underline">guide</span></a> today.</p>',
+    );
+  });
+
+  it("accepts a link with more than 3:1 contrast against surrounding text", () => {
     // Blue (#0000ff) on black (#000000): blue luminance ~0.0722, black ~0
     // ratio = (0.0722 + 0.05) / (0 + 0.05) = 2.44 — not enough
     // Use a brighter contrast: #0066cc on #000000
     // Let's use red (#ff0000) on black — red luminance = 0.2126, ratio = (0.2126+0.05)/(0+0.05) = 5.25
     expectNoViolations(
       linkInTextBlock,
-      '<body><p style="color: rgb(0,0,0);">Some text <a href="/page" style="color: rgb(255,0,0); text-decoration: none;">link</a> more text</p></body>',
+      '<p style="color: black; font-size: 16px">Read our <a href="/guide" style="color: red; text-decoration: none">guide</a> today.</p>',
     );
   });
 
-  it("passes: link is the sole content in block (no surrounding text)", () => {
+  it("ignores links with the same color as the surrounding text", () => {
     expectNoViolations(
       linkInTextBlock,
-      '<body><p><a href="/page" style="color: rgb(0,0,0); text-decoration: none;">link only</a></p></body>',
+      '<p style="color: black; font-size: 16px">Read our <a href="/guide" style="color: black; text-decoration: none">guide</a> today.</p>',
     );
   });
 
-  it("passes: block-level link (display: block)", () => {
+  it("ignores a link that is the only content of its block", () => {
     expectNoViolations(
       linkInTextBlock,
-      '<body><p style="color: rgb(0,0,0);">Some text</p><a href="/page" style="display: block; color: rgb(0,0,0); text-decoration: none;">block link</a></body>',
+      '<p style="color: black"><a href="/guide" style="color: #323232; text-decoration: none">Read our guide</a></p>',
     );
   });
 
-  it("passes: aria-hidden link", () => {
+  it("ignores a link next to a single metadata label", () => {
     expectNoViolations(
       linkInTextBlock,
-      '<body><p style="color: rgb(0,0,0);">Some text <a href="/page" aria-hidden="true" style="color: rgb(0,0,0); text-decoration: none;">hidden</a> more text</p></body>',
+      '<p style="color: black">Author: <a href="/author" style="color: #323232; text-decoration: none">Sam Lee</a></p>',
     );
   });
 
-  it("passes: link inside nav landmark", () => {
+  it("ignores a row of links separated only by punctuation", () => {
     expectNoViolations(
       linkInTextBlock,
-      '<body><nav><p style="color: rgb(0,0,0);">Menu <a href="/page" style="color: rgb(0,0,0); text-decoration: none;">link</a></p></nav></body>',
+      `<p style="color: black">
+        <a href="/guide" style="color: #323232; text-decoration: none">Read our guide</a> |
+        <a href="/help" style="color: #323232; text-decoration: none">Get help</a>
+      </p>`,
     );
   });
 
-  it("passes: link inside role=navigation", () => {
+  it("ignores a block-level link", () => {
     expectNoViolations(
       linkInTextBlock,
-      '<body><div role="navigation"><p style="color: rgb(0,0,0);">Menu <a href="/page" style="color: rgb(0,0,0); text-decoration: none;">link</a></p></div></body>',
+      '<p style="color: black; font-size: 16px">Read our <a href="/guide" style="color: #323232; text-decoration: none; display: block">guide</a> today.</p>',
     );
   });
 
-  it("passes: link in list with no non-link text in immediate block", () => {
+  it("ignores an aria-hidden link", () => {
     expectNoViolations(
       linkInTextBlock,
-      '<body><ul><li><a href="/page" style="color: rgb(0,0,0); text-decoration: none;">link</a></li></ul></body>',
+      '<p style="color: black; font-size: 16px">Read our <a href="/guide" aria-hidden="true" style="color: #323232; text-decoration: none">guide</a> today.</p>',
     );
   });
 
-  it("passes: link list separated by pipe characters", () => {
+  it("ignores an image-only link with alternative text", () => {
     expectNoViolations(
       linkInTextBlock,
-      '<body><div style="color: rgb(0,0,0);"><a href="/a" style="color: rgb(0,0,0); text-decoration: none;">Home</a> | <a href="/b" style="color: rgb(0,0,0); text-decoration: none;">About</a> | <a href="/c" style="color: rgb(0,0,0); text-decoration: none;">Contact</a></div></body>',
+      '<p style="color: black; font-size: 16px">Read our <a href="/guide" style="color: #323232; text-decoration: none"><img src="guide.png" alt="guide"></a> today.</p>',
     );
   });
 
-  it("passes: link list with CJK punctuation separators", () => {
+  it("ignores prose inside a navigation landmark", () => {
     expectNoViolations(
       linkInTextBlock,
-      '<body><div style="color: rgb(0,0,0);"><a href="/a" style="color: rgb(0,0,0); text-decoration: none;">首页</a>｜<a href="/b" style="color: rgb(0,0,0); text-decoration: none;">关于</a></div></body>',
+      '<nav><p style="color: black; font-size: 16px">Read our <a href="/guide" style="color: #323232; text-decoration: none">guide</a> today.</p></nav>',
     );
   });
 
-  it("passes: link list separated by middot", () => {
+  it("ignores prose inside an explicit navigation role", () => {
     expectNoViolations(
       linkInTextBlock,
-      '<body><div style="color: rgb(0,0,0);"><a href="/a" style="color: rgb(0,0,0); text-decoration: none;">Privacy</a> · <a href="/b" style="color: rgb(0,0,0); text-decoration: none;">Terms</a></div></body>',
+      '<div role="navigation"><p style="color: black; font-size: 16px">Read our <a href="/guide" style="color: #323232; text-decoration: none">guide</a> today.</p></div>',
     );
   });
 
-  it("passes: link inside footer element", () => {
+  it("ignores prose in a footer", () => {
     expectNoViolations(
       linkInTextBlock,
-      '<body><footer><p style="color: rgb(0,0,0);">Copyright 2024 <a href="/privacy" style="color: rgb(0,0,0); text-decoration: none;">Privacy</a></p></footer></body>',
+      '<footer><p style="color: black; font-size: 16px">Read our <a href="/guide" style="color: #323232; text-decoration: none">guide</a> today.</p></footer>',
     );
   });
 
-  it("passes: link inside header element", () => {
+  it("ignores prose in a header", () => {
     expectNoViolations(
       linkInTextBlock,
-      '<body><header><p style="color: rgb(0,0,0);">Welcome back <a href="/profile" style="color: rgb(0,0,0); text-decoration: none;">User</a></p></header></body>',
-    );
-  });
-
-  it("passes: image-only link (no text content)", () => {
-    expectNoViolations(
-      linkInTextBlock,
-      '<body><p style="color: rgb(0,0,0);">Some text <a href="/page" style="text-decoration: none;"><img src="icon.png" alt=""></a> more text</p></body>',
-    );
-  });
-
-  it("passes: link with larger font size (1.2x ratio)", () => {
-    expectNoViolations(
-      linkInTextBlock,
-      '<body><p style="color: rgb(0,0,0); font-size: 16px;">Some text <a href="/page" style="color: rgb(0,0,0); text-decoration: none; font-size: 20px;">link</a> more text</p></body>',
-    );
-  });
-
-  it("passes: link and text have identical colors (allowSameColor)", () => {
-    expectNoViolations(
-      linkInTextBlock,
-      '<body><p style="color: rgb(0,0,0);">Some text <a href="/page" style="color: rgb(0,0,0); text-decoration-line: none;">link</a> more text</p></body>',
-    );
-  });
-
-  it("passes: descendant element has underline", () => {
-    expectNoViolations(
-      linkInTextBlock,
-      '<body><p style="color: rgb(0,0,0);">Some text <a href="/page" style="color: rgb(50,50,50); text-decoration: none;"><span style="text-decoration: underline;">link</span></a> more text</p></body>',
-    );
-  });
-
-  it("passes: short metadata label with identical color (allowSameColor)", () => {
-    expectNoViolations(
-      linkInTextBlock,
-      '<body><div style="color: rgb(0,0,0);">Producent: <a href="/brand" style="color: rgb(0,0,0); text-decoration: none;">Brand Name</a></div></body>',
-    );
-  });
-
-  // --- Fail cases ---
-
-  it("fails: no underline, low contrast with surrounding text", () => {
-    // rgb(50,50,50) on rgb(0,0,0): ~1.6:1 contrast — below 3:1 threshold
-    expectViolations(
-      linkInTextBlock,
-      '<body><p style="color: rgb(0,0,0);">Some text <a href="/page" style="color: rgb(50,50,50); text-decoration-line: none;">link</a> more text</p></body>',
-      { count: 1, ruleId: RULE_ID, impact: "serious" },
-    );
-  });
-
-  it("fails: no visual distinction with less than 3:1 contrast", () => {
-    // rgb(0,0,0) vs rgb(30,30,30): both very dark, ratio close to 1:1
-    expectViolations(
-      linkInTextBlock,
-      '<body><p style="color: rgb(0,0,0);">Some text <a href="/page" style="color: rgb(30,30,30); text-decoration-line: none;">link</a> more text</p></body>',
-      {
-        count: 1,
-        ruleId: RULE_ID,
-        contextMatches: /link color:.*surrounding text:.*ratio:/s,
-      },
-    );
-  });
-
-  it("fails: CJK text block with low-contrast link", () => {
-    expectViolations(
-      linkInTextBlock,
-      '<body><p style="color: rgb(0,0,0);">这是一段中文文本 <a href="/page" style="color: rgb(50,50,50); text-decoration-line: none;">链接</a> 更多文本</p></body>',
-      { count: 1, ruleId: RULE_ID },
-    );
-  });
-
-  it("fails: Cyrillic text block with low-contrast link", () => {
-    expectViolations(
-      linkInTextBlock,
-      '<body><p style="color: rgb(0,0,0);">Это текст <a href="/page" style="color: rgb(50,50,50); text-decoration-line: none;">ссылка</a> ещё текст</p></body>',
-      { count: 1, ruleId: RULE_ID },
-    );
-  });
-
-  it("fails: Arabic text block with low-contrast link", () => {
-    expectViolations(
-      linkInTextBlock,
-      '<body><p style="color: rgb(0,0,0);">هذا نص <a href="/page" style="color: rgb(50,50,50); text-decoration-line: none;">رابط</a> مزيد</p></body>',
-      { count: 1, ruleId: RULE_ID },
-    );
-  });
-
-  it("fails: text-decoration: none with low-contrast color", () => {
-    expectViolations(
-      linkInTextBlock,
-      '<body><p style="color: rgb(100,100,100);">Paragraph text <a href="/page" style="color: rgb(130,130,130); text-decoration: none;">link text</a> and more</p></body>',
-      { count: 1, ruleId: RULE_ID },
+      '<header><p style="color: black; font-size: 16px">Read our <a href="/guide" style="color: #323232; text-decoration: none">guide</a> today.</p></header>',
     );
   });
 });

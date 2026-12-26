@@ -1,50 +1,38 @@
 import { describe, it } from "vitest";
-import { expectViolations, expectNoViolations } from "../../test-helpers";
+import { expectNoViolations, expectViolations } from "../../test-helpers";
 import { landmarkUnique } from "./landmark-unique";
 
 const RULE_ID = "landmarks/landmark-unique";
 
 describe(RULE_ID, () => {
-  it("passes with uniquely labeled navs", () => {
+  it("reports the second navigation landmark with the same label", () => {
+    expectViolations(
+      landmarkUnique,
+      '<nav aria-label="Routes">Bus</nav><nav aria-label="Routes">Rail</nav>',
+      {
+        targets: ["nav:nth-of-type(2)"],
+        ruleId: RULE_ID,
+        impact: "moderate",
+        messageMatches: /routes/i,
+      },
+    );
+  });
+
+  it("accepts distinctly named navigation landmarks", () => {
     expectNoViolations(
       landmarkUnique,
-      `
-      <html><body>
-        <nav aria-label="Main">Links</nav>
-        <nav aria-label="Footer">More links</nav>
-      </body></html>
-    `,
+      '<nav aria-label="Routes">Bus</nav><nav aria-label="Timetables">Rail</nav>',
     );
   });
 
-  it("reports duplicate nav labels", () => {
-    expectViolations(
-      landmarkUnique,
-      `
-      <html><body>
-        <nav aria-label="Navigation">Links</nav>
-        <nav aria-label="Navigation">More links</nav>
-      </body></html>
-    `,
-      { count: 1, ruleId: RULE_ID },
-    );
-  });
-
-  it("reports navs with same text content", () => {
+  it("reports the second unlabelled navigation landmark with identical content", () => {
     // Navs with same text content are considered duplicates
-    expectViolations(
-      landmarkUnique,
-      `
-      <html><body>
-        <nav>Links</nav>
-        <nav>Links</nav>
-      </body></html>
-    `,
-      { count: 1, ruleId: RULE_ID },
-    );
+    expectViolations(landmarkUnique, "<nav>Links</nav><nav>Links</nav>", {
+      targets: ["nav:nth-of-type(2)"],
+    });
   });
 
-  it("passes with single nav", () => {
-    expectNoViolations(landmarkUnique, "<html><body><nav>Links</nav></body></html>");
+  it("accepts a single unlabelled navigation landmark", () => {
+    expectNoViolations(landmarkUnique, "<nav>Links</nav>");
   });
 });

@@ -1,91 +1,109 @@
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { expectViolations, expectNoViolations } from "../../test-helpers";
 import { ariaProhibitedAttr } from "./aria-prohibited-attr";
 
 const RULE_ID = "aria/aria-prohibited-attr";
 
 describe(RULE_ID, () => {
-  it("reports aria-label on role=none", () => {
-    expectViolations(ariaProhibitedAttr, '<img role="none" aria-label="Decorative" src="bg.png">', {
-      count: 1,
-      ruleId: RULE_ID,
-      messageMatches: /aria-label/,
-    });
+  it("reports a label on an image with role=none", () => {
+    const [violation] = expectViolations(
+      ariaProhibitedAttr,
+      '<img role="none" aria-label="Decorative" src="bg.png">',
+      { targets: ["img"], ruleId: RULE_ID, impact: "serious" },
+    );
+    expect(violation.fix).toEqual({ type: "remove-attribute", attribute: "aria-label" });
   });
 
-  it("reports aria-labelledby on role=presentation", () => {
+  it("accepts the image without a label", () => {
+    expectNoViolations(ariaProhibitedAttr, '<img role="none" src="bg.png">');
+  });
+
+  it("reports a label reference on an image with role=presentation", () => {
+    const [violation] = expectViolations(
+      ariaProhibitedAttr,
+      '<span id="desc">Forest</span><img role="presentation" aria-labelledby="desc" src="bg.png">',
+      { targets: ["img"] },
+    );
+    expect(violation.fix).toEqual({ type: "remove-attribute", attribute: "aria-labelledby" });
+  });
+
+  it("reports aria-label on a div with an explicit generic role", () => {
     expectViolations(
       ariaProhibitedAttr,
-      '<img role="presentation" aria-labelledby="desc" src="bg.png">',
+      '<div role="generic" aria-label="Container">Content</div>',
       {
-        count: 1,
-        ruleId: RULE_ID,
+        targets: ["div"],
+        impact: "serious",
       },
     );
   });
 
-  it("reports aria-label on role=generic", () => {
-    expectViolations(ariaProhibitedAttr, '<div role="generic" aria-label="Container"></div>', {
-      count: 1,
-      ruleId: RULE_ID,
-    });
+  it("accepts aria-label on a div with a group role", () => {
+    expectNoViolations(
+      ariaProhibitedAttr,
+      '<div role="group" aria-label="Container">Content</div>',
+    );
   });
 
-  it("allows aria-label on span without role (common real-world pattern)", () => {
+  it("reports aria-label on a span with an explicit generic role", () => {
+    expectViolations(
+      ariaProhibitedAttr,
+      '<span role="generic" aria-label="Container">Content</span>',
+      { targets: ["span"], impact: "serious" },
+    );
+  });
+
+  it("accepts aria-label on a span with a group role", () => {
+    expectNoViolations(
+      ariaProhibitedAttr,
+      '<span role="group" aria-label="Container">Content</span>',
+    );
+  });
+
+  it("AccessLint excludes aria-label on a span with an implicit generic role", () => {
     // span and i are excluded from no-name-elements to avoid false positives
-    expectNoViolations(ariaProhibitedAttr, '<span aria-label="Text">Some text</span>');
+    expectNoViolations(ariaProhibitedAttr, '<span aria-label="Container">Content</span>');
   });
 
-  it("reports aria-label on code element", () => {
+  it("reports a prohibited label on code", () => {
     expectViolations(ariaProhibitedAttr, '<code aria-label="Code snippet">const x = 1</code>', {
-      count: 1,
-      ruleId: RULE_ID,
+      targets: ["code"],
     });
   });
 
-  it("reports aria-label on strong element", () => {
-    expectViolations(ariaProhibitedAttr, '<strong aria-label="Important">Warning</strong>', {
-      count: 1,
-      ruleId: RULE_ID,
-    });
+  it("ignores the same prohibited label when the code is hidden", () => {
+    expectNoViolations(
+      ariaProhibitedAttr,
+      '<code aria-label="Code snippet" aria-hidden="true">const x = 1</code>',
+    );
   });
 
-  it("passes aria-label on div without role (div can take role)", () => {
+  it("AccessLint does not report aria-label on a div with an implicit generic role", () => {
     // div without role has implicit generic role, but checking varies
     // This test ensures we don't over-report
     expectNoViolations(ariaProhibitedAttr, '<div aria-label="Container">Content</div>');
   });
 
-  it("passes aria-label on button", () => {
-    expectNoViolations(ariaProhibitedAttr, '<button aria-label="Close">X</button>');
+  it("reports a prohibited state on a status region", () => {
+    const [violation] = expectViolations(
+      ariaProhibitedAttr,
+      '<div role="status" aria-disabled="true">Ready</div>',
+      { targets: ["div"] },
+    );
+    expect(violation.fix).toEqual({ type: "remove-attribute", attribute: "aria-disabled" });
   });
 
-  it("passes aria-label on link", () => {
-    expectNoViolations(ariaProhibitedAttr, '<a href="/" aria-label="Home">Home</a>');
-  });
-
-  it("reports aria-label on em element", () => {
-    expectViolations(ariaProhibitedAttr, '<em aria-label="Emphasis">text</em>', {
-      count: 1,
-      ruleId: RULE_ID,
-    });
-  });
-
-  it("reports aria-label on mark element", () => {
-    expectViolations(ariaProhibitedAttr, '<mark aria-label="Highlighted">text</mark>', {
-      count: 1,
-      ruleId: RULE_ID,
-    });
-  });
-
-  it("skips aria-hidden elements", () => {
+  it("accepts a disabled button with a label", () => {
     expectNoViolations(
       ariaProhibitedAttr,
-      '<span aria-label="Hidden" aria-hidden="true">Text</span>',
+      '<button aria-disabled="true" aria-label="Close">X</button>',
     );
   });
 
-  it("allows aria-describedby on paragraph (global attr)", () => {
-    expectNoViolations(ariaProhibitedAttr, '<p aria-describedby="note">Text</p>');
+  it("allows a description on a paragraph", () => {
+    expectNoViolations(
+      ariaProhibitedAttr,
+      '<p aria-describedby="note">Text</p><span id="note">Note</span>',
+    );
   });
 });

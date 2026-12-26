@@ -1,40 +1,36 @@
-import { describe, it, expect } from "vitest";
-import { expectViolations, expectNoViolations } from "../../test-helpers";
+import { describe, expect, it } from "vitest";
+import { expectNoViolations, expectViolations, makeDoc } from "../../test-helpers";
 import { definitionList } from "./definition-list";
 
 const RULE_ID = "adaptable/definition-list";
 
 describe(RULE_ID, () => {
-  it("passes valid dl", () => {
-    expectNoViolations(definitionList, "<html><body><dl><dt>T</dt><dd>D</dd></dl></body></html>");
-  });
-
-  it("reports invalid child in dl", () => {
-    expectViolations(definitionList, "<html><body><dl><p>Bad</p></dl></body></html>", {
-      count: 1,
+  it("reports the description list containing a paragraph and names the invalid child", () => {
+    const doc = makeDoc(
+      `<dl><div><dt>Duration</dt><dd>30 min</dd></div></dl>
+      <dl id="distance"><dt>Distance</dt><dd>5 km</dd><p>3.1 miles</p></dl>`,
+    );
+    const [violation] = expectViolations(definitionList, doc, {
+      targets: ["#distance"],
       ruleId: RULE_ID,
+      impact: "serious",
+      messageMatches: /<p>/,
     });
+    expect(violation.element).toBe(doc.getElementById("distance"));
   });
 
-  it("anchors the violation to the dl, not to the offending child", () => {
-    const violations = expectViolations(
+  it("accepts definitions both inside a div and directly inside a description list", () => {
+    expectNoViolations(
       definitionList,
-      "<html><body><section><dl><p>Bad</p></dl></section></body></html>",
-      { count: 1, ruleId: RULE_ID },
+      `<dl><div><dt>Duration</dt><dd>30 min</dd></div></dl>
+      <dl id="distance"><dt>Distance</dt><dd>5 km</dd><dd>3.1 miles</dd></dl>`,
     );
-    expect(violations[0].element?.tagName).toBe("DL");
-    expect(violations[0].message).toContain("<p>");
   });
 
-  it("reports bare text node in dl", () => {
-    expectViolations(
-      definitionList,
-      "<html><body><dl>Bare text<dt>T</dt><dd>D</dd></dl></body></html>",
-      {
-        count: 1,
-        ruleId: RULE_ID,
-        messageMatches: /<dt>/,
-      },
-    );
+  it("reports the description list containing bare text", () => {
+    expectViolations(definitionList, "<dl><dt>Distance</dt><dd>5 km</dd>3.1 miles</dl>", {
+      targets: ["dl"],
+      messageMatches: /\btext\b/i,
+    });
   });
 });
