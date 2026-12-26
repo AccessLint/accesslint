@@ -1,6 +1,22 @@
 import type { Rule } from "../types";
 import { getSelector, getHtmlSnippet } from "../utils/selector";
 import { isAriaHidden } from "../utils/aria";
+import { getCachedComputedStyle } from "../utils/color";
+
+function fontSize(el: HTMLElement) {
+  const size = getCachedComputedStyle(el).fontSize || el.style.fontSize;
+  return /^(\d*\.?\d+)(px|em|rem|pt|%)$/i.exec(size);
+}
+
+function isLargerThanFollowingText(p: HTMLParagraphElement): boolean {
+  const next = p.nextElementSibling;
+  if (!(next instanceof HTMLElement)) return false;
+  const candidate = fontSize(p);
+  const body = fontSize(next);
+  return (
+    !!candidate && !!body && candidate[2] === body[2] && Number(candidate[1]) > Number(body[1])
+  );
+}
 
 export const pAsHeading: Rule = {
   id: "navigable/p-as-heading",
@@ -21,9 +37,8 @@ export const pAsHeading: Rule = {
       if (isAriaHidden(p)) continue;
 
       // Check for inline styles suggesting heading use
-      const style = p.getAttribute("style") || "";
-      const hasBoldStyle = /font-weight\s*:\s*(bold|[6-9]00)/i.test(style);
-      const hasLargeFont = /font-size\s*:\s*(\d+)\s*(px|em|rem)/i.test(style);
+      const weight = p.style.fontWeight;
+      const hasBoldStyle = weight === "bold" || Number(weight) >= 600;
 
       // Check for classes suggesting heading — require word-boundary matches
       // to avoid false positives on "subtitle", "content-header-wrapper", etc.
@@ -36,7 +51,8 @@ export const pAsHeading: Rule = {
       const hasNoPunctuation = !text.match(/[.!?,;:]$/);
 
       // Require strong evidence: bold+large inline style, or bold+heading class
-      const hasStrongStyleSignal = hasBoldStyle && hasLargeFont;
+      const hasStrongStyleSignal =
+        hasBoldStyle && !!p.style.fontSize && isLargerThanFollowingText(p);
       const hasStrongClassSignal = hasBoldStyle && hasHeadingClass;
 
       if ((hasStrongStyleSignal || hasStrongClassSignal) && isShort && hasNoPunctuation) {

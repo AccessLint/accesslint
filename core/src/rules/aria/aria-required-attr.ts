@@ -4,7 +4,7 @@ import { isAriaHidden } from "../utils/aria";
 
 const REQUIRED_ATTRS: Record<string, string[]> = {
   checkbox: ["aria-checked"],
-  combobox: ["aria-expanded"],
+  combobox: ["aria-expanded", "aria-controls"],
   heading: ["aria-level"],
   menuitemcheckbox: ["aria-checked"],
   menuitemradio: ["aria-checked"],
@@ -13,7 +13,6 @@ const REQUIRED_ATTRS: Record<string, string[]> = {
   scrollbar: ["aria-controls", "aria-valuenow"],
   separator: ["aria-valuenow"], // when focusable
   slider: ["aria-valuenow"],
-  spinbutton: ["aria-valuenow"],
   switch: ["aria-checked"],
 };
 

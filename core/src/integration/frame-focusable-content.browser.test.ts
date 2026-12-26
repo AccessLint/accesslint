@@ -32,9 +32,7 @@ describe(RULE_ID, () => {
     );
   });
 
-  it("FIXME #78 labels-and-names/frame-focusable-content reports the interactive editor while the preceding frame has no body", ({
-    skip,
-  }) => {
+  it("reports the interactive editor while the preceding frame has no body", () => {
     setContent(`
       <iframe id="loading" title="Preview" tabindex="-1"></iframe>
       <iframe id="ready" title="Editor" tabindex="-1"></iframe>
@@ -48,14 +46,20 @@ describe(RULE_ID, () => {
     const sync = runAudit(document, { componentMode: true });
     const chunked = completeChunkedAudit(createChunkedAudit(document, { componentMode: true }));
     preview.close();
-    if (sync.skippedRules.length === 1) {
-      const error = "Cannot read properties of null (reading 'innerHTML')";
-      expect(sync.skippedRules).toEqual([{ ruleId: RULE_ID, error }]);
-      expect(chunked.skippedRules).toEqual([{ ruleId: RULE_ID, error }]);
-      expect(sync.violations).toEqual([]);
-      expect(chunked.violations).toEqual([]);
-      skip("The missing preview body prevents both audits from checking the editor");
-    }
+    expectEditorFinding(sync);
+    expectEditorFinding(chunked);
+  });
+
+  it("checks the editor's srcdoc while its document has no body", () => {
+    setContent(`
+      <iframe id="ready" title="Editor" tabindex="-1" srcdoc="<button>Save</button>"></iframe>
+    `);
+    const editor = document.querySelector<HTMLIFrameElement>("#ready")!.contentDocument!;
+    editor.open();
+    expect(editor.body).toBeNull();
+    const sync = runAudit(document, { componentMode: true });
+    const chunked = completeChunkedAudit(createChunkedAudit(document, { componentMode: true }));
+    editor.close();
     expectEditorFinding(sync);
     expectEditorFinding(chunked);
   });

@@ -36,4 +36,21 @@ describe("distinguishable/word-spacing", () => {
     expect(style.wordSpacing).toBe("3px");
     expectNoViolations(wordSpacing, document);
   });
+
+  it("reports tight word spacing inherited by a paragraph", () => {
+    setContent(`
+      <style>p { font-size:20px }</style>
+      <div style="word-spacing:0.1em !important"><p>Train times</p></div>
+    `);
+    expectViolations(wordSpacing, document, { targets: ["div"] });
+  });
+
+  it("accepts an ordinary paragraph declaration overriding inherited word spacing", () => {
+    setContent(`
+      <style>p { font-size:20px }</style>
+      <div style="word-spacing:0.1em !important"><p style="word-spacing:0.2em">Train times</p></div>
+    `);
+    expect(getComputedStyle(document.querySelector("p")!).wordSpacing).toBe("4px");
+    expectNoViolations(wordSpacing, document);
+  });
 });

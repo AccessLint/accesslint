@@ -1,11 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { ariaRequiredAttr } from "./aria-required-attr";
-import {
-  expectViolations,
-  expectViolationResults,
-  expectNoViolations,
-  makeDoc,
-} from "../../test-helpers";
+import { expectViolations, expectNoViolations, makeDoc } from "../../test-helpers";
 
 const RULE_ID = "aria/aria-required-attr";
 
@@ -82,25 +77,11 @@ describe(RULE_ID, () => {
     );
   });
 
-  it("FIXME #57 aria/aria-required-attr accepts an empty spinbutton without a current value", ({
-    skip,
-  }) => {
-    const doc = makeDoc('<div role="spinbutton" tabindex="0" aria-label="Quantity"></div>');
-    const violations = ariaRequiredAttr.run(doc);
-    if (violations.length === 1) {
-      expectViolationResults(doc, violations, {
-        targets: ['[role="spinbutton"]'],
-        ruleId: RULE_ID,
-        impact: "critical",
-        messageMatches: /aria-valuenow/,
-      });
-      expect(violations[0].fix).toMatchObject({
-        type: "add-attribute",
-        attribute: "aria-valuenow",
-      });
-      skip("The rule requires aria-valuenow even on an empty spinbutton");
-    }
-    expect(violations).toHaveLength(0);
+  it("accepts an empty spinbutton without a current value", () => {
+    expectNoViolations(
+      ariaRequiredAttr,
+      '<div role="spinbutton" tabindex="0" aria-label="Quantity"></div>',
+    );
   });
 
   it("accepts a spinbutton with a current value", () => {
@@ -180,20 +161,13 @@ describe(RULE_ID, () => {
     );
   });
 
-  it("FIXME #58 aria/aria-required-attr reports an expanded combobox missing aria-controls", ({
-    skip,
-  }) => {
-    const doc = makeDoc(
+  it("reports an expanded combobox missing aria-controls", () => {
+    const [violation] = expectViolations(
+      ariaRequiredAttr,
       `<div role="combobox" tabindex="0" aria-label="City" aria-expanded="true">Paris</div>
       <div role="listbox" id="cities" aria-label="Cities"><div role="option" aria-selected="true">Paris</div></div>`,
+      { targets: ['[role="combobox"]'], impact: "critical", messageMatches: /aria-controls/ },
     );
-    const violations = ariaRequiredAttr.run(doc);
-    skip(violations.length === 0, "The rule checks aria-expanded but omits required aria-controls");
-    expectViolationResults(doc, violations, {
-      targets: ['[role="combobox"]'],
-      ruleId: RULE_ID,
-      impact: "critical",
-      messageMatches: /aria-controls/,
-    });
+    expect(violation.fix).toMatchObject({ type: "add-attribute", attribute: "aria-controls" });
   });
 });

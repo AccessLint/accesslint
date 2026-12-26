@@ -1,4 +1,3 @@
-import { isAriaHidden } from "./aria";
 import { getCachedComputedStyle } from "./color";
 
 export const NON_TEXT_TAGS = new Set([
@@ -39,10 +38,10 @@ export function isVisuallyHidden(style: CSSStyleDeclaration): boolean {
   return false;
 }
 
-export function isHidden(el: Element): boolean {
-  if (isAriaHidden(el)) return true;
+export function isHiddenByStyle(el: Element): boolean {
   let current: Element | null = el;
   while (current) {
+    if (current instanceof HTMLElement && current.hidden) return true;
     const style = getCachedComputedStyle(current);
     if (style.display === "none" || style.visibility === "hidden") return true;
     if (isVisuallyHidden(style)) return true;

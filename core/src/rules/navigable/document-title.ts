@@ -1,5 +1,9 @@
 import type { Rule } from "../types";
 
+function isHtmlDocument(doc: Document): boolean {
+  return doc.documentElement?.localName === "html";
+}
+
 export const documentTitle: Rule = {
   id: "navigable/document-title",
   category: "navigable",
@@ -12,9 +16,12 @@ export const documentTitle: Rule = {
     "Documents must have a <title> element to provide users with an overview of content.",
   guidance:
     "Screen reader users rely on page titles to identify and navigate between tabs/windows. Add a descriptive <title> element in <head> that summarizes the page purpose. Keep titles unique across the site, placing specific content before the site name (e.g., 'Contact Us - Acme Corp').",
-  applicable: (doc) => doc.documentElement.tagName.toLowerCase() === "html",
+  applicable: isHtmlDocument,
   run(doc) {
-    const title = doc.querySelector("title");
+    if (!isHtmlDocument(doc)) return [];
+    const title = Array.from(doc.querySelectorAll("title")).find(
+      (el) => el.namespaceURI === doc.documentElement.namespaceURI,
+    );
     if (!title || !title.textContent?.trim()) {
       // Sample visible content for title suggestion
       let textSample: string | undefined;

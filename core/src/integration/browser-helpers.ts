@@ -62,26 +62,43 @@ export async function runRuleByActId(
   page: Page,
   actRuleId: string,
   html: string,
+  contentType = "text/html",
 ): Promise<RuleActResult> {
   await page.setContent(HOST_HTML, { waitUntil: "domcontentloaded" });
   return page.evaluate(
-    ({ actId, html, iifeText }) => {
+    async ({ actId, html, contentType, iifeText }) => {
       const iframe = document.createElement("iframe");
       iframe.setAttribute("sandbox", "allow-scripts allow-same-origin");
       iframe.style.cssText = "width:1024px;height:768px;border:0";
-      document.body.appendChild(iframe);
+      if (contentType === "text/html") {
+        document.body.appendChild(iframe);
+        const doc = iframe.contentDocument;
+        if (!doc) throw new Error("iframe contentDocument unavailable");
+        doc.open();
+        doc.write(html);
+        doc.close();
+      } else {
+        const url = URL.createObjectURL(new Blob([html], { type: contentType }));
+        try {
+          const loaded = new Promise<void>((resolve) => {
+            iframe.onload = () => resolve();
+          });
+          iframe.src = url;
+          document.body.appendChild(iframe);
+          await loaded;
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      }
       const cdoc = iframe.contentDocument;
       if (!cdoc) throw new Error("iframe contentDocument unavailable");
-
-      cdoc.open();
-      cdoc.write(html);
-      cdoc.close();
       // Inject the IIFE into <head> after parsing so it doesn't pollute
       // <body> — some rules care about body's direct children (e.g. the
       // SVG/MathML-root check in readable/html-has-lang).
-      const script = cdoc.createElement("script");
+      const script = cdoc.createElementNS("http://www.w3.org/1999/xhtml", "script");
       script.textContent = iifeText;
       (cdoc.head ?? cdoc.documentElement).appendChild(script);
+      script.remove();
       // Force style+layout so scrollHeight/clientHeight/getBoundingClientRect
       // values are populated for layout-sensitive rules.
       void cdoc.body?.getBoundingClientRect();
@@ -104,6 +121,6 @@ export async function runRuleByActId(
         withGuard.every((r) => !r.applicable!(cdoc));
       return { violations, inapplicable };
     },
-    { actId: actRuleId, html, iifeText: IIFE_TEXT },
+    { actId: actRuleId, html, contentType, iifeText: IIFE_TEXT },
   );
 }

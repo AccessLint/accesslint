@@ -5,6 +5,7 @@ import type { FixtureEntry } from "./earl-report";
 import { iifeExists, runRuleByActId, type RuleActResult } from "../integration/browser-helpers";
 
 const FIXTURE_PATH = resolve(import.meta.dirname, "../../act-fixtures/act-testcases.json");
+const INDEX_PATH = resolve(import.meta.dirname, "../../act-fixtures/testcases-index.json");
 
 const fixturesExist = existsSync(FIXTURE_PATH);
 
@@ -17,6 +18,19 @@ test.skip(!fixturesExist, "ACT fixtures not downloaded");
 test.skip(!iifeExists, "IIFE bundle not built (run npm run build)");
 
 const fixtures = loadFixtures();
+
+function loadDocumentTypes() {
+  const types = new Map<string, string>();
+  if (!existsSync(INDEX_PATH)) return types;
+  const index = JSON.parse(readFileSync(INDEX_PATH, "utf-8"));
+  for (const { testcaseId, url } of index.testcases) {
+    if (url.endsWith(".svg")) types.set(testcaseId, "image/svg+xml");
+    if (url.endsWith(".xml")) types.set(testcaseId, "application/xml");
+  }
+  return types;
+}
+
+const documentTypes = loadDocumentTypes();
 
 // Deduplicate by (testcaseId, coreRuleId). A single testcase may appear
 // multiple times (one ACT rule → multiple core rules, or multiple ACT
@@ -72,7 +86,12 @@ for (const [coreRuleId, entries] of byRule) {
       }
 
       test(testName, { annotation: annotations }, async ({ page }) => {
-        const result: RuleActResult = await runRuleByActId(page, entry.actRuleId, entry.html);
+        const result: RuleActResult = await runRuleByActId(
+          page,
+          entry.actRuleId,
+          entry.html,
+          documentTypes.get(entry.testcaseId),
+        );
         const hasViolations = result.violations.length > 0;
 
         if (result.inapplicable) {

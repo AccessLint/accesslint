@@ -1,11 +1,6 @@
 import { describe, it } from "vitest";
 import { labelPlaceholderOnly } from "./label-placeholder-only";
-import {
-  expectViolations,
-  expectNoViolations,
-  expectViolationResults,
-  makeDoc,
-} from "../../test-helpers";
+import { expectViolations, expectNoViolations } from "../../test-helpers";
 
 const RULE_ID = "labels-and-names/label-placeholder-only";
 
@@ -54,17 +49,31 @@ describe(RULE_ID, () => {
     );
   });
 
-  it("FIXME #70 labels-and-names/label-placeholder-only reports a placeholder-only input when aria-labelledby points to a missing label", ({
-    skip,
-  }) => {
-    const doc = makeDoc('<input placeholder="Username" aria-labelledby="label">');
-    const violations = labelPlaceholderOnly.run(doc);
-    skip(violations.length === 0, "The rule accepts aria-labelledby without a matching label");
-    expectViolationResults(doc, violations, {
-      targets: ["input"],
-      ruleId: RULE_ID,
-      impact: "serious",
-    });
+  it("reports a placeholder-only input when aria-labelledby points to a missing label", () => {
+    expectViolations(
+      labelPlaceholderOnly,
+      '<input placeholder="Username" aria-labelledby="label">',
+      {
+        targets: ["input"],
+        ruleId: RULE_ID,
+        impact: "serious",
+      },
+    );
+  });
+
+  it("reports a placeholder-only input when its referenced label has no text", () => {
+    expectViolations(
+      labelPlaceholderOnly,
+      '<span id="label"> </span><input placeholder="Username" aria-labelledby="label">',
+      { targets: ["input"] },
+    );
+  });
+
+  it("accepts a hidden label among missing references", () => {
+    expectNoViolations(
+      labelPlaceholderOnly,
+      '<span id="label" hidden><span hidden>Account name</span></span><input placeholder="Username" aria-labelledby="missing label">',
+    );
   });
 
   it("accepts a placeholder alongside a title", () => {

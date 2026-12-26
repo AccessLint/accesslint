@@ -279,8 +279,10 @@ export const es: LocaleMap = {
   "keyboard-accessible/scrollable-region": {
     description: "Las regiones desplazables deben ser accesibles por teclado.",
     guidance:
-      "El contenido que se desplaza debe ser accesible para los usuarios de teclado. Si una región tiene overflow:scroll u overflow:auto y contiene contenido desplazable, necesita tabindex='0' para ser enfocable, o debe contener elementos enfocables. Sin esto, los usuarios de teclado no pueden desplazar el contenido.",
+      "Algunos navegadores incluyen las regiones desplazables en el orden de tabulación automáticamente. Compruebe el acceso con la tecla Tab y las flechas. Si no se puede acceder al contenido con el teclado, agregue tabindex='0' a la región o incluya un control accesible con el teclado.",
     messages: {
+      "Verify that Tab reaches this region and the arrow keys scroll its content.":
+        "Compruebe que la tecla Tab lleva el foco a esta región y que las flechas desplazan su contenido.",
       "Scrollable region is not keyboard accessible. Add tabindex='0' or include focusable elements.":
         "La región desplazable no es accesible por teclado. Agregue tabindex='0' o incluya elementos enfocables.",
     },

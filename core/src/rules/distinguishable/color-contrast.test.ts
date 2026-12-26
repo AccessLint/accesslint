@@ -1,10 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  expectNoViolations,
-  expectViolations,
-  expectViolationResults,
-  makeDoc,
-} from "../../test-helpers";
+import { expectNoViolations, expectViolations } from "../../test-helpers";
 import { colorContrast } from "./color-contrast";
 import { clearColorCaches } from "../utils/color";
 
@@ -80,23 +75,29 @@ describe(RULE_ID, () => {
     );
   });
 
-  it("FIXME #62 distinguishable/color-contrast reports low contrast when the visible payment reminder has aria-hidden", ({
-    skip,
-  }) => {
-    const doc = makeDoc(
+  it("reports low contrast when the visible payment reminder has aria-hidden", () => {
+    expectViolations(
+      colorContrast,
       '<p aria-hidden="true" style="color: #ccc; background-color: white; font-size: 16px">Payment is due today.</p>',
+      { targets: ["p"], ruleId: RULE_ID, impact: "serious", contextMatches: /1\.61:1/ },
     );
-    const violations = colorContrast.run(doc);
-    skip(
-      violations.length === 0,
-      "The rule skips visible text when it is hidden from assistive technology",
+  });
+
+  it("ignores text hidden both visually and from assistive technology", () => {
+    expectNoViolations(
+      colorContrast,
+      '<p aria-hidden="true" style="color: white; background-color: white">Payment is due today.</p>',
     );
-    expectViolationResults(doc, violations, {
-      targets: ["p"],
-      ruleId: RULE_ID,
-      impact: "serious",
-      contextMatches: /1\.61:1/,
-    });
+  });
+
+  it("reports invisible foreground text that remains available to assistive technology", () => {
+    expectViolations(
+      colorContrast,
+      '<p style="color: white; background-color: white">Payment is due today.</p>',
+      {
+        targets: ["p"],
+      },
+    );
   });
 
   it("ignores text removed from display", () => {

@@ -1,6 +1,6 @@
 import type { Rule } from "../types";
 import { getSelector, getHtmlSnippet } from "../utils/selector";
-import { isAriaHidden } from "../utils/aria";
+import { getLabelledByText, isAriaHidden } from "../utils/aria";
 import { NATIVE_LABELABLE_SELECTOR, findAssociatedLabel } from "./form-constants";
 
 export const labelPlaceholderOnly: Rule = {
@@ -27,7 +27,7 @@ export const labelPlaceholderOnly: Rule = {
       if (!hasPlaceholder) continue;
 
       const hasAriaLabel = !!input.getAttribute("aria-label")?.trim();
-      const hasAriaLabelledby = input.hasAttribute("aria-labelledby");
+      const hasAriaLabelledby = !!getLabelledByText(input);
       const hasTitle = !!input.getAttribute("title")?.trim();
       const hasLabel = !!findAssociatedLabel(input)?.textContent?.trim();
 

@@ -1,10 +1,5 @@
-import { describe, expect, it } from "vitest";
-import {
-  expectNoViolations,
-  expectViolationResults,
-  expectViolations,
-  makeDoc,
-} from "../../test-helpers";
+import { describe, it } from "vitest";
+import { expectNoViolations, expectViolations } from "../../test-helpers";
 import { ariaRequiredChildren } from "./aria-required-children";
 
 const RULE_ID = "adaptable/aria-required-children";
@@ -98,24 +93,46 @@ describe(RULE_ID, () => {
     );
   });
 
-  it("FIXME #54 adaptable/aria-required-children accepts an expanded custom combobox controlling an external listbox", ({
-    skip,
-  }) => {
-    const doc = makeDoc(
+  it("accepts an expanded custom combobox controlling an external listbox", () => {
+    expectNoViolations(
+      ariaRequiredChildren,
       `<div role="combobox" tabindex="0" aria-label="City" aria-expanded="true" aria-controls="cities">Paris</div>
       <div role="listbox" id="cities" aria-label="Cities"><div role="option" aria-selected="true">Paris</div></div>`,
     );
-    const violations = ariaRequiredChildren.run(doc);
-    if (violations.length === 1) {
-      expectViolationResults(doc, violations, {
-        targets: ['[role="combobox"]'],
-        ruleId: RULE_ID,
-        impact: "critical",
-        messageMatches: /\blistbox\b/,
-      });
-      skip("The rule requires an owned child even when aria-controls identifies the listbox");
-    }
-    expect(violations).toHaveLength(0);
+  });
+
+  it("leaves a missing combobox popup reference to the required attribute rule", () => {
+    expectNoViolations(
+      ariaRequiredChildren,
+      `<div role="combobox" tabindex="0" aria-label="City" aria-expanded="true">Paris</div>
+      <div role="listbox" id="cities" aria-label="Cities"><div role="option" aria-selected="true">Paris</div></div>`,
+    );
+  });
+
+  it("reports an expanded combobox whose explicitly owned listbox is missing", () => {
+    expectViolations(
+      ariaRequiredChildren,
+      `<div role="combobox" tabindex="0" aria-label="City" aria-expanded="true" aria-owns="missing">Paris</div>
+      <div role="listbox" id="cities" aria-label="Cities"><div role="option" aria-selected="true">Paris</div></div>`,
+      { targets: ['[role="combobox"]'], impact: "critical", messageMatches: /\blistbox\b/ },
+    );
+  });
+
+  it("accepts an expanded combobox that explicitly owns its listbox", () => {
+    expectNoViolations(
+      ariaRequiredChildren,
+      `<div role="combobox" tabindex="0" aria-label="City" aria-expanded="true" aria-owns="cities">Paris</div>
+      <div role="listbox" id="cities" aria-label="Cities"><div role="option" aria-selected="true">Paris</div></div>`,
+    );
+  });
+
+  it("reports only the listbox when the custom combobox popup lacks an option", () => {
+    expectViolations(
+      ariaRequiredChildren,
+      `<div role="combobox" tabindex="0" aria-label="City" aria-expanded="true" aria-controls="cities">Paris</div>
+      <div role="listbox" id="cities" aria-label="Cities"><div>Paris</div></div>`,
+      { targets: ["#cities"], impact: "critical", messageMatches: /\boption\b/ },
+    );
   });
 
   it("accepts a collapsed custom combobox with its popup hidden", () => {

@@ -1,10 +1,5 @@
-import { describe, expect, it } from "vitest";
-import {
-  expectNoViolations,
-  expectViolations,
-  expectViolationResults,
-  makeDoc,
-} from "../../test-helpers";
+import { describe, it } from "vitest";
+import { expectNoViolations, expectViolations } from "../../test-helpers";
 import { landmarkMain } from "./landmark-main";
 
 const RULE_ID = "landmarks/landmark-main";
@@ -33,17 +28,14 @@ describe(RULE_ID, () => {
     });
   });
 
-  it("FIXME #72 landmarks/landmark-main ignores a hidden alternate main", ({ skip }) => {
-    const doc = makeDoc("<main>Routes</main><main hidden>Archive</main>");
-    const violations = landmarkMain.run(doc);
-    if (violations.length === 1) {
-      expectViolationResults(doc, violations, {
-        targets: ["main[hidden]"],
-        ruleId: RULE_ID,
-        impact: "moderate",
-      });
-      skip("The rule counts the hidden main as a second landmark");
-    }
-    expect(violations).toHaveLength(0);
+  it("ignores a hidden alternate main", () => {
+    expectNoViolations(landmarkMain, "<main>Routes</main><main hidden>Archive</main>");
+  });
+
+  it("reports the page when the only main is hidden by an ancestor", () => {
+    expectViolations(landmarkMain, '<div aria-hidden="true"><main>Archive</main></div>', {
+      targets: ["html"],
+      impact: "moderate",
+    });
   });
 });

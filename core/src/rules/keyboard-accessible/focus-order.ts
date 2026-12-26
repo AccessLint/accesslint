@@ -1,6 +1,8 @@
 import type { Rule } from "../types";
 import { getSelector, getHtmlSnippet } from "../utils/selector";
-import { isComputedHidden } from "../utils/aria";
+import { isComputedHidden, isValidRole } from "../utils/aria";
+import { isInteractiveRole } from "./nested-interactive";
+import { scrollDistance } from "./scrollable-region";
 
 const NON_INTERACTIVE_TAGS = new Set([
   "div",
@@ -48,8 +50,9 @@ export const focusOrder: Rule = {
       const tag = el.tagName.toLowerCase();
       if (!NON_INTERACTIVE_TAGS.has(tag)) continue;
       if (isComputedHidden(el)) continue;
-      const role = el.getAttribute("role");
-      if (!role) {
+      if (scrollDistance(el) > 0) continue;
+      const role = el.getAttribute("role")?.trim().toLowerCase().split(/\s+/).find(isValidRole);
+      if (!role || !isInteractiveRole(role)) {
         violations.push({
           ruleId: "keyboard-accessible/focus-order",
           selector: getSelector(el),

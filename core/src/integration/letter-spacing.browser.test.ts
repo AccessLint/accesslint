@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { letterSpacing } from "../rules/distinguishable/letter-spacing";
-import { expectNoViolations, expectViolationResults, expectViolations } from "../test-helpers";
+import { expectNoViolations, expectViolations } from "../test-helpers";
 import { setContent } from "./vitest-browser-helpers";
 
 describe("distinguishable/letter-spacing", () => {
@@ -69,9 +69,26 @@ describe("distinguishable/letter-spacing", () => {
     expectNoViolations(letterSpacing, document);
   });
 
-  it("FIXME #50 distinguishable/letter-spacing accepts a normal descendant declaration that overrides inherited spacing", ({
-    skip,
-  }) => {
+  it("measures only text still inheriting a pixel value when a large child overrides it", () => {
+    setContent(`
+      <style>body { font-size:16px } p { font-size:20px }</style>
+      <div style="letter-spacing:2px !important">Routes<p style="letter-spacing:3px">Train times</p></div>
+    `);
+    expect(getComputedStyle(document.querySelector("div")!).letterSpacing).toBe("2px");
+    expect(getComputedStyle(document.querySelector("p")!).letterSpacing).toBe("3px");
+    expectNoViolations(letterSpacing, document);
+  });
+
+  it("reports inherited pixel spacing when the large child explicitly inherits it", () => {
+    setContent(`
+      <style>body { font-size:16px } p { font-size:20px }</style>
+      <div style="letter-spacing:2px !important">Routes<p style="letter-spacing:inherit">Train times</p></div>
+    `);
+    expect(getComputedStyle(document.querySelector("p")!).letterSpacing).toBe("2px");
+    expectViolations(letterSpacing, document, { targets: ["div"] });
+  });
+
+  it("accepts a normal descendant declaration that overrides inherited spacing", () => {
     setContent(`
       <style>body { font-size:16px } p { font-size:20px }</style>
       <div style="letter-spacing:2px !important"><p style="letter-spacing:3px">Train times</p></div>
@@ -82,21 +99,15 @@ describe("distinguishable/letter-spacing", () => {
     const style = getComputedStyle(document.querySelector("p")!);
     expect(style.fontSize).toBe("20px");
     expect(style.letterSpacing).toBe("3px");
-    const violations = letterSpacing.run(document);
-    if (violations.length === 1) {
-      expectViolationResults(document, violations, {
-        targets: ["div"],
-        ruleId: "distinguishable/letter-spacing",
-        impact: "serious",
-      });
-    }
-    skip(
-      violations.length === 1,
-      "The rule applies the parent's value despite the child's 3px spacing",
-    );
-    expectViolationResults(document, violations, {
-      count: 0,
-      ruleId: "distinguishable/letter-spacing",
-    });
+    expectNoViolations(letterSpacing, document);
+  });
+
+  it("accepts a stylesheet override of inherited letter spacing", () => {
+    setContent(`
+      <style>body { font-size:16px } p { font-size:20px; letter-spacing:3px }</style>
+      <div style="letter-spacing:2px !important"><p>Train times</p></div>
+    `);
+    expect(getComputedStyle(document.querySelector("p")!).letterSpacing).toBe("3px");
+    expectNoViolations(letterSpacing, document);
   });
 });

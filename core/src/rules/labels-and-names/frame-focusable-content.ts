@@ -40,7 +40,7 @@ export const frameFocusableContent: Rule = {
       // may be empty at rule-run time; fall back to DOMParser on the raw attribute.
       let frameDoc: Document | null = (frame as HTMLIFrameElement).contentDocument;
       const srcdoc = frame.getAttribute("srcdoc");
-      if ((!frameDoc || frameDoc.body.innerHTML.trim() === "") && srcdoc) {
+      if (srcdoc && !frameDoc?.body?.innerHTML.trim()) {
         try {
           frameDoc = new DOMParser().parseFromString(srcdoc, "text/html");
         } catch {

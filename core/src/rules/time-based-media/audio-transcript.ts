@@ -22,11 +22,12 @@ export const audioTranscript: Rule = {
       if (isComputedHidden(audio)) continue;
 
       // Check for track element with captions or descriptions
-      const track = audio.querySelector('track[kind="captions"], track[kind="descriptions"]');
+      const track = audio.querySelector('track[kind="captions"]');
       if (track) continue;
 
       // Check for aria-describedby pointing to transcript
-      if (audio.hasAttribute("aria-describedby")) continue;
+      const descriptions = audio.getAttribute("aria-describedby")?.trim().split(/\s+/);
+      if (descriptions?.some((id) => doc.getElementById(id)?.textContent?.trim())) continue;
 
       // Check for nearby transcript link or content
       const parent = audio.parentElement;

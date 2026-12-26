@@ -1,11 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { expectViolationResults, expectViolations, makeDoc } from "../test-helpers";
-import { runAudit } from "./index";
+import {
+  completeChunkedAudit,
+  expectViolationResults,
+  expectViolations,
+  makeDoc,
+} from "../test-helpers";
+import { createChunkedAudit, runAudit } from "./index";
 import { buttonName } from "./labels-and-names/button-name";
 import { inputButtonName } from "./labels-and-names/input-button-name";
 import { labelContentMismatch } from "./labels-and-names/label-content-mismatch";
 import { imgAlt } from "./text-alternatives/img-alt";
-import type { Rule, Violation } from "./types";
+import { roleImgAlt } from "./text-alternatives/role-img-alt";
+import type { AuditResult, Rule, Violation } from "./types";
 import { getAccessibleName } from "./utils/aria";
 
 function expectRuleAndAudit(
@@ -15,17 +21,16 @@ function expectRuleAndAudit(
   impact?: Violation["impact"],
 ) {
   expectViolations(rule, doc, { targets, impact });
-  const audit = runAudit(doc);
-  expect(audit.skippedRules).toEqual([]);
-  expectViolationResults(
-    doc,
-    audit.violations.filter((finding) => finding.ruleId === rule.id),
-    {
-      targets,
-      impact,
-      ruleId: rule.id,
-    },
-  );
+  const expectResults = (audit: Pick<AuditResult, "violations" | "skippedRules">) => {
+    expect(audit.skippedRules).toEqual([]);
+    expectViolationResults(
+      doc,
+      audit.violations.filter((finding) => finding.ruleId === rule.id),
+      { targets, impact, ruleId: rule.id },
+    );
+  };
+  expectResults(runAudit(doc));
+  expectResults(completeChunkedAudit(createChunkedAudit(doc)));
 }
 
 describe("getAccessibleName and naming rules", () => {
@@ -35,18 +40,11 @@ describe("getAccessibleName and naming rules", () => {
     expectRuleAndAudit(doc, labelContentMismatch, []);
   });
 
-  it("FIXME #79 getAccessibleName prefers nested button content to the title when the label reference is missing", ({
-    skip,
-  }) => {
+  it("prefers nested button content to the title when the label reference is missing", () => {
     const doc = makeDoc(
       '<button aria-labelledby="missing" title="Tooltip"><span>Save</span></button>',
     );
-    const name = getAccessibleName(doc.querySelector("button")!);
-    if (name === "Tooltip") {
-      expectRuleAndAudit(doc, labelContentMismatch, ["button"], "serious");
-    }
-    skip(name === "Tooltip", "The title displaces the visible name and triggers a label mismatch");
-    expect(name).toBe("Save");
+    expect(getAccessibleName(doc.querySelector("button")!)).toBe("Save");
     expectRuleAndAudit(doc, labelContentMismatch, []);
   });
 
@@ -56,12 +54,32 @@ describe("getAccessibleName and naming rules", () => {
     expectRuleAndAudit(doc, imgAlt, []);
   });
 
-  it("FIXME #80 getAccessibleName prefers the image's alt text to its title", ({ skip }) => {
+  it("prefers the image's alt text to its title", () => {
     const doc = makeDoc('<img src="train.svg" title="Tooltip" alt="Train">');
-    const name = getAccessibleName(doc.querySelector("img")!);
+    expect(getAccessibleName(doc.querySelector("img")!)).toBe("Train");
     expectRuleAndAudit(doc, imgAlt, []);
-    skip(name === "Tooltip", "The image title displaces the alt text");
-    expect(name).toBe("Train");
+  });
+
+  it("prefers an explicit ARIA name to the image's alt and title", () => {
+    const doc = makeDoc(
+      '<img src="train.svg" title="Tooltip" alt="Train" aria-label="Express train">',
+    );
+    expect(getAccessibleName(doc.querySelector("img")!)).toBe("Express train");
+    expectRuleAndAudit(doc, imgAlt, []);
+  });
+
+  it("keeps an unnamed image role's descendant text out of its button's name", () => {
+    const doc = makeDoc('<button><span role="img">Three stars</span></button>');
+    expect(getAccessibleName(doc.querySelector("button")!)).toBe("");
+    expectRuleAndAudit(doc, buttonName, ["button"], "critical");
+    expectRuleAndAudit(doc, roleImgAlt, ["span"], "serious");
+  });
+
+  it("uses an image role's explicit label to name its button", () => {
+    const doc = makeDoc('<button><span role="img" aria-label="Rate">Three stars</span></button>');
+    expect(getAccessibleName(doc.querySelector("button")!)).toBe("Rate");
+    expectRuleAndAudit(doc, buttonName, []);
+    expectRuleAndAudit(doc, roleImgAlt, []);
   });
 
   it("uses text inside a directly referenced hidden label", () => {
@@ -72,18 +90,35 @@ describe("getAccessibleName and naming rules", () => {
     expectRuleAndAudit(doc, buttonName, []);
   });
 
-  it("FIXME #81 getAccessibleName includes a hidden descendant of a directly referenced hidden label", ({
-    skip,
-  }) => {
+  it("includes a hidden descendant of a directly referenced hidden label", () => {
     const doc = makeDoc(
       '<span id="label" hidden><span hidden>Archive</span></span><button aria-labelledby="label"></button>',
     );
-    const name = getAccessibleName(doc.querySelector("button")!);
-    if (name === "") {
-      expectRuleAndAudit(doc, buttonName, ["button"], "critical");
-    }
-    skip(name === "", "The hidden descendant is dropped from the referenced label");
-    expect(name).toBe("Archive");
+    expect(getAccessibleName(doc.querySelector("button")!)).toBe("Archive");
+    expectRuleAndAudit(doc, buttonName, []);
+  });
+
+  it("excludes a hidden descendant of a visible referenced label", () => {
+    const doc = makeDoc(
+      '<span id="label"><span hidden>Archive</span></span><button aria-labelledby="label"></button>',
+    );
+    expect(getAccessibleName(doc.querySelector("button")!)).toBe("");
+    expectRuleAndAudit(doc, buttonName, ["button"], "critical");
+  });
+
+  it("uses the explicit label on a self-reference and keeps other resolved names in order", () => {
+    const doc = makeDoc(
+      '<span id="file">Report</span><button id="edit" aria-label="Edit" aria-labelledby="edit missing file"></button>',
+    );
+    expect(getAccessibleName(doc.querySelector("button")!)).toBe("Edit Report");
+    expectRuleAndAudit(doc, buttonName, []);
+  });
+
+  it("uses the referenced text without following a cycle back to the button", () => {
+    const doc = makeDoc(
+      '<span id="label" aria-labelledby="target">Archive</span><button id="target" aria-labelledby="label" aria-label="Save"></button>',
+    );
+    expect(getAccessibleName(doc.querySelector("button")!)).toBe("Archive");
     expectRuleAndAudit(doc, buttonName, []);
   });
 
@@ -93,16 +128,9 @@ describe("getAccessibleName and naming rules", () => {
     expectRuleAndAudit(doc, buttonName, ["#target"], "critical");
   });
 
-  it("FIXME #82 getAccessibleName uses the associated label to name an empty native button", ({
-    skip,
-  }) => {
+  it("uses the associated label to name an empty native button", () => {
     const doc = makeDoc('<label for="target">Archive</label><button id="target"></button>');
-    const name = getAccessibleName(doc.querySelector("button")!);
-    if (name === "") {
-      expectRuleAndAudit(doc, buttonName, ["#target"], "critical");
-    }
-    skip(name === "", "The associated label is ignored for a native button");
-    expect(name).toBe("Archive");
+    expect(getAccessibleName(doc.querySelector("button")!)).toBe("Archive");
     expectRuleAndAudit(doc, buttonName, []);
   });
 
@@ -112,13 +140,21 @@ describe("getAccessibleName and naming rules", () => {
     expectRuleAndAudit(doc, inputButtonName, ["input"], "critical");
   });
 
-  it("FIXME #83 getAccessibleName uses the value of a button input as its accessible name", ({
-    skip,
-  }) => {
+  it("uses the value of a button input as its accessible name", () => {
     const doc = makeDoc('<input type="button" value="Archive">');
-    const name = getAccessibleName(doc.querySelector("input")!);
+    expect(getAccessibleName(doc.querySelector("input")!)).toBe("Archive");
     expectRuleAndAudit(doc, inputButtonName, []);
-    skip(name === "", "The helper ignores the button input's value");
-    expect(name).toBe("Archive");
+  });
+
+  it("keeps a text input's value separate from its accessible name", () => {
+    const doc = makeDoc('<input type="text" value="Archive">');
+    expect(getAccessibleName(doc.querySelector("input")!)).toBe("");
+  });
+
+  it("keeps an image input's associated label ahead of its alt text", () => {
+    const doc = makeDoc(
+      '<label for="search">Search</label><input id="search" type="image" alt="Find" src="search.svg">',
+    );
+    expect(getAccessibleName(doc.querySelector("input")!)).toBe("Search");
   });
 });

@@ -88,6 +88,25 @@ export function getImportantValue(el: Element, property: string): ImportantResul
   return null;
 }
 
+function overridesSpacing(el: Element, property: string): boolean {
+  const value = (el as HTMLElement).style?.getPropertyValue(property);
+  if (value) return !/^(inherit|unset|revert|revert-layer)$/i.test(value);
+
+  const parent = el.parentElement;
+  if (!parent || !el.ownerDocument.defaultView) return false;
+  if (typeof el.computedStyleMap === "function") {
+    return (
+      el.computedStyleMap().get(property)?.toString() !==
+      parent.computedStyleMap().get(property)?.toString()
+    );
+  }
+  return (
+    property !== "line-height" &&
+    getCachedComputedStyle(el).getPropertyValue(property) !==
+      getCachedComputedStyle(parent).getPropertyValue(property)
+  );
+}
+
 /**
  * Check if any text descendant of `el` (affected by the inherited property)
  * has the px spacing value below the threshold relative to its own computed font-size.
@@ -100,14 +119,7 @@ export function anyTextViolatesPx(
 ): boolean {
   function walk(node: Element): boolean {
     // If child overrides with its own !important, its text is NOT affected
-    if (node !== el) {
-      const childStyle = node.getAttribute("style") || "";
-      const hasOwn = new RegExp(
-        `${escapeRegExp(property)}\\s*:\\s*[^;!]+\\s*!\\s*important`,
-        "i",
-      ).test(childStyle);
-      if (hasOwn) return false;
-    }
+    if (node !== el && overridesSpacing(node, property)) return false;
 
     // Check direct text nodes
     for (const child of node.childNodes) {
@@ -169,14 +181,8 @@ export function hasAffectedText(el: Element, property: string): boolean {
 
   // Check child elements recursively
   for (const child of el.children) {
-    const childStyle = child.getAttribute("style") || "";
-    const hasOwnImportant = new RegExp(
-      `${escapeRegExp(property)}\\s*:\\s*[^;!]+\\s*!\\s*important`,
-      "i",
-    ).test(childStyle);
-
     // If child overrides with its own !important, its text is NOT affected
-    if (hasOwnImportant) continue;
+    if (overridesSpacing(child, property)) continue;
 
     // Otherwise, recursively check if child has affected text
     if (hasAffectedText(child, property)) return true;
@@ -206,10 +212,10 @@ export function checkTextSpacing(
     if (isAriaHidden(el)) continue;
     if (!isHtmlElement(el)) continue;
     if (isOffscreen(el)) continue;
-    if (!hasAffectedText(el, property)) continue;
 
     const result = getImportantValue(el, property);
     if (!result) continue;
+    if (!hasAffectedText(el, property)) continue;
 
     let violates = false;
     if (result.em !== null) {
@@ -243,15 +249,9 @@ export function checkTextSpacing(
  */
 export function hasHorizontalOnlyScroll(el: Element): boolean {
   let current: Element | null = el;
-  let wideChild = false;
 
   while (current) {
     const style = getCachedComputedStyle(current);
-
-    // Check if this element prevents wrapping via width or white-space
-    const width = parseFloat(style.width);
-    if (width > 500) wideChild = true;
-    if (style.whiteSpace === "nowrap" || style.whiteSpace === "pre") wideChild = true;
 
     const overflowX = style.overflowX;
     const overflowY = style.overflowY;
@@ -261,7 +261,14 @@ export function hasHorizontalOnlyScroll(el: Element): boolean {
       overflowY !== "scroll" &&
       overflowY !== "auto"
     ) {
-      return wideChild;
+      // Check if this element prevents wrapping via width or white-space
+      const text = el.ownerDocument.createRange();
+      if (typeof text.getClientRects === "function") {
+        text.selectNodeContents(el);
+        return text.getClientRects().length === 1;
+      }
+      const whiteSpace = getCachedComputedStyle(el).whiteSpace;
+      return whiteSpace === "nowrap" || whiteSpace === "pre";
     }
 
     current = current.parentElement;

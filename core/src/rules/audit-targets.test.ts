@@ -8,23 +8,6 @@ const BUTTON_NAME = "labels-and-names/button-name";
 
 type Findings = Pick<AuditResult, "violations" | "skippedRules">;
 
-function expectDuplicateLabel(doc: Document, { violations, skippedRules }: Findings) {
-  expect(skippedRules).toEqual([]);
-  expectViolationResults(doc, violations, {
-    count: 1,
-    ruleId: DUPLICATE_ID,
-    impact: "critical",
-    messageMatches: /aria-labelledby/,
-  });
-  const [first, second] = doc.querySelectorAll("span");
-  const [violation] = violations;
-  expect(violation.html).toBe(second.outerHTML);
-  const candidates = Array.from(doc.querySelectorAll(violation.selector));
-  expect(candidates.includes(second)).toBe(true);
-  expect(candidates.every((element) => element === first || element === second)).toBe(true);
-  return { first, second, candidates, element: violation.element };
-}
-
 function expectTarget(
   doc: Document,
   { violations, skippedRules }: Findings,
@@ -39,44 +22,23 @@ function expectTarget(
 }
 
 describe("audit target identity", () => {
-  it("FIXME #60 labels-and-names/duplicate-id-aria runAudit returns the second span for a duplicate label ID", ({
-    skip,
-  }) => {
+  it("runAudit returns the second span for a duplicate label ID", () => {
     const doc = makeDoc(
       `<span id="label">Username</span>
       <span id="label" class="duplicate">Login</span>
       <input aria-labelledby="label">`,
     );
-    const result = runAudit(doc, { componentMode: true });
-    const { first, second, candidates, element } = expectDuplicateLabel(doc, result);
-    skip(
-      candidates.length === 2 &&
-        candidates[0] === first &&
-        candidates[1] === second &&
-        element === first,
-      "runAudit returns the first span even though the snippet identifies the second",
-    );
-    expect(element).toBe(second);
+    expectTarget(doc, runAudit(doc, { componentMode: true }), DUPLICATE_ID, "span.duplicate");
   });
 
-  it("FIXME #61 labels-and-names/duplicate-id-aria createChunkedAudit returns the second span for a duplicate label ID", ({
-    skip,
-  }) => {
+  it("createChunkedAudit returns the second span for a duplicate label ID", () => {
     const doc = makeDoc(
       `<span id="label">Username</span>
       <span id="label" class="duplicate">Login</span>
       <input aria-labelledby="label">`,
     );
     const result = completeChunkedAudit(createChunkedAudit(doc, { componentMode: true }));
-    const { first, second, candidates, element } = expectDuplicateLabel(doc, result);
-    skip(
-      candidates.length === 2 &&
-        candidates[0] === first &&
-        candidates[1] === second &&
-        element === first,
-      "createChunkedAudit returns the first span even though the snippet identifies the second",
-    );
-    expect(element).toBe(second);
+    expectTarget(doc, result, DUPLICATE_ID, "span.duplicate");
   });
 
   it("both audits clear the duplicate label finding when only the second ID changes", () => {
