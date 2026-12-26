@@ -1,6 +1,22 @@
 import type { Rule } from "../types";
 import { getSelector, getHtmlSnippet } from "../utils/selector";
 import { getAccessibleName, isAriaHidden, isComputedHidden } from "../utils/aria";
+import { composedChildren } from "../utils/dom";
+
+function* links(doc: Document, selector: string): Generator<Element> {
+  if (!doc.documentElement) return;
+  const stack: Element[] = [doc.documentElement];
+  while (stack.length) {
+    const el = stack.pop()!;
+    if (el.matches(selector)) yield el;
+    if ((el.shadowRoot || el.localName === "slot") && isComputedHidden(el)) continue;
+    const children = composedChildren(el);
+    for (let i = children.length - 1; i >= 0; i--) {
+      const child = children[i];
+      if (child.nodeType === Node.ELEMENT_NODE) stack.push(child as Element);
+    }
+  }
+}
 
 function getLinkContext(el: Element): string | undefined {
   const parts: string[] = [];
@@ -36,23 +52,26 @@ export const linkName: Rule = {
   description: "Links must have discernible text via content, aria-label, or aria-labelledby.",
   guidance:
     "Screen reader users need to know where a link goes. Add descriptive text content, aria-label, or use aria-labelledby. For image links, ensure the image has alt text describing the link destination. Avoid generic text like 'click here' or 'read more'—link text should make sense out of context.",
-  applicable: (doc) =>
-    Array.from(doc.querySelectorAll("a[href], area[href]")).some((el) => {
+  applicable(doc) {
+    for (const el of links(doc, "a[href], area[href]")) {
       const role = el.getAttribute("role");
-      return !role || role === "link";
-    }),
-  run(doc) {
+      if (!role || role === "link") return true;
+    }
+    return false;
+  },
+  run(doc, options) {
     const violations = [];
-    for (const a of doc.querySelectorAll('a[href], area[href], [role="link"]')) {
+    for (const a of links(doc, 'a[href], area[href], [role="link"]')) {
       if (isAriaHidden(a)) continue;
       const visibilityTarget = a instanceof HTMLAreaElement ? a.parentElement : a;
       if (visibilityTarget && isComputedHidden(visibilityTarget)) continue;
       // Skip shadow DOM elements — name resolution can't reliably cross shadow boundaries
-      if (a.getRootNode() instanceof ShadowRoot) continue;
+      if (options?.includeShadowDom === false && a.getRootNode() instanceof ShadowRoot) continue;
       const name = getAccessibleName(a);
       if (!name) {
         violations.push({
           ruleId: "navigable/link-name",
+          element: a,
           selector: getSelector(a),
           html: getHtmlSnippet(a),
           impact: "serious" as const,
