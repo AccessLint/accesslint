@@ -1,10 +1,5 @@
-import { describe, expect, it } from "vitest";
-import {
-  expectNoViolations,
-  expectViolationResults,
-  expectViolations,
-  makeDoc,
-} from "../../test-helpers";
+import { describe, it } from "vitest";
+import { expectNoViolations, expectViolations } from "../../test-helpers";
 import { pAsHeading } from "./p-as-heading";
 
 const RULE_ID = "navigable/p-as-heading";
@@ -23,23 +18,29 @@ describe(RULE_ID, () => {
     );
   });
 
-  it("FIXME #74 navigable/p-as-heading accepts a bold 12px paragraph before regular 16px body text", ({
-    skip,
-  }) => {
-    const doc = makeDoc(
+  it("accepts a bold 12px paragraph before regular 16px body text", () => {
+    expectNoViolations(
+      pAsHeading,
       `<p style="font-size:12px; font-weight:bold">Weekday service</p>
       <p style="font-size:16px; font-weight:normal">Buses leave the station every hour.</p>`,
     );
-    const violations = pAsHeading.run(doc);
-    if (violations.length === 1) {
-      expectViolationResults(doc, violations, {
-        targets: ["p:first-child"],
-        ruleId: RULE_ID,
-        impact: "serious",
-      });
-      skip("The rule treats the smaller paragraph as large heading text");
-    }
-    expect(violations).toHaveLength(0);
+  });
+
+  it("accepts a bold paragraph matching the size of larger body text", () => {
+    expectNoViolations(
+      pAsHeading,
+      `<p style="font-size:24px; font-weight:bold">Weekday service</p>
+      <p style="font-size:24px; font-weight:normal">Buses leave the station every hour.</p>`,
+    );
+  });
+
+  it("reports a bold paragraph larger than its smaller body text", () => {
+    expectViolations(
+      pAsHeading,
+      `<p style="font-size:16px; font-weight:bold">Weekday service</p>
+      <p style="font-size:12px; font-weight:normal">Buses leave the station every hour.</p>`,
+      { targets: ["p:first-child"] },
+    );
   });
 
   it("accepts a large paragraph without bold styling", () => {
