@@ -217,10 +217,23 @@ function checkGradientContrast(target: ContrastTarget, paint: TextPaint): Violat
 
 const NON_TEXT_INPUTS = new Set(["hidden", "checkbox", "radio", "range", "color", "image", "file"]);
 
-function* contrastTargets(body: Element, includeShadowDom: boolean): Generator<Element> {
-  const pending: Node[] = [body];
+function* contrastTargets(
+  body: Element,
+  includeShadowDom: boolean,
+): Generator<Element | undefined> {
+  const pending: { children: ArrayLike<Node>; index: number; assignedOnly: boolean }[] = [
+    { children: [body], index: 0, assignedOnly: false },
+  ];
+  let visited = 0;
   while (pending.length) {
-    const node = pending.pop()!;
+    const frame = pending[pending.length - 1];
+    if (frame.index >= frame.children.length) {
+      pending.pop();
+      continue;
+    }
+    if (++visited % 16 === 0) yield;
+    const node = frame.children[frame.index++];
+    if (frame.assignedOnly && !(node as Element | Text).assignedSlot) continue;
     if (node.nodeType === Node.TEXT_NODE) {
       // Skip non-text characters (symbols, punctuation, math operators)
       if (!node.textContent || hasOnlyNonTextCharacters(node.textContent)) continue;
@@ -235,19 +248,18 @@ function* contrastTargets(body: Element, includeShadowDom: boolean): Generator<E
       continue;
     }
     if (el instanceof HTMLSelectElement) {
-      if (
-        Array.from(el.options).some(
-          (option) => option.selected && (option.getAttribute("label") || option.text).trim(),
-        )
-      )
-        yield el;
+      for (const option of el.selectedOptions) {
+        if (++visited % 16 === 0) yield;
+        if ((option.getAttribute("label") || option.text).trim()) {
+          yield el;
+          break;
+        }
+      }
       continue;
     }
     const children = includeShadowDom ? composedChildren(el) : el.childNodes;
-    for (let i = children.length - 1; i >= 0; i--) {
-      const child = children[i];
-      if (!includeShadowDom && el.shadowRoot && !(child as Element | Text).assignedSlot) continue;
-      pending.push(child);
+    if (children.length) {
+      pending.push({ children, index: 0, assignedOnly: !includeShadowDom && !!el.shadowRoot });
     }
   }
 }
@@ -351,7 +363,32 @@ function checkContrast(element: Element, rule: ContrastRule): Violation | undefi
   if (ratio < threshold) return contrastViolation(target, foreground, background, ratio);
 }
 
+export type ResumeContrast = (deadline: number) => Violation[] | undefined;
+type StartContrast = (...args: Parameters<Rule["run"]>) => ResumeContrast;
+export const contrastChecks = new WeakMap<Rule["run"], StartContrast>();
+
 export function defineContrastRule(rule: ContrastRule): Rule {
+  const start: StartContrast = (doc, options) => {
+    const targets = doc.body && contrastTargets(doc.body, options?.includeShadowDom ?? true);
+    const checked = new Set<Element>();
+    const violations: Violation[] = [];
+    return (deadline) => {
+      if (!targets) return violations;
+      do {
+        const { done, value: element } = targets.next();
+        if (done) return violations;
+        if (element && !checked.has(element)) {
+          checked.add(element);
+          if (shouldCheckText(element, doc)) {
+            const violation = checkContrast(element, rule);
+            if (violation) violations.push(violation);
+          }
+        }
+      } while (deadline === Infinity || performance.now() < deadline);
+    };
+  };
+  const run: Rule["run"] = (doc, options) => start(doc, options)(Infinity)!;
+  contrastChecks.set(run, start);
   return {
     ...rule,
     category: "distinguishable",
@@ -359,19 +396,6 @@ export function defineContrastRule(rule: ContrastRule): Rule {
     browserHint:
       "Violation context includes computed colors and ratio. After changing colors, use JavaScript to read getComputedStyle() on the element and recalculate the contrast ratio. Screenshot the element to verify the fix looks correct in context.",
     applicable: (doc) => ((doc.body as HTMLElement | null)?.innerText?.trim().length ?? 0) > 0,
-    run(doc, options) {
-      if (!doc.body) return [];
-      const violations = [];
-      const checked = new Set<Element>();
-      for (const element of contrastTargets(doc.body, options?.includeShadowDom ?? true)) {
-        if (checked.has(element)) continue;
-        checked.add(element);
-        if (!shouldCheckText(element, doc)) continue;
-
-        const violation = checkContrast(element, rule);
-        if (violation) violations.push(violation);
-      }
-      return violations;
-    },
+    run,
   };
 }

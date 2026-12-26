@@ -4,8 +4,8 @@ export { version } from "./metadata";
 
 // Core audit
 export { rules, runAudit, getRuleById, getActiveRules, clearAllCaches } from "./rules/index";
-export type { ChunkedAudit, AuditOptions } from "./rules/index";
-export { createChunkedAudit } from "./rules/index";
+export type { ChunkedAudit, AuditOptions, AsyncAuditOptions } from "./rules/index";
+export { createChunkedAudit, runAuditAsync } from "./rules/index";
 
 // Declarative rule engine
 export { compileDeclarativeRule, validateDeclarativeRule } from "./rules/engine";
