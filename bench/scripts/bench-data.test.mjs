@@ -107,7 +107,17 @@ test("uses paired audits and unrounded medians, with the run's versions and late
   });
 });
 
+test("preserves the exact AccessLint release candidate across paired audits", () => {
+  const input = fixture();
+  input.summary.versions.accesslint = "1.0.0-rc.1";
+  for (const result of input.results) result.versions.accesslint = "1.0.0-rc.1";
+  assert.equal(buildBenchData(input).summary.alVersion, "1.0.0-rc.1");
+  input.results[0].versions.accesslint = "1.0.0-rc.2";
+  assert.throws(() => buildBenchData(input), /Mismatched benchmark versions/);
+});
+
 for (const [name, change] of [
+  ["malformed RC versions", ({ summary }) => (summary.versions.accesslint = "1.0.0-rc.x")],
   ["missing audits", ({ results }) => results.pop()],
   ["duplicate origins", ({ results }) => (results[0] = results[1])],
   ["mismatched ranks", ({ sample }) => sample[0].rank++],

@@ -19,15 +19,10 @@ const excludedExampleHosts =
 function pairedResults(results, summary, sample) {
   assert.ok(!summary.evidenceEnabled, "Cannot publish evidence runs");
   const { versions } = summary;
-  for (const version of [
-    versions.bun,
-    versions.axe,
-    versions.accesslint,
-    versions.playwright,
-    versions.node,
-  ]) {
+  for (const version of [versions.bun, versions.axe, versions.playwright, versions.node]) {
     assert.match(version, /^\d+\.\d+\.\d+$/);
   }
+  assert.match(versions.accesslint, /^\d+\.\d+\.\d+(?:-rc\.(?:0|[1-9]\d*))?$/);
   assert.match(versions.chromium, /^\d+\.\d+\.\d+\.\d+$/);
   assert.match(versions.ubuntu, /^\d{2}\.\d{2}$/);
 
