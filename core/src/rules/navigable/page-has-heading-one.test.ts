@@ -15,6 +15,10 @@ describe("navigable/page-has-heading-one", () => {
     expectNoViolations(pageHasHeadingOne, "<main><h1>Routes</h1></main>");
   });
 
+  it("accepts a named h1 after an empty h1", () => {
+    expectNoViolations(pageHasHeadingOne, "<h1></h1><h1>Routes</h1>");
+  });
+
   it("accepts an ARIA level-one heading", () => {
     expectNoViolations(pageHasHeadingOne, '<div role="heading" aria-level="1">Routes</div>');
   });

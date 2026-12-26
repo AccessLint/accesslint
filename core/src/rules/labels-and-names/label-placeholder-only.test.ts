@@ -20,6 +20,28 @@ describe(RULE_ID, () => {
     );
   });
 
+  it("accepts an image's alt text in an associated label", () => {
+    expectNoViolations(
+      labelPlaceholderOnly,
+      '<label for="search"><img alt="Search"></label><input id="search" placeholder="Find a book">',
+    );
+  });
+
+  it("accepts an image's alt text in a wrapping label", () => {
+    expectNoViolations(
+      labelPlaceholderOnly,
+      '<label><img alt="Search"><input placeholder="Find a book"></label>',
+    );
+  });
+
+  it("reports a placeholder-only input when its label contains only a decorative image", () => {
+    expectViolations(
+      labelPlaceholderOnly,
+      '<label for="search"><img alt=""></label><input id="search" placeholder="Find a book">',
+      { targets: ["#search"] },
+    );
+  });
+
   it("reports a placeholder-only input when its label contains only whitespace", () => {
     expectViolations(
       labelPlaceholderOnly,

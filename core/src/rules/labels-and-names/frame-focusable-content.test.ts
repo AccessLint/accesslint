@@ -21,10 +21,28 @@ describe(RULE_ID, () => {
     );
   });
 
+  it("accepts a frame with its default tab order and an interactive button", () => {
+    expectNoViolations(frameFocusableContent, '<iframe srcdoc="<button>Play</button>"></iframe>');
+  });
+
   it("ignores a frame outside the tab order with only static text", () => {
     expectNoViolations(
       frameFocusableContent,
       '<iframe tabindex="-1" srcdoc="<p>Play</p>"></iframe>',
+    );
+  });
+
+  it("ignores a frame whose only button is hidden", () => {
+    expectNoViolations(
+      frameFocusableContent,
+      '<iframe tabindex="-1" srcdoc="<button hidden>Play</button>"></iframe>',
+    );
+  });
+
+  it("ignores a frame whose only link has tabindex=-2", () => {
+    expectNoViolations(
+      frameFocusableContent,
+      `<iframe tabindex="-1" srcdoc="<a href='/' tabindex='-2'>Home</a>"></iframe>`,
     );
   });
 });

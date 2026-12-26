@@ -26,4 +26,11 @@ describe(RULE_ID, () => {
       targets: ["p"],
     });
   });
+
+  it("ignores a custom property ending in word-spacing", () => {
+    expectNoViolations(
+      wordSpacing,
+      '<p style="--small-word-spacing: 0.1em !important">Read more</p>',
+    );
+  });
 });

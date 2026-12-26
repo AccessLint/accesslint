@@ -2,6 +2,7 @@ import type { Rule } from "../types";
 import { checkElements } from "../define-rule";
 import { FOCUSABLE_SELECTOR } from "../utils/aria";
 import { getCachedComputedStyle } from "../utils/color";
+import { isTabStop } from "../utils/tab-order";
 
 interface IndicatorRule {
   resting: string;
@@ -159,7 +160,7 @@ export const focusVisible: Rule = {
 
         // Check inline styles that explicitly remove focus indicators
         const hasOutlineNone = el.style.outlineStyle === "none" || el.style.outlineWidth === "0px";
-        if (!hasOutlineNone) return;
+        if (!hasOutlineNone || !isTabStop(el)) return;
 
         // Check if there's a compensating border or box-shadow
         rules ??= indicatorRules(doc);

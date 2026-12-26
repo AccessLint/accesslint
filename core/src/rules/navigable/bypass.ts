@@ -24,8 +24,10 @@ export const bypass = defineDocumentRule({
     if (doc.querySelector(BYPASS_LANDMARKS)) return;
 
     // Check for skip link (link pointing to same-page anchor near top of body)
-    const targetId = doc.querySelector('a[href^="#"]')?.getAttribute("href")?.slice(1);
-    if (targetId && doc.getElementById(targetId)) return;
+    for (const link of doc.querySelectorAll('a[href^="#"]')) {
+      const targetId = link.getAttribute("href")?.slice(1);
+      if (targetId && doc.getElementById(targetId)) return;
+    }
 
     // Check for heading structure that allows navigation
     if (doc.querySelector("h1, h2, h3, [role='heading']")) return;

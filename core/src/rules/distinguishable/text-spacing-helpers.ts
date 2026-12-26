@@ -25,26 +25,27 @@ function escapeRegExp(s: string): string {
   return s.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&");
 }
 
+function importantDeclaration(el: Element, declaration: RegExp): string | undefined {
+  const style = el.getAttribute("style")?.replace(/\/\*[\s\S]*?\*\//g, " ");
+  if (!style) return;
+
+  // Match all occurrences of  property: value !important  (last one wins)
+  let value: string | undefined;
+  for (const match of style.matchAll(declaration)) {
+    value = match[1].trim();
+  }
+  return value;
+}
+
 /**
  * Parse the *last* CSS property value with !important from an inline style.
  *
  * Returns em/unitless values directly, and px values separately so callers
  * can convert using the affected text element's computed font-size.
  */
-function getImportantValue(el: Element, property: string): ImportantResult | null {
-  const style = el.getAttribute("style");
-  if (!style) return null;
-
-  // Match all occurrences of  property: value !important  (last one wins)
-  const regex = new RegExp(`${escapeRegExp(property)}\\s*:\\s*([^;!]+)\\s*!\\s*important`, "gi");
-  let lastMatch: RegExpExecArray | null = null;
-  let match: RegExpExecArray | null;
-  while ((match = regex.exec(style))) {
-    lastMatch = match;
-  }
-  if (!lastMatch) return null;
-
-  const raw = lastMatch[1].trim();
+function getImportantValue(el: Element, declaration: RegExp): ImportantResult | null {
+  const raw = importantDeclaration(el, declaration);
+  if (!raw) return null;
 
   // inherit / unset — these defer to the parent's value and do NOT restrict
   // user overrides, so they should not be flagged.
@@ -202,6 +203,10 @@ interface TextSpacingRule {
  * Shared logic for letter-spacing and word-spacing rules.
  */
 export function defineTextSpacingRule({ property, threshold, ...metadata }: TextSpacingRule): Rule {
+  const declaration = new RegExp(
+    `(?:^|;)\\s*${escapeRegExp(property)}\\s*:\\s*([^;!]+)\\s*!\\s*important`,
+    "gi",
+  );
   const isLineHeight = property === "line-height";
   const label = isLineHeight ? "Line height" : property;
   const unit = isLineHeight ? "" : "em";
@@ -212,13 +217,13 @@ export function defineTextSpacingRule({ property, threshold, ...metadata }: Text
     fixability: "mechanical",
     ...metadata,
     applicable: (doc) =>
-      Array.from(doc.querySelectorAll(`[style*="${property}"][style*="!important"]`)).some(
-        (el) => (el.textContent?.trim().length ?? 0) > 0,
+      Array.from(doc.querySelectorAll("[style]")).some(
+        (el) => importantDeclaration(el, declaration) && el.textContent?.trim(),
       ),
     selector: "[style]",
     check(el) {
       if (!isHtmlElement(el) || isOffscreen(el)) return;
-      const spacing = getImportantValue(el, property);
+      const spacing = getImportantValue(el, declaration);
       if (!spacing) return;
 
       let displayValue: string;

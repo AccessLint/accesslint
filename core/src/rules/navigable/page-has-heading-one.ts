@@ -2,11 +2,9 @@ import { defineDocumentRule } from "../define-rule";
 import { getAccessibleName } from "../utils/aria";
 
 function hasNamedLevelOneHeading(doc: Document): boolean {
-  const h1 = doc.querySelector("h1");
-  if (h1 && getAccessibleName(h1)) return true;
-
   // Check for role="heading" with aria-level="1"
-  for (const heading of doc.querySelectorAll('[role="heading"][aria-level="1"]')) {
+  const headings = doc.querySelectorAll('h1, [role="heading"][aria-level="1"]');
+  for (const heading of headings) {
     if (getAccessibleName(heading)) return true;
   }
   return false;

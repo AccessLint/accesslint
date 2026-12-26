@@ -171,7 +171,9 @@ function createMessageCheck(check: CheckType, template: string): MessageCheck | 
       }
       return (element) => {
         const value = element.getAttribute(check.attribute);
-        if (value !== null && pattern.test(value) !== check.shouldMatch) return message(element);
+        if (value === null) return;
+        pattern.lastIndex = 0;
+        if (pattern.test(value) !== check.shouldMatch) return message(element);
       };
     }
     case "child-required":

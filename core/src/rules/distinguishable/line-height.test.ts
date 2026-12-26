@@ -47,4 +47,11 @@ describe(RULE_ID, () => {
       '<p style="width:100px; line-height: 150% !important">Trains leave the station every hour.</p>',
     );
   });
+
+  it("ignores an unused custom property named --line-height", () => {
+    expectNoViolations(
+      lineHeight,
+      '<p style="width:100px; --line-height: 1 !important">Trains leave the station every hour.</p>',
+    );
+  });
 });

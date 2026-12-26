@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { makeDoc } from "../test-helpers";
+import { expectNoViolations, expectViolations, makeDoc } from "../test-helpers";
 import { compileDeclarativeRule, validateDeclarativeRule } from "./engine";
 import type { DeclarativeRule } from "./types";
 
@@ -265,6 +265,25 @@ describe("compileDeclarativeRule — attribute-missing", () => {
 });
 
 describe("compileDeclarativeRule — attribute-regex", () => {
+  it.each(["g", "y"])("matches each attribute independently with the %s flag", (flags) => {
+    const rule = compileDeclarativeRule(
+      baseRule({
+        selector: "p",
+        check: {
+          type: "attribute-regex",
+          attribute: "lang",
+          pattern: "^en$",
+          flags,
+          shouldMatch: true,
+        },
+      }),
+    );
+    expectNoViolations(rule, '<p lang="en">One</p><p lang="en">Two</p>');
+    expectViolations(rule, '<p lang="en">One</p><p lang="es">Dos</p>', {
+      targets: ['p[lang="es"]'],
+    });
+  });
+
   it("detects lang value not matching valid pattern", () => {
     const rule = compileDeclarativeRule(
       baseRule({
