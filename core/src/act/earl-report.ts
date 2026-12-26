@@ -18,17 +18,13 @@ export interface FixtureEntry {
   actRuleName: string;
   coreRuleId: string;
   expected: "passed" | "failed" | "inapplicable";
+  source: string;
   html: string;
 }
 
-export interface FixtureOutcome {
-  testcaseId: string;
-  testcaseTitle: string;
-  actRuleId: string;
-  coreRuleId: string;
-  expected: "passed" | "failed" | "inapplicable";
+export interface FixtureOutcome extends Pick<FixtureEntry, "coreRuleId" | "actRuleId" | "source"> {
   actual: "passed" | "failed" | "cantTell" | "inapplicable";
-  correct: boolean;
+  info?: string;
 }
 
 export interface EarlAssertion {
@@ -45,7 +41,8 @@ export interface EarlAssertion {
   };
   result: {
     "@type": "TestResult";
-    outcome: `earl:${string}`;
+    outcome: `earl:${FixtureOutcome["actual"]}`;
+    info?: string;
   };
 }
 
@@ -66,8 +63,9 @@ export interface EarlReport {
   assertedThat: EarlAssertion[];
 }
 
-const ACT_TESTCASE_URL_PREFIX = "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases";
-const ACT_RULE_URL_PREFIX = "https://www.w3.org/WAI/standards-guidelines/act/rules";
+export function actRuleUrl(actRuleId: string): string {
+  return `https://www.w3.org/WAI/standards-guidelines/act/rules/${actRuleId}/`;
+}
 
 /**
  * Whether an actual outcome satisfies the expected outcome per ACT semantics.
@@ -90,7 +88,7 @@ export function generateEarlReport(outcomes: FixtureOutcome[], version: string):
     mode: "earl:automatic",
     subject: {
       "@type": "TestSubject",
-      source: `${ACT_TESTCASE_URL_PREFIX}/${outcome.actRuleId}/${outcome.testcaseId}.html`,
+      source: outcome.source,
     },
     test: {
       "@type": "TestCase",
@@ -98,13 +96,14 @@ export function generateEarlReport(outcomes: FixtureOutcome[], version: string):
       isPartOf: [
         {
           "@type": "TestRequirement" as const,
-          title: `${ACT_RULE_URL_PREFIX}/${outcome.actRuleId}/`,
+          title: actRuleUrl(outcome.actRuleId),
         },
       ],
     },
     result: {
       "@type": "TestResult",
       outcome: `earl:${outcome.actual}`,
+      ...(outcome.info ? { info: outcome.info } : {}),
     },
   }));
 
