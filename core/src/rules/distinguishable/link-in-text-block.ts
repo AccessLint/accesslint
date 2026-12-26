@@ -1,7 +1,17 @@
 import type { Rule } from "../types";
 import { getSelector, getHtmlSnippet } from "../utils/selector";
-import { isAriaHidden, getAccessibleTextContent } from "../utils/aria";
-import { getCachedComputedStyle, parseColor, getLuminance, getContrastRatio } from "../utils/color";
+import { isAriaHidden } from "../utils/aria";
+import { isHiddenByStyle } from "../utils/visibility";
+import {
+  compositeColors,
+  getCachedComputedStyle,
+  getContrastRatio,
+  getEffectiveBackgroundColor,
+  getLuminance,
+  parseColor,
+  parseColorAlpha,
+  rgbToHex,
+} from "../utils/color";
 
 const BLOCK_DISPLAYS = new Set([
   "block",
@@ -14,6 +24,20 @@ const BLOCK_DISPLAYS = new Set([
 ]);
 
 const INLINE_DISPLAYS = new Set(["inline", "inline-block", "inline-flex", "inline-grid"]);
+
+function isRenderedText(el: Element): boolean {
+  return !isHiddenByStyle(el) && !el.closest("svg, script, style, noscript");
+}
+
+function renderedTextColor(el: Element): [number, number, number] | null {
+  const color = getCachedComputedStyle(el).color;
+  const rgb = parseColor(color);
+  const alpha = parseColorAlpha(color);
+  if (!rgb || alpha === 0) return null;
+  if (alpha === 1) return rgb;
+  const background = getEffectiveBackgroundColor(el);
+  return background && compositeColors(rgb, background, alpha);
+}
 
 /**
  * Walk up from `link` to its nearest block-level ancestor.  When that block
@@ -47,11 +71,9 @@ function getTextBlockContext(
       }
       cur = cur.parentElement;
     }
-    if (insideLink) continue;
+    if (insideLink || !node.parentElement || !isRenderedText(node.parentElement)) continue;
     nonLinkText += node.data;
-    if (!textColor && node.parentElement) {
-      textColor = parseColor(getCachedComputedStyle(node.parentElement).color);
-    }
+    textColor ??= renderedTextColor(node.parentElement);
   }
 
   // Require at least two 3-letter words — ensures real prose, not short
@@ -70,13 +92,15 @@ function fontWeight(w: string): number {
   return w === "bold" ? 700 : w === "normal" ? 400 : parseInt(w) || 400;
 }
 
-function _hasOnlyMediaContent(link: Element): boolean {
+function getLinkTextElement(link: Element): Element | null {
   const walker = link.ownerDocument.createTreeWalker(link, NodeFilter.SHOW_TEXT);
   let node: Text | null;
   while ((node = walker.nextNode() as Text | null)) {
-    if (node.data.trim()) return false;
+    const element = node.parentElement;
+    if (node.data.trim() && element && !isAriaHidden(element) && isRenderedText(element))
+      return element;
   }
-  return true;
+  return null;
 }
 
 export const linkInTextBlock: Rule = {
@@ -94,19 +118,20 @@ export const linkInTextBlock: Rule = {
     const violations = [];
 
     for (const link of doc.querySelectorAll("a[href]")) {
-      if (isAriaHidden(link)) continue;
-      if (!getAccessibleTextContent(link).trim()) continue;
-      if (_hasOnlyMediaContent(link)) continue;
       if (
         link.closest(
-          'nav, header, footer, aside, [role="navigation"], [role="banner"], [role="contentinfo"], [role="complementary"]',
+          'nav, footer, aside, [role="navigation"], [role="contentinfo"], [role="complementary"]',
         )
       )
+        continue;
+      if (link.closest('header, [role="banner"]') && !link.closest('p, [role="paragraph"]'))
         continue;
 
       const linkStyle = getCachedComputedStyle(link);
       if (!INLINE_DISPLAYS.has(linkStyle.display || "inline")) continue;
 
+      const textElement = getLinkTextElement(link);
+      if (!textElement) continue;
       const ctx = getTextBlockContext(link);
       if (!ctx) continue;
 
@@ -124,17 +149,19 @@ export const linkInTextBlock: Rule = {
       )
         continue;
 
-      if (Math.abs(fontWeight(linkStyle.fontWeight) - fontWeight(blockStyle.fontWeight)) >= 300)
+      const textStyle = getCachedComputedStyle(textElement);
+      if (Math.abs(fontWeight(textStyle.fontWeight) - fontWeight(blockStyle.fontWeight)) >= 300)
         continue;
-      if (linkStyle.fontStyle !== blockStyle.fontStyle) continue;
+      if (textStyle.fontStyle !== blockStyle.fontStyle) continue;
 
-      const linkSize = parseFloat(linkStyle.fontSize) || 16;
+      const linkSize = parseFloat(textStyle.fontSize) || 16;
       const parentSize = parseFloat(blockStyle.fontSize) || 16;
       if (parentSize > 0 && linkSize / parentSize >= 1.2) continue;
 
       // Check descendants (e.g. inner <span> with underline or bold)
       let descendantDistinct = false;
       for (const desc of link.querySelectorAll("*")) {
+        if (isHiddenByStyle(desc)) continue;
         const ds = getCachedComputedStyle(desc);
         if (
           hasDistinctDecoration(ds, parentDeco) ||
@@ -147,7 +174,7 @@ export const linkInTextBlock: Rule = {
       if (descendantDistinct) continue;
 
       // --- Color contrast with surrounding text ---
-      const linkColor = parseColor(linkStyle.color);
+      const linkColor = renderedTextColor(textElement);
       if (!linkColor) continue;
 
       const linkLum = getLuminance(...linkColor);
@@ -155,9 +182,6 @@ export const linkInTextBlock: Rule = {
       const ratio = getContrastRatio(linkLum, textLum);
 
       if (ratio < 1.1 || ratio >= 3) continue;
-
-      const hex = (c: [number, number, number]) =>
-        "#" + c.map((v) => v.toString(16).padStart(2, "0")).join("");
 
       violations.push({
         ruleId: "distinguishable/link-in-text-block",
@@ -167,8 +191,8 @@ export const linkInTextBlock: Rule = {
         message:
           "Link in text block is not visually distinguishable from surrounding text. Add a non-color visual indicator such as an underline or border.",
         context:
-          `link color: ${hex(linkColor)} rgb(${linkColor.join(", ")}), ` +
-          `surrounding text: ${hex(ctx.textColor)} rgb(${ctx.textColor.join(", ")}), ` +
+          `link color: ${rgbToHex(linkColor)} rgb(${linkColor.join(", ")}), ` +
+          `surrounding text: ${rgbToHex(ctx.textColor)} rgb(${ctx.textColor.join(", ")}), ` +
           `ratio: ${ratio.toFixed(2)}:1`,
         fix: {
           type: "suggest",

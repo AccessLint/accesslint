@@ -165,10 +165,42 @@ describe(RULE_ID, () => {
     );
   });
 
-  it("ignores prose in a header", () => {
+  it("checks paragraphs in headers and banners", () => {
+    const paragraph =
+      '<p style="color: #434343">We use cookies. <a href="/privacy" style="color: #005c98; text-decoration: none">Privacy policy</a></p>';
+    expectViolations(
+      linkInTextBlock,
+      `<header>${paragraph}</header><div role="banner">${paragraph}</div>`,
+      { targets: ["header a", '[role="banner"] a'], contextMatches: /1\.41:1/ },
+    );
+  });
+
+  it("ignores a header menu outside paragraph text", () => {
     expectNoViolations(
       linkInTextBlock,
-      '<header><p style="color: black; font-size: 16px">Read our <a href="/guide" style="color: #323232; text-decoration: none">guide</a> today.</p></header>',
+      '<header style="color: black">Our products <a href="/shop" style="color: #323232; text-decoration: none">Shop</a></header>',
+    );
+  });
+
+  it("ignores navigation inside a header", () => {
+    expectNoViolations(
+      linkInTextBlock,
+      '<header><nav><p style="color: black">Read our <a href="/guide" style="color: #323232; text-decoration: none">guide</a> today.</p></nav></header>',
+    );
+  });
+
+  it("composites translucent prose over its background before comparing colors", () => {
+    expectNoViolations(
+      linkInTextBlock,
+      '<p style="background-color: white; color: rgba(0,0,0,0.5)">Read our <a href="/guide" style="color: #222; text-decoration: none">guide</a> today.</p>',
+    );
+  });
+
+  it("reports the blended color of translucent link text", () => {
+    expectViolations(
+      linkInTextBlock,
+      '<p style="background-color: white; color: black">Read our <a href="/guide" style="color: rgba(0,0,0,0.8); text-decoration: none">guide</a> today.</p>',
+      { targets: ["a"], contextMatches: /link color: #333333/ },
     );
   });
 });
