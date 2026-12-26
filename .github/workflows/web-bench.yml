@@ -26,9 +26,11 @@ on:
     workflows: ["Publish @accesslint/core"]
     types: [completed]
 
+permissions:
+  contents: read
+  actions: read
+
 env:
-  TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-  TURBO_TEAM: ${{ secrets.TURBO_TEAM }}
   BENCH_SIZE: ${{ github.event.inputs.size || '5000' }}
   BENCH_CONCURRENCY: ${{ github.event.inputs.concurrency || '5' }}
   BENCH_TIMEOUT: ${{ github.event.inputs.timeout || '15000' }}
@@ -60,9 +62,17 @@ jobs:
           bun run typecheck
           bun run test
           node -p "'axe-core ' + require('axe-core').version + ', Playwright ' + require('playwright/package.json').version"
-      - name: Sample origins once for all shards
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51976597327
+          name: web-bench-sample
+          path: bench
+      - name: Verify original sample and engine versions
         working-directory: bench
-        run: bun run bench:web -- --size="$BENCH_SIZE" --seed="$BENCH_SEED" --save-sample=sample.json
+        run: |
+          echo "ba7ec58db4bc90a163b3964a1ca9fc69bdfaf1308bfb9b061811f9fb390112bc  sample.json" | sha256sum -c -
+          node -e "if (require('axe-previous').version !== '4.11.3' || require('axe-core').version !== '4.14.1') process.exit(1)"
       - uses: actions/upload-artifact@v7
         with:
           name: web-bench-sample
@@ -162,7 +172,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: web-bench-results
+          name: axe-version-comparison
           path: |
             bench/results/web-bench.jsonl
             bench/results/summary.json
@@ -175,6 +185,15 @@ jobs:
             "",
             "Sites tested: \(.totalSites) (\(.okSites) ok, \(.errorSites) errors)",
             "Generated at: \(.generatedAt)",
+            "",
+            "### Head-to-head comparison",
+            "",
+            "Both versions completed on \(.comparison.pairs) pages",
+            "",
+            "| axe-core | Median (ms) | P95 (ms) | Violations |",
+            "|---|---|---|---|",
+            "| 4.11.3 | \(.comparison.previous.median) | \(.comparison.previous.p95) | \(.comparison.previousViolations) |",
+            "| 4.14.1 | \(.comparison.current.median) | \(.comparison.current.p95) | \(.comparison.currentViolations) |",
             "",
             "### Performance (ms)",
             "",

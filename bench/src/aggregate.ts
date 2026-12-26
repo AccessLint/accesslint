@@ -13,7 +13,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { calculateConcordance } from "./web-bench/concordance.js";
-import { buildAggregateSummary, printSummary } from "./web-bench/reporter.js";
+import { buildAggregateSummary, buildPerfStats, printSummary } from "./web-bench/reporter.js";
 import type { BenchOptions, SiteResult } from "./web-bench/types.js";
 
 function parseArg(name: string): string | undefined {
@@ -48,7 +48,21 @@ const options: BenchOptions = {
 };
 printSummary(results, concordance, options);
 
-const summary = buildAggregateSummary(results, concordance);
+const pairs = results.filter(
+  (r) => r.status === "ok" && r.axeStatus === "ok" && r.comparison?.previousStatus === "ok",
+);
+if (!pairs.length) throw new Error("No completed version comparisons");
+const comparison = {
+  pairs: pairs.length,
+  previous: buildPerfStats(pairs.map((r) => r.comparison!.previousTimeMs)),
+  current: buildPerfStats(pairs.map((r) => r.axeTimeMs)),
+  previousViolations: pairs.reduce(
+    (sum, r) => sum + Object.values(r.comparison!.previousRules).reduce((a, b) => a + b, 0),
+    0,
+  ),
+  currentViolations: pairs.reduce((sum, r) => sum + r.axeViolationCount, 0),
+};
+const summary = { ...buildAggregateSummary(results, concordance), comparison };
 mkdirSync(dirname(resolve(outputPath)), { recursive: true });
 writeFileSync(resolve(outputPath), JSON.stringify(summary, null, 2) + "\n");
 console.log(`\n  Aggregate summary written to: ${outputPath}\n`);

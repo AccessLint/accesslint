@@ -4,6 +4,7 @@ import type { BrowserAuditResult, SiteResult, CriterionPageResult } from "./type
 import { extractAxeWcagCriteria, deduplicateOverlapping } from "./wcag-mapping.js";
 
 const AXE_PATH = resolve("node_modules/axe-core/axe.min.js");
+const PREVIOUS_PATH = resolve("node_modules/axe-previous/axe.min.js");
 const AL_PATH = resolve("node_modules/@accesslint/core/dist/index.iife.js");
 
 /**
@@ -13,7 +14,7 @@ const AL_PATH = resolve("node_modules/@accesslint/core/dist/index.iife.js");
  * Randomizes axe/@accesslint/core execution order per page. Collects per-criterion
  * element sets and computes intersection/union counts in-browser.
  */
-function buildAuditCode(timeout: number): string {
+function buildAuditCode(timeout: number, index: number): string {
   // Cap the in-page audit at 80% of the per-site timeout to leave room for navigation
   const auditTimeout = Math.round(timeout * 0.8);
   return `(async () => {
@@ -39,7 +40,10 @@ function buildAuditCode(timeout: number): string {
   }
 
   // --- axe-core audit function ---
-  function runAxe() {
+  function runAxe(engine, version) {
+    if (!engine || engine.version !== version) throw new Error("Unexpected axe version");
+    window.axe = engine;
+    var axeStart = performance.now();
     var axeTimeMs = 0;
     var axeViolationsRaw = [];
     var axeStatus = "ok";
@@ -47,6 +51,7 @@ function buildAuditCode(timeout: number): string {
     return withTimeout(window.axe.run(document, { resultTypes: ["violations"] }), TIMEOUT)
       .then(function(axeResults) {
         axeTimeMs = performance.now() - axeStart;
+        if (axeResults.testEngine.version !== version) throw new Error("Unexpected result version");
         if (axeTimeMs > TIMEOUT) throw new Error("audit timeout");
         axeViolationsRaw = axeResults.violations;
         return { axeTimeMs: axeTimeMs, axeViolationsRaw: axeViolationsRaw, axeStatus: "ok", axeError: null };
@@ -75,17 +80,25 @@ function buildAuditCode(timeout: number): string {
   }
 
   // Randomize execution order
-  var axeFirst = Math.random() < 0.5;
-  var axeStart, axeResult, alResult;
-
-  if (axeFirst) {
-    axeStart = performance.now();
-    axeResult = await runAxe();
-    alResult = runAl();
-  } else {
-    alResult = runAl();
-    axeStart = performance.now();
-    axeResult = await runAxe();
+  var previousFirst = ${index % 2 === 0};
+  var accessLintFirst = ${index % 4 < 2};
+  var current = window.axe;
+  var previous = window.__previousAxe;
+  var alResult, previousResult, axeResult, previousElements, currentElements;
+  if (accessLintFirst) alResult = runAl();
+  if (previousFirst) {
+    previousElements = document.querySelectorAll("*").length;
+    previousResult = await runAxe(previous, "4.11.3");
+  }
+  currentElements = document.querySelectorAll("*").length;
+  axeResult = await runAxe(current, "4.14.1");
+  if (!previousFirst) {
+    previousElements = document.querySelectorAll("*").length;
+    previousResult = await runAxe(previous, "4.11.3");
+  }
+  if (!accessLintFirst) alResult = runAl();
+  function ruleCounts(result) {
+    return Object.fromEntries(result.axeViolationsRaw.map(function(v) { return [v.id, v.nodes.length]; }));
   }
 
   // --- Process axe violations: keep element references for overlap ---
@@ -164,6 +177,19 @@ function buildAuditCode(timeout: number): string {
   }
 
   return {
+    comparison: {
+      previousFirst, accessLintFirst, previousElements, currentElements,
+      previousTimeMs: previousResult.axeTimeMs,
+      previousStatus: previousResult.axeStatus,
+      previousError: previousResult.axeError,
+      previousRules: ruleCounts(previousResult),
+      currentRules: ruleCounts(axeResult),
+      previousCriteria: Array.from(new Set(previousResult.axeViolationsRaw.flatMap(function(v) {
+        return v.tags.filter(function(t) { return wcagRegex.test(t); }).map(function(t) {
+          return t.replace(wcagRegex, "$1.$2.$3");
+        });
+      })))
+    },
     domElementCount: domElementCount,
     axeTimeMs: axeResult.axeTimeMs,
     alTimeMs: alResult.alTimeMs,
@@ -242,6 +268,7 @@ export async function auditSite(
   origin: string,
   rank: number,
   timeout: number,
+  index: number,
 ): Promise<SiteResult> {
   const page = await context.newPage();
   page.setDefaultTimeout(timeout);
@@ -288,10 +315,12 @@ export async function auditSite(
         requestAnimationFrame(check);
       })`);
 
+        await page.addScriptTag({ path: PREVIOUS_PATH });
+        await page.evaluate("window.__previousAxe = window.axe; void 0");
         await page.addScriptTag({ path: AXE_PATH });
         await page.addScriptTag({ path: AL_PATH });
 
-        const raw: BrowserAuditResult = await page.evaluate(buildAuditCode(timeout));
+        const raw: BrowserAuditResult = await page.evaluate(buildAuditCode(timeout, index));
         const { axeWcag, alWcag, detail } = buildCriteriaDetail(raw);
 
         const axeViolationCount = raw.axeViolations.reduce((sum, v) => sum + v.nodeCount, 0);
@@ -301,6 +330,7 @@ export async function auditSite(
           origin,
           rank,
           status: "ok",
+          comparison: raw.comparison,
           domElementCount: raw.domElementCount,
           axeTimeMs: raw.axeTimeMs,
           alTimeMs: raw.alTimeMs,

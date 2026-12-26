@@ -1,5 +1,6 @@
 /** Per-site raw result — one line of JSONL output */
 export interface SiteResult {
+  comparison?: AxeComparison;
   origin: string;
   rank: number;
   status: "ok" | "error";
@@ -36,6 +37,7 @@ export interface CriterionPageResult {
 
 /** What page.evaluate returns from the browser context */
 export interface BrowserAuditResult {
+  comparison: AxeComparison;
   domElementCount: number;
   axeTimeMs: number;
   alTimeMs: number;
@@ -47,6 +49,19 @@ export interface BrowserAuditResult {
   alViolations: { ruleId: string; count: number; impact: string }[];
   alRuleWcagMap: Record<string, string[]>;
   elementOverlap: Record<string, { intersection: number; union: number }>;
+}
+
+interface AxeComparison {
+  previousFirst: boolean;
+  accessLintFirst: boolean;
+  previousTimeMs: number;
+  previousStatus: "ok" | "error";
+  previousError: string | null;
+  previousRules: Record<string, number>;
+  currentRules: Record<string, number>;
+  previousCriteria: string[];
+  previousElements: number;
+  currentElements: number;
 }
 
 /** Aggregate concordance for a single WCAG criterion across all sites */

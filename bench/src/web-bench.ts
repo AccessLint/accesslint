@@ -99,6 +99,7 @@ const context = await browser.newContext({
 // Set up output
 const writer = new JsonlWriter(options.outputFile);
 const allResults: SiteResult[] = [];
+const sampleIndex = new Map(allSites.map((site, index) => [site.origin, index]));
 let completed = 0;
 const startTime = Date.now();
 
@@ -122,7 +123,13 @@ async function runWithConcurrency<T>(
 console.log(`\nAuditing ${sites.length} sites...\n`);
 
 await runWithConcurrency(sites, options.concurrency, async (site) => {
-  const result = await auditSite(context, site.origin, site.rank, options.timeout);
+  const result = await auditSite(
+    context,
+    site.origin,
+    site.rank,
+    options.timeout,
+    sampleIndex.get(site.origin)!,
+  );
   writer.write(result);
   allResults.push(result);
   completed++;
