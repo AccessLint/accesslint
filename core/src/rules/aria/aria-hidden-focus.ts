@@ -73,6 +73,7 @@ export const ariaHiddenFocus: Rule = {
     "When aria-hidden='true' hides an element from assistive technologies but the element contains focusable children, keyboard users can focus those children but screen reader users won't know they exist. Either remove focusable elements from the hidden region, add tabindex='-1' to them, or remove aria-hidden.",
   run(doc) {
     const violations = [];
+    const seen = new Set<Element>();
 
     for (const hidden of doc.querySelectorAll('[aria-hidden="true"]')) {
       // Skip if it's the body (handled by aria-hidden-body)
@@ -83,6 +84,9 @@ export const ariaHiddenFocus: Rule = {
       if (hidden.matches(FOCUSABLE_SELECTOR)) candidates.push(hidden);
 
       for (const el of candidates) {
+        if (seen.has(el)) continue;
+        seen.add(el);
+
         // Check if element is actually focusable (not disabled, not hidden)
         if (el instanceof HTMLElement) {
           // Skip elements with tabindex="-1" as they're not in tab order

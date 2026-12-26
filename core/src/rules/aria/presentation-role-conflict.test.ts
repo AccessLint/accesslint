@@ -1,10 +1,5 @@
 import { describe, it } from "vitest";
-import {
-  expectViolations,
-  expectViolationResults,
-  expectNoViolations,
-  makeDoc,
-} from "../../test-helpers";
+import { expectViolations, expectNoViolations } from "../../test-helpers";
 import { presentationRoleConflict } from "./presentation-role-conflict";
 
 const RULE_ID = "aria/presentation-role-conflict";
@@ -45,17 +40,19 @@ describe(RULE_ID, () => {
     });
   });
 
-  it("FIXME #59 aria/presentation-role-conflict reports a programmatically focusable div with role=none and tabindex=-1", ({
-    skip,
-  }) => {
-    const doc = makeDoc('<div role="none" tabindex="-1">Content</div>');
-    const violations = presentationRoleConflict.run(doc);
-    skip(violations.length === 0, "The rule treats tabindex=-1 as nonfocusable");
-    expectViolationResults(doc, violations, {
+  it("reports a programmatically focusable div with role=none and tabindex=-1", () => {
+    expectViolations(presentationRoleConflict, '<div role="none" tabindex="-1">Content</div>', {
       targets: ["div"],
-      ruleId: RULE_ID,
       impact: "serious",
+      messageMatches: /focusable/,
     });
+  });
+
+  it("ignores tabindex=-1 on a disabled presentational button", () => {
+    expectNoViolations(
+      presentationRoleConflict,
+      '<button role="none" tabindex="-1" disabled>Save</button>',
+    );
   });
 
   it("accepts a nonfocusable div with role=none and no tabindex", () => {

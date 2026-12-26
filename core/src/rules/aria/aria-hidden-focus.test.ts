@@ -1,10 +1,5 @@
-import { describe, expect, it } from "vitest";
-import {
-  expectViolations,
-  expectNoViolations,
-  expectViolationResults,
-  makeDoc,
-} from "../../test-helpers";
+import { describe, it } from "vitest";
+import { expectViolations, expectNoViolations } from "../../test-helpers";
 import { ariaHiddenFocus } from "./aria-hidden-focus";
 
 const RULE_ID = "aria/aria-hidden-focus";
@@ -95,26 +90,22 @@ describe(RULE_ID, () => {
     );
   });
 
-  it("FIXME #56 aria/aria-hidden-focus reports a button once inside two aria-hidden regions", ({
-    skip,
-  }) => {
-    const doc = makeDoc(
+  it("reports a button once inside two aria-hidden regions", () => {
+    expectViolations(
+      ariaHiddenFocus,
       '<div aria-hidden="true"><div aria-hidden="true"><button>Save</button></div></div>',
+      { targets: ["button"], impact: "serious" },
     );
-    const violations = ariaHiddenFocus.run(doc);
-    if (violations.length === 2) {
-      expectViolationResults(doc, violations, {
-        targets: ["button", "button"],
-        ruleId: RULE_ID,
-        impact: "serious",
-      });
-      expect(violations[1].impact).toBe("serious");
-      skip("Both hidden ancestors report the same focusable button");
-    }
-    expectViolationResults(doc, violations, {
-      targets: ["button"],
-      ruleId: RULE_ID,
-      impact: "serious",
-    });
+  });
+
+  it("reports distinct buttons in nested aria-hidden regions", () => {
+    expectViolations(
+      ariaHiddenFocus,
+      `<div aria-hidden="true">
+        <button id="cancel">Cancel</button>
+        <div aria-hidden="true"><button id="save">Save</button></div>
+      </div>`,
+      { targets: ["#cancel", "#save"], impact: "serious" },
+    );
   });
 });
