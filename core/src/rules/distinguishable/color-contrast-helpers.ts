@@ -1,4 +1,4 @@
-import { createViolation } from "../define-rule";
+import { createViolation, resumable } from "../define-rule";
 import type { Rule, Violation } from "../types";
 import { getHtmlSnippet } from "../utils/selector";
 import { composedChildren, composedParent, getWindow } from "../utils/dom";
@@ -363,32 +363,7 @@ function checkContrast(element: Element, rule: ContrastRule): Violation | undefi
   if (ratio < threshold) return contrastViolation(target, foreground, background, ratio);
 }
 
-export type ResumeContrast = (deadline: number) => Violation[] | undefined;
-type StartContrast = (...args: Parameters<Rule["run"]>) => ResumeContrast;
-export const contrastChecks = new WeakMap<Rule["run"], StartContrast>();
-
 export function defineContrastRule(rule: ContrastRule): Rule {
-  const start: StartContrast = (doc, options) => {
-    const targets = doc.body && contrastTargets(doc.body, options?.includeShadowDom ?? true);
-    const checked = new Set<Element>();
-    const violations: Violation[] = [];
-    return (deadline) => {
-      if (!targets) return violations;
-      do {
-        const { done, value: element } = targets.next();
-        if (done) return violations;
-        if (element && !checked.has(element)) {
-          checked.add(element);
-          if (shouldCheckText(element, doc)) {
-            const violation = checkContrast(element, rule);
-            if (violation) violations.push(violation);
-          }
-        }
-      } while (deadline === Infinity || performance.now() < deadline);
-    };
-  };
-  const run: Rule["run"] = (doc, options) => start(doc, options)(Infinity)!;
-  contrastChecks.set(run, start);
   return {
     ...rule,
     category: "distinguishable",
@@ -396,6 +371,21 @@ export function defineContrastRule(rule: ContrastRule): Rule {
     browserHint:
       "Violation context includes computed colors and ratio. After changing colors, use JavaScript to read getComputedStyle() on the element and recalculate the contrast ratio. Screenshot the element to verify the fix looks correct in context.",
     applicable: (doc) => ((doc.body as HTMLElement | null)?.innerText?.trim().length ?? 0) > 0,
-    run,
+    run: resumable(function* (doc, shouldPause, options) {
+      if (!doc.body) return [];
+      const checked = new Set<Element>();
+      const violations: Violation[] = [];
+      for (const element of contrastTargets(doc.body, options?.includeShadowDom ?? true)) {
+        if (element && !checked.has(element)) {
+          checked.add(element);
+          if (shouldCheckText(element, doc)) {
+            const violation = checkContrast(element, rule);
+            if (violation) violations.push(violation);
+          }
+        }
+        if (shouldPause()) yield;
+      }
+      return violations;
+    }),
   };
 }

@@ -1,5 +1,5 @@
 import type { Rule } from "../types";
-import { checkElements } from "../define-rule";
+import { checkElements, resumable } from "../define-rule";
 import { getAccessibleName, isAriaHidden, isComputedHidden, getVisibleText } from "../utils/aria";
 import { findExplicitLabel } from "../utils/labels";
 
@@ -127,18 +127,18 @@ export const labelContentMismatch: Rule = {
     "Interactive elements with visible text must have accessible names that contain that text.",
   guidance:
     "For voice control users who activate controls by speaking their visible label, the accessible name must include the visible text. If aria-label is 'Submit form' but the button shows 'Send', voice users saying 'click Send' won't activate it. Ensure aria-label/aria-labelledby contains or matches the visible text.",
-  run(doc) {
+  run: resumable(function* (doc, shouldPause) {
     // Check buttons
-    const controls = checkElements(doc, labelContentMismatch.id, {
+    const controls = yield* checkElements(doc, labelContentMismatch.id, shouldPause, {
       selector: 'button, [role="button"], a[href], input[type="submit"], input[type="button"]',
       check: checkControlText,
     });
 
     // Check labeled form fields
-    const fields = checkElements(doc, labelContentMismatch.id, {
+    const fields = yield* checkElements(doc, labelContentMismatch.id, shouldPause, {
       selector: "input, select, textarea",
       check: checkFieldLabel,
     });
     return controls.concat(fields);
-  },
+  }),
 };

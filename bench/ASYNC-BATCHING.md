@@ -13,6 +13,8 @@ The first line records the browser, viewport, bundle paths, byte sizes and SHA-2
 
 The two controls are synchronous and manual 12 ms chunks with a zero-delay timer. Candidate modes include sync, manual chunks, and async via `MessageChannel` or timers. Numeric suffixes select the budget in milliseconds. Timing hooks wrap the scheduler bindings for that bundle only. Use `public12` to check wall time without the hooks. Report median elapsed time, median blocking time and the nearest-rank p95 of each audit's longest uninterrupted slice. The probe schedules a zero-delay timer immediately before the audit. It measures when another task gets a turn, which can differ from actual input latency.
 
+To compare two builds that both expose `runAuditAsync`, set `BASE_ASYNC=1` and use the same budget on both. For example, `BASE_ASYNC=1 BUDGET=12 MODES=sync,async12 FIXTURES=nested,labels,wide` compares the same scheduling policy across nested controls, multiply labelled fields and a large text-free tree. The initial selector query and a single element check can still exceed the deadline.
+
 ## Live replay
 
 Pass a fourth file containing an array of objects with an `origin` URL. This mode makes network requests to those sites.

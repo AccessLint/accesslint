@@ -58,7 +58,7 @@ import { letterSpacing } from "./distinguishable/letter-spacing";
 import { lineHeight } from "./distinguishable/line-height";
 import { wordSpacing } from "./distinguishable/word-spacing";
 import { linkInTextBlock } from "./distinguishable/link-in-text-block";
-import { contrastChecks, type ResumeContrast } from "./distinguishable/color-contrast-helpers";
+import { resumableRules, type RuleSteps } from "./define-rule";
 import { colorContrast } from "./distinguishable/color-contrast";
 import { colorContrastEnhanced } from "./distinguishable/color-contrast-enhanced";
 
@@ -328,23 +328,26 @@ function createAuditSession(doc: Document, options?: AuditOptions, signal?: Abor
   const violations: Violation[] = [];
   const skippedRules: { ruleId: string; error: string }[] = [];
   let index = 0;
-  let resume: ResumeContrast | undefined;
+  let steps: RuleSteps | undefined;
+  let deadline = Infinity;
+  const shouldPause = () => deadline !== Infinity && performance.now() >= deadline;
 
   return {
     ruleCount: activeRules.length,
     processChunk(budgetMs: number) {
       return inAudit(() => {
-        const deadline = budgetMs === Infinity ? Infinity : performance.now() + budgetMs;
+        deadline = budgetMs === Infinity ? Infinity : performance.now() + budgetMs;
         while (index < activeRules.length) {
           signal?.throwIfAborted();
           const rule = activeRules[index];
           try {
-            if (!resume && deadline !== Infinity)
-              resume = contrastChecks.get(rule.run)?.(doc, options);
+            if (!steps && deadline !== Infinity)
+              steps = resumableRules.get(rule.run)?.(doc, shouldPause, options);
             let result;
-            if (resume) {
-              result = resume(deadline);
-              if (!result) return true;
+            if (steps) {
+              const next = steps.next();
+              if (!next.done) return true;
+              result = next.value;
             } else {
               result = rule.run(doc, options);
             }
@@ -355,9 +358,9 @@ function createAuditSession(doc: Document, options?: AuditOptions, signal?: Abor
               error: e instanceof Error ? e.message : String(e),
             });
           }
-          resume = undefined;
+          steps = undefined;
           index++;
-          if (deadline !== Infinity && performance.now() >= deadline) break;
+          if (shouldPause()) break;
         }
         if (index === activeRules.length) clearAllCaches();
         return index < activeRules.length;

@@ -1,5 +1,5 @@
 import type { Rule } from "../types";
-import { checkElements } from "../define-rule";
+import { checkElements, resumable } from "../define-rule";
 import { isHiddenForAria } from "../utils/aria";
 
 // Focusable elements selector
@@ -66,9 +66,9 @@ export const presentationRoleConflict: Rule = {
     "Elements with role='presentation' or role='none' must not be focusable or have global ARIA attributes.",
   guidance:
     "When an element has role='presentation' or role='none', it's marked as decorative and removed from the accessibility tree. However, if the element is focusable or has certain ARIA attributes, the presentation role is ignored and the element remains accessible. This creates confusion. Either remove the presentation role, or remove the focusability/ARIA attributes.",
-  run(doc) {
+  run: resumable(function* (doc, shouldPause) {
     // Elements with explicit presentation/none role
-    const explicit = checkElements(doc, presentationRoleConflict.id, {
+    const explicit = yield* checkElements(doc, presentationRoleConflict.id, shouldPause, {
       selector: PRESENTATION_SELECTOR,
       skipAriaHidden: false,
       check(el) {
@@ -89,7 +89,7 @@ export const presentationRoleConflict: Rule = {
 
     // Elements with implicit presentation role: <img alt="">
     // Per ARIA in HTML, <img alt=""> has implicit role "presentation"
-    const implicit = checkElements(doc, presentationRoleConflict.id, {
+    const implicit = yield* checkElements(doc, presentationRoleConflict.id, shouldPause, {
       selector: 'img[alt=""]',
       skipAriaHidden: false,
       check(img) {
@@ -112,5 +112,5 @@ export const presentationRoleConflict: Rule = {
     });
 
     return explicit.concat(implicit);
-  },
+  }),
 };
