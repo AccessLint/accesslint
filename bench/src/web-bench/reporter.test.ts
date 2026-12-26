@@ -95,3 +95,44 @@ test("aggregation preserves the versions recorded during the audit", () => {
   const other = { ...completed, versions: { ...versions, axe: "4.11.3" } };
   assert.throws(() => buildAggregateSummary([result, other], []), /different tested versions/);
 });
+
+const bundles = {
+  axe: { bytes: 650000, gzipBytes: 180000 },
+  al: { bytes: 170000, gzipBytes: 51000 },
+};
+
+test("reports paired ratios, DOM bands, and mutually exclusive failures", () => {
+  const results = [
+    { ...completed, domElementCount: 99, axeTimeMs: 20, alTimeMs: 10 },
+    { ...completed, domElementCount: 100, axeTimeMs: 50, alTimeMs: 5 },
+    { ...completed, domElementCount: 10000, axeTimeMs: 40, alTimeMs: 50 },
+    ...failed,
+    { ...failed[1], alStatus: "error" as const },
+  ].map((row) => ({ ...row, bundles, axeIframes: false }));
+  assert.deepEqual(buildAggregateSummary(results, []).performance, {
+    medianSpeedup: 2,
+    medianSavedMs: 10,
+    fasterPages: 2,
+    byDomSize: [
+      { min: 0, max: 99, pages: 1, medianSpeedup: 2 },
+      { min: 100, max: 499, pages: 1, medianSpeedup: 10 },
+      { min: 10000, max: null, pages: 1, medianSpeedup: 0.8 },
+    ],
+    failures: { page: 1, axeOnly: 1, alOnly: 1, both: 1 },
+    bundles,
+  });
+});
+
+test("rejects inconsistent benchmark inputs and undefined ratios", () => {
+  const site = { ...completed, bundles, axeIframes: false };
+  for (const change of [
+    { axeIframes: true },
+    { bundles: undefined },
+    { bundles: { ...bundles, al: { ...bundles.al, bytes: 180000 } } },
+    { alTimeMs: 0 },
+    { axeTimeMs: NaN },
+    { domElementCount: -1 },
+  ]) {
+    assert.throws(() => buildAggregateSummary([site, { ...site, ...change }], []));
+  }
+});

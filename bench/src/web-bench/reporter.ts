@@ -1,6 +1,7 @@
 import { createWriteStream, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { median, summarizePerformance } from "./performance.js";
 import type { SiteAudit, SiteResult, CriterionConcordance, BenchOptions } from "./types.js";
 
 export class JsonlWriter {
@@ -18,12 +19,6 @@ export class JsonlWriter {
   close(): Promise<void> {
     return new Promise((resolve) => this.stream.end(resolve));
   }
-}
-
-function median(values: number[]): number {
-  const sorted = values.slice().sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 !== 0 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
 function percentile(values: number[], p: number): number {
@@ -68,6 +63,7 @@ export function buildPerfStats(times: number[]): PerfStats {
 export interface AggregateSummary {
   versions?: SiteResult["versions"];
   evidenceEnabled: boolean;
+  performance?: ReturnType<typeof summarizePerformance>;
   overlap?: ReturnType<typeof summarizeOverlap>;
   totalSites: number;
   okSites: number;
@@ -135,6 +131,7 @@ export function buildAggregateSummary(
   return {
     ...runMetadata(results),
     overlap: summarizeOverlap(ok),
+    performance: summarizePerformance(results, ok),
     totalSites: results.length,
     okSites: ok.length,
     errorSites: results.length - ok.length,
@@ -215,6 +212,18 @@ export function printSummary(
   console.log(
     `  ${"Max".padEnd(18)} ${fmtMs(Math.max(...axeTimes)).padStart(10)}  ${fmtMs(Math.max(...alTimes)).padStart(12)}`,
   );
+
+  const performance = summarizePerformance(results, ok);
+  if (performance) {
+    const { medianSpeedup, medianSavedMs, fasterPages, bundles } = performance;
+    console.log(`  Median per-page time ratio (axe-core / AccessLint)  ${medianSpeedup}×`);
+    console.log(
+      `  Median time saved  ${medianSavedMs} ms, AccessLint faster on ${fasterPages} of ${ok.length} pages`,
+    );
+    for (const [tool, size] of Object.entries(bundles)) {
+      console.log(`  ${tool} browser bundle  ${size.bytes} bytes, ${size.gzipBytes} bytes gzipped`);
+    }
+  }
 
   // Violation counts
   const axeViolTotal = ok.reduce((s, r) => s + r.axeViolationCount, 0);

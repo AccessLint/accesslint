@@ -67,18 +67,22 @@ jobs:
         run: |
           bun run typecheck
           bun run test
-          node -p "'axe-core ' + require('axe-core').version + ', Playwright ' + require('playwright/package.json').version"
-      - name: Sample origins once for all shards
+      - name: Resolve axe-core and sample origins once for all shards
         working-directory: bench
-        run: bun run bench:web -- --size="$BENCH_SIZE" --seed="$BENCH_SEED" --save-sample=sample.json
+        run: bun run bench:web -- --size="$BENCH_SIZE" --seed="$BENCH_SEED" --save-sample=results/sample.json
       - uses: actions/upload-artifact@v7
         with:
           name: web-bench-sample
-          path: bench/sample.json
+          path: |
+            bench/results/sample.json
+            bench/results/node_modules/axe-core/axe.min.js
+            bench/results/node_modules/axe-core/package.json
           if-no-files-found: error
 
   bench:
     needs: sample
+    env:
+      BENCH_AXE_DIR: results/node_modules/axe-core
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -104,15 +108,15 @@ jobs:
         working-directory: bench
         run: bunx playwright install --with-deps chromium
 
+      - uses: actions/download-artifact@v8
+        with:
+          name: web-bench-sample
+          path: bench/results
+
       - name: Verify benchmark evidence
         if: matrix.shard == 1
         working-directory: bench
         run: bun run test:browser
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: web-bench-sample
-          path: bench
 
       - name: Record runner versions
         run: |
@@ -127,7 +131,7 @@ jobs:
           --size="$BENCH_SIZE"
           --concurrency="$BENCH_CONCURRENCY"
           --timeout="$BENCH_TIMEOUT"
-          --sample=sample.json
+          --sample=results/sample.json
           --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
       - uses: actions/upload-artifact@v7
@@ -226,12 +230,23 @@ jobs:
             "Evidence capture: \(.evidenceEnabled)",
             "Runner: Playwright \(.versions.playwright), Chromium \(.versions.chromium), Node \(.versions.node)",
             "",
-            "### Performance (ms)",
+            "### Audit time",
+            "",
+            "Median per-page ratio (axe-core / AccessLint) **\(.performance.medianSpeedup)×**. AccessLint took less time on \(.performance.fasterPages) of \(.okSites) pages. Median difference (axe-core minus AccessLint) \(.performance.medianSavedMs) ms.",
+            "",
+            "Both tools ran their default rules on the top document. We disabled axe-core iframe traversal. Timings in milliseconds exclude navigation and script injection.",
             "",
             "| Tool | Mean | Median | P95 | Min | Max |",
             "|---|---|---|---|---|---|",
             "| axe-core \(.versions.axe) | \(.axeStats.mean) | \(.axeStats.median) | \(.axeStats.p95) | \(.axeStats.min) | \(.axeStats.max) |",
             "| @accesslint/core \(.versions.accesslint) | \(.alStats.mean) | \(.alStats.median) | \(.alStats.p95) | \(.alStats.min) | \(.alStats.max) |",
+            "",
+            "### Browser bundles",
+            "",
+            "| Tool | Bytes | Gzip bytes (level 9) |",
+            "|---|---:|---:|",
+            "| axe-core | \(.performance.bundles.axe.bytes) | \(.performance.bundles.axe.gzipBytes) |",
+            "| AccessLint | \(.performance.bundles.al.bytes) | \(.performance.bundles.al.gzipBytes) |",
             "",
             "### Total violations",
             "",

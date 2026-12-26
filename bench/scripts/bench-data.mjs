@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { summarizePerformance } from "../src/web-bench/performance.ts";
 
 const criteria = {
   "4.1.2": "Name, Role, Value",
@@ -189,6 +190,8 @@ export function buildBenchData({ results, summary, sample, runId, commit }) {
   const paired = pairedResults(results, summary, sample);
   const axeTime = checkedMedian("axe", paired, summary);
   const alTime = checkedMedian("al", paired, summary);
+  const performance = summarizePerformance(results, paired);
+  assert.deepEqual(summary.performance, performance, "Incorrect paired performance statistics");
   const groups = groupDetections(paired, summary.concordance);
   const pages = Object.entries(criteria).map(([id, name]) =>
     criterionPage(id, name, groups.get(id)),
@@ -218,6 +221,7 @@ export function buildBenchData({ results, summary, sample, runId, commit }) {
     bunVersion: versions.bun,
     commit,
     runId: String(runId),
+    performance,
     axeMedian: axeStats.median,
     alMedian: alStats.median,
     axeP95: axeStats.p95,

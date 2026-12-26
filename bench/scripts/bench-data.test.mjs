@@ -138,3 +138,27 @@ for (const [name, change] of [
     assert.throws(() => buildBenchData(input), assert.AssertionError);
   });
 }
+
+test("verifies per-page ratios separately from the ratio of medians", () => {
+  const input = fixture();
+  const bundles = {
+    axe: { bytes: 654000, gzipBytes: 182000 },
+    al: { bytes: 171000, gzipBytes: 51000 },
+  };
+  for (const row of input.results) {
+    Object.assign(row, { domElementCount: 250, bundles, axeIframes: false });
+  }
+  input.summary.performance = {
+    medianSpeedup: 7.17,
+    medianSavedMs: 9,
+    fasterPages: 4,
+    byDomSize: [{ min: 100, max: 499, pages: 4, medianSpeedup: 7.17 }],
+    failures: { page: 0, axeOnly: 1, alOnly: 0, both: 0 },
+    bundles,
+  };
+  const { summary } = buildBenchData(input);
+  assert.deepEqual(summary.performance, input.summary.performance);
+  assert.equal(summary.axeSpeedup, 8.1);
+  input.summary.performance.medianSpeedup = 8.1;
+  assert.throws(() => buildBenchData(input), /Incorrect paired performance/);
+});

@@ -8,6 +8,11 @@ export interface BenchmarkVersions {
   ubuntu?: string;
 }
 
+export interface BundleSize {
+  bytes: number;
+  gzipBytes: number;
+}
+
 export interface Finding {
   ruleId: string;
   elementId: number | null;
@@ -31,6 +36,8 @@ export interface AuditEvidence {
 /** Per-site raw result — one line of JSONL output */
 export interface SiteResult {
   versions?: BenchmarkVersions;
+  bundles?: { axe: BundleSize; al: BundleSize };
+  axeIframes?: boolean;
   evidenceEnabled?: boolean;
   unresolvedNodes?: { axe: number; accesslint: number };
   origin: string;
@@ -39,6 +46,8 @@ export interface SiteResult {
   error?: string;
   auditAttempts?: number;
   domElementCount: number;
+  frameCount?: number;
+  axeFirst?: boolean;
   axeTimeMs: number;
   alTimeMs: number;
   axeStatus: "ok" | "error";
@@ -82,6 +91,8 @@ export interface CriterionPageResult {
 export interface BrowserAuditResult {
   unresolvedNodes: { axe: number; accesslint: number };
   domElementCount: number;
+  frameCount: number;
+  axeFirst: boolean;
   axeTimeMs: number;
   alTimeMs: number;
   axeStatus: "ok" | "error";
