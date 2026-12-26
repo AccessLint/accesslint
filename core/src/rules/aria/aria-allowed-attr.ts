@@ -1,9 +1,53 @@
 import type { Rule } from "../types";
-import { getSelector, getHtmlSnippet } from "../utils/selector";
+import { createViolation } from "../define-rule";
 import { isAriaHidden, getComputedRole, GLOBAL_ARIA_ATTRS } from "../utils/aria";
+import { elementsWithAriaAttributes } from "./aria-attr-audit";
+
+const GLOBAL_ONLY = new Set<string>();
+const HEADER_ATTRIBUTES = new Set([
+  "aria-colindex",
+  "aria-colspan",
+  "aria-disabled",
+  "aria-errormessage",
+  "aria-expanded",
+  "aria-haspopup",
+  "aria-invalid",
+  "aria-readonly",
+  "aria-required",
+  "aria-rowindex",
+  "aria-rowspan",
+  "aria-selected",
+  "aria-sort",
+]);
+const CHECKABLE_MENU_ITEM_ATTRIBUTES = new Set([
+  "aria-checked",
+  "aria-disabled",
+  "aria-expanded",
+  "aria-haspopup",
+  "aria-posinset",
+  "aria-setsize",
+]);
+const VALUE_ATTRIBUTES = new Set([
+  "aria-valuemax",
+  "aria-valuemin",
+  "aria-valuenow",
+  "aria-valuetext",
+]);
+const TEXT_FIELD_ATTRIBUTES = new Set([
+  "aria-activedescendant",
+  "aria-autocomplete",
+  "aria-disabled",
+  "aria-errormessage",
+  "aria-haspopup",
+  "aria-invalid",
+  "aria-multiline",
+  "aria-placeholder",
+  "aria-readonly",
+  "aria-required",
+]);
 
 // Role to allowed ARIA attributes mapping based on ARIA 1.2 spec
-const ROLE_ALLOWED_ATTRS: Record<string, Set<string>> = {
+const ROLE_ALLOWED_ATTRS: Record<string, ReadonlySet<string>> = {
   alert: new Set(["aria-atomic", "aria-busy", "aria-live", "aria-relevant"]),
   alertdialog: new Set(["aria-describedby", "aria-modal"]),
   application: new Set([
@@ -15,7 +59,7 @@ const ROLE_ALLOWED_ATTRS: Record<string, Set<string>> = {
     "aria-invalid",
   ]),
   article: new Set(["aria-posinset", "aria-setsize"]),
-  banner: new Set([]),
+  banner: GLOBAL_ONLY,
   button: new Set(["aria-disabled", "aria-expanded", "aria-haspopup", "aria-pressed"]),
   cell: new Set(["aria-colindex", "aria-colspan", "aria-rowindex", "aria-rowspan"]),
   checkbox: new Set([
@@ -27,21 +71,7 @@ const ROLE_ALLOWED_ATTRS: Record<string, Set<string>> = {
     "aria-readonly",
     "aria-required",
   ]),
-  columnheader: new Set([
-    "aria-colindex",
-    "aria-colspan",
-    "aria-disabled",
-    "aria-errormessage",
-    "aria-expanded",
-    "aria-haspopup",
-    "aria-invalid",
-    "aria-readonly",
-    "aria-required",
-    "aria-rowindex",
-    "aria-rowspan",
-    "aria-selected",
-    "aria-sort",
-  ]),
+  columnheader: HEADER_ATTRIBUTES,
   combobox: new Set([
     "aria-activedescendant",
     "aria-autocomplete",
@@ -54,15 +84,15 @@ const ROLE_ALLOWED_ATTRS: Record<string, Set<string>> = {
     "aria-readonly",
     "aria-required",
   ]),
-  complementary: new Set([]),
-  contentinfo: new Set([]),
-  definition: new Set([]),
+  complementary: GLOBAL_ONLY,
+  contentinfo: GLOBAL_ONLY,
+  definition: GLOBAL_ONLY,
   dialog: new Set(["aria-describedby", "aria-modal"]),
-  directory: new Set([]),
+  directory: GLOBAL_ONLY,
   document: new Set(["aria-expanded"]),
   feed: new Set(["aria-busy"]),
-  figure: new Set([]),
-  form: new Set([]),
+  figure: GLOBAL_ONLY,
+  form: GLOBAL_ONLY,
   grid: new Set([
     "aria-activedescendant",
     "aria-colcount",
@@ -87,9 +117,9 @@ const ROLE_ALLOWED_ATTRS: Record<string, Set<string>> = {
   ]),
   group: new Set(["aria-activedescendant", "aria-disabled"]),
   heading: new Set(["aria-level"]),
-  img: new Set([]),
+  img: GLOBAL_ONLY,
   link: new Set(["aria-disabled", "aria-expanded", "aria-haspopup"]),
-  list: new Set([]),
+  list: GLOBAL_ONLY,
   listbox: new Set([
     "aria-activedescendant",
     "aria-disabled",
@@ -103,9 +133,9 @@ const ROLE_ALLOWED_ATTRS: Record<string, Set<string>> = {
   ]),
   listitem: new Set(["aria-level", "aria-posinset", "aria-setsize"]),
   log: new Set(["aria-atomic", "aria-busy", "aria-live", "aria-relevant"]),
-  main: new Set([]),
-  marquee: new Set([]),
-  math: new Set([]),
+  main: GLOBAL_ONLY,
+  marquee: GLOBAL_ONLY,
+  math: GLOBAL_ONLY,
   menu: new Set(["aria-activedescendant", "aria-disabled", "aria-orientation"]),
   menubar: new Set(["aria-activedescendant", "aria-disabled", "aria-orientation"]),
   menuitem: new Set([
@@ -115,26 +145,12 @@ const ROLE_ALLOWED_ATTRS: Record<string, Set<string>> = {
     "aria-posinset",
     "aria-setsize",
   ]),
-  menuitemcheckbox: new Set([
-    "aria-checked",
-    "aria-disabled",
-    "aria-expanded",
-    "aria-haspopup",
-    "aria-posinset",
-    "aria-setsize",
-  ]),
-  menuitemradio: new Set([
-    "aria-checked",
-    "aria-disabled",
-    "aria-expanded",
-    "aria-haspopup",
-    "aria-posinset",
-    "aria-setsize",
-  ]),
-  meter: new Set(["aria-valuemax", "aria-valuemin", "aria-valuenow", "aria-valuetext"]),
-  navigation: new Set([]),
-  none: new Set([]),
-  note: new Set([]),
+  menuitemcheckbox: CHECKABLE_MENU_ITEM_ATTRIBUTES,
+  menuitemradio: CHECKABLE_MENU_ITEM_ATTRIBUTES,
+  meter: VALUE_ATTRIBUTES,
+  navigation: GLOBAL_ONLY,
+  none: GLOBAL_ONLY,
+  note: GLOBAL_ONLY,
   option: new Set([
     "aria-checked",
     "aria-disabled",
@@ -142,9 +158,9 @@ const ROLE_ALLOWED_ATTRS: Record<string, Set<string>> = {
     "aria-selected",
     "aria-setsize",
   ]),
-  paragraph: new Set([]),
-  presentation: new Set([]),
-  progressbar: new Set(["aria-valuemax", "aria-valuemin", "aria-valuenow", "aria-valuetext"]),
+  paragraph: GLOBAL_ONLY,
+  presentation: GLOBAL_ONLY,
+  progressbar: VALUE_ATTRIBUTES,
   radio: new Set(["aria-checked", "aria-disabled", "aria-posinset", "aria-setsize"]),
   radiogroup: new Set([
     "aria-activedescendant",
@@ -155,7 +171,7 @@ const ROLE_ALLOWED_ATTRS: Record<string, Set<string>> = {
     "aria-readonly",
     "aria-required",
   ]),
-  region: new Set([]),
+  region: GLOBAL_ONLY,
   row: new Set([
     "aria-activedescendant",
     "aria-colindex",
@@ -167,22 +183,8 @@ const ROLE_ALLOWED_ATTRS: Record<string, Set<string>> = {
     "aria-selected",
     "aria-setsize",
   ]),
-  rowgroup: new Set([]),
-  rowheader: new Set([
-    "aria-colindex",
-    "aria-colspan",
-    "aria-disabled",
-    "aria-errormessage",
-    "aria-expanded",
-    "aria-haspopup",
-    "aria-invalid",
-    "aria-readonly",
-    "aria-required",
-    "aria-rowindex",
-    "aria-rowspan",
-    "aria-selected",
-    "aria-sort",
-  ]),
+  rowgroup: GLOBAL_ONLY,
+  rowheader: HEADER_ATTRIBUTES,
   scrollbar: new Set([
     "aria-controls",
     "aria-disabled",
@@ -191,19 +193,8 @@ const ROLE_ALLOWED_ATTRS: Record<string, Set<string>> = {
     "aria-valuemin",
     "aria-valuenow",
   ]),
-  search: new Set([]),
-  searchbox: new Set([
-    "aria-activedescendant",
-    "aria-autocomplete",
-    "aria-disabled",
-    "aria-errormessage",
-    "aria-haspopup",
-    "aria-invalid",
-    "aria-multiline",
-    "aria-placeholder",
-    "aria-readonly",
-    "aria-required",
-  ]),
+  search: GLOBAL_ONLY,
+  searchbox: TEXT_FIELD_ATTRIBUTES,
   separator: new Set([
     "aria-disabled",
     "aria-orientation",
@@ -259,23 +250,12 @@ const ROLE_ALLOWED_ATTRS: Record<string, Set<string>> = {
     "aria-multiselectable",
     "aria-orientation",
   ]),
-  tabpanel: new Set([]),
-  term: new Set([]),
-  textbox: new Set([
-    "aria-activedescendant",
-    "aria-autocomplete",
-    "aria-disabled",
-    "aria-errormessage",
-    "aria-haspopup",
-    "aria-invalid",
-    "aria-multiline",
-    "aria-placeholder",
-    "aria-readonly",
-    "aria-required",
-  ]),
+  tabpanel: GLOBAL_ONLY,
+  term: GLOBAL_ONLY,
+  textbox: TEXT_FIELD_ATTRIBUTES,
   timer: new Set(["aria-atomic", "aria-live", "aria-relevant"]),
   toolbar: new Set(["aria-activedescendant", "aria-disabled", "aria-orientation"]),
-  tooltip: new Set([]),
+  tooltip: GLOBAL_ONLY,
   tree: new Set([
     "aria-activedescendant",
     "aria-disabled",
@@ -309,6 +289,14 @@ const ROLE_ALLOWED_ATTRS: Record<string, Set<string>> = {
   ]),
 };
 
+function candidates(doc: Document): Set<Element> {
+  const elements = new Set<Element>(doc.querySelectorAll("[role]"));
+  for (const element of elementsWithAriaAttributes(doc.body || doc.documentElement)) {
+    elements.add(element);
+  }
+  return elements;
+}
+
 export const ariaAllowedAttr: Rule = {
   id: "aria/aria-allowed-attr",
   category: "aria",
@@ -322,24 +310,7 @@ export const ariaAllowedAttr: Rule = {
   run(doc) {
     const violations = [];
 
-    const candidates = new Set<Element>(doc.querySelectorAll("[role]"));
-    const walker = doc.createTreeWalker(
-      doc.body || doc.documentElement,
-      1 /* NodeFilter.SHOW_ELEMENT */,
-    );
-    let node: Node | null = walker.currentNode;
-    while (node) {
-      if (node instanceof Element) {
-        for (const attr of node.attributes) {
-          if (attr.name.startsWith("aria-")) {
-            candidates.add(node);
-            break;
-          }
-        }
-      }
-      node = walker.nextNode();
-    }
-    for (const el of candidates) {
+    for (const el of candidates(doc)) {
       if (isAriaHidden(el)) continue;
 
       const role = getComputedRole(el);
@@ -350,23 +321,20 @@ export const ariaAllowedAttr: Rule = {
 
       for (const attr of el.attributes) {
         if (!attr.name.startsWith("aria-")) continue;
-        if (GLOBAL_ARIA_ATTRS.has(attr.name)) continue;
-        if (allowedAttrs.has(attr.name)) continue;
+        if (GLOBAL_ARIA_ATTRS.has(attr.name) || allowedAttrs.has(attr.name)) continue;
 
-        const allowed =
-          allowedAttrs.size > 0
-            ? [...allowedAttrs].join(", ")
-            : "none (only global ARIA attributes)";
+        const allowed = allowedAttrs.size
+          ? [...allowedAttrs].join(", ")
+          : "none (only global ARIA attributes)";
 
-        violations.push({
-          ruleId: "aria/aria-allowed-attr",
-          selector: getSelector(el),
-          html: getHtmlSnippet(el),
-          impact: "critical" as const,
-          message: `ARIA attribute "${attr.name}" is not allowed on role "${role}".`,
-          context: `Attribute: ${attr.name}="${attr.value}", role: ${role}, allowed role-specific attributes: ${allowed}`,
-          fix: { type: "remove-attribute" as const, attribute: attr.name },
-        });
+        violations.push(
+          createViolation(ariaAllowedAttr.id, el, {
+            impact: "critical",
+            message: `ARIA attribute "${attr.name}" is not allowed on role "${role}".`,
+            context: `Attribute: ${attr.name}="${attr.value}", role: ${role}, allowed role-specific attributes: ${allowed}`,
+            fix: { type: "remove-attribute", attribute: attr.name },
+          }),
+        );
       }
     }
 

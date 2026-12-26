@@ -1,6 +1,5 @@
-import type { Rule } from "../types";
-import { getSelector, getHtmlSnippet } from "../utils/selector";
-import { isAriaHidden, getExplicitAccessibleName } from "../utils/aria";
+import { defineElementRule } from "../define-rule";
+import { getExplicitAccessibleName } from "../utils/aria";
 
 /**
  * Get the accessible name of an SVG: explicit name (aria-labelledby,
@@ -11,15 +10,11 @@ function getSvgAccessibleName(el: Element): string {
   if (explicit) return explicit;
 
   // <title> element child (SVG-specific naming mechanism)
-  const title = el.querySelector("title");
-  if (title?.textContent?.trim()) return title.textContent.trim();
-
-  return "";
+  return el.querySelector("title")?.textContent?.trim() ?? "";
 }
 
-export const svgImgAlt: Rule = {
+export const svgImgAlt = defineElementRule({
   id: "text-alternatives/svg-img-alt",
-  category: "text-alternatives",
   actRuleIds: ["7d6734"],
   wcag: ["1.1.1"],
   level: "A",
@@ -32,29 +27,19 @@ export const svgImgAlt: Rule = {
     "Inline SVGs with role='img' need accessible names. Add a <title> element as the first child of the SVG (screen readers will announce it), or use aria-label on the SVG element. For complex SVGs, use aria-labelledby referencing both a <title> and <desc> element. Decorative SVGs should use aria-hidden='true' instead.",
   applicable: (doc) =>
     Array.from(doc.querySelectorAll("svg")).some((el) => {
-      const r = el.getAttribute("role");
-      return r === "img" || r === "image";
+      const role = el.getAttribute("role");
+      return role === "img" || role === "image";
     }),
-  run(doc) {
-    const violations = [];
+  // Check SVGs with role="img" and child elements with graphics roles
+  selector: 'svg[role="img"], [role="graphics-document"], [role="graphics-symbol"]',
+  check(el) {
+    if (getSvgAccessibleName(el)) return;
 
-    // Check SVGs with role="img" and child elements with graphics roles
-    const selector = 'svg[role="img"], [role="graphics-document"], [role="graphics-symbol"]';
-    for (const el of doc.querySelectorAll(selector)) {
-      if (isAriaHidden(el)) continue;
-      const name = getSvgAccessibleName(el);
-      if (!name) {
-        const role = el.getAttribute("role");
-        violations.push({
-          ruleId: "text-alternatives/svg-img-alt",
-          selector: getSelector(el),
-          html: getHtmlSnippet(el),
-          impact: "serious" as const,
-          message: `${el.tagName.toLowerCase()} with role='${role}' has no accessible name.`,
-          fix: { type: "add-attribute", attribute: "aria-label", value: "" } as const,
-        });
-      }
-    }
-    return violations;
+    const role = el.getAttribute("role");
+    return {
+      impact: "serious",
+      message: `${el.tagName.toLowerCase()} with role='${role}' has no accessible name.`,
+      fix: { type: "add-attribute", attribute: "aria-label", value: "" },
+    };
   },
-};
+});

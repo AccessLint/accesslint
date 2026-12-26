@@ -1,6 +1,14 @@
 import type { Rule } from "../types";
-import { getSelector, getHtmlSnippet } from "../utils/selector";
-import { ARIA_ID_ATTRS, collectActiveIdRefs } from "./id-ref-constants";
+import { createViolation } from "../define-rule";
+import { getHtmlSnippet } from "../utils/selector";
+import { collectActiveIdRefs, getReferenceAttribute } from "./id-ref-constants";
+
+function isHiddenDuplicate(element: Element): boolean {
+  if (!(element instanceof HTMLElement)) return false;
+  return (
+    element.hidden || element.style.display === "none" || element.style.visibility === "hidden"
+  );
+}
 
 export const duplicateIdAria: Rule = {
   id: "labels-and-names/duplicate-id-aria",
@@ -20,49 +28,33 @@ export const duplicateIdAria: Rule = {
     // sites often duplicate components for mobile/desktop with matching IDs,
     // but only one is visible at a time.
     const firstById = new Map<string, Element>();
-    const duplicates = new Map<string, Element>();
-    for (const el of doc.querySelectorAll("[id]")) {
-      if (!activeRefs.has(el.id) || duplicates.has(el.id)) continue;
-      if (!firstById.has(el.id)) {
-        firstById.set(el.id, el);
+    const reportedIds = new Set<string>();
+    for (const element of doc.querySelectorAll("[id]")) {
+      const id = element.id;
+      if (!activeRefs.has(id) || reportedIds.has(id)) continue;
+      const first = firstById.get(id);
+      if (!first) {
+        firstById.set(id, element);
         continue;
       }
-      if (el instanceof HTMLElement) {
-        if (el.style.display === "none" || el.style.visibility === "hidden") continue;
-        if (el.hidden) continue;
-      }
-      duplicates.set(el.id, el);
-    }
+      if (isHiddenDuplicate(element)) continue;
+      reportedIds.add(id);
 
-    for (const [id, duplicate] of duplicates) {
-      // Find which element references this ID
-      const ariaRef = doc.querySelector(
-        ARIA_ID_ATTRS.map((a) => `[${a}~="${CSS.escape(id)}"]`).join(", "),
+      const attribute = getReferenceAttribute(doc, id);
+      const context = `First element: ${getHtmlSnippet(first)}`;
+      violations.push(
+        createViolation(duplicateIdAria.id, element, {
+          element,
+          impact: "critical",
+          message: `Duplicate ID "${id}" referenced by ${attribute ?? "an accessibility attribute"}.`,
+          context: attribute ? `${context}\nReferenced by: ${attribute}` : context,
+          fix: {
+            type: "suggest",
+            suggestion:
+              "Change the duplicate ID to a unique value so the ARIA or label reference points to the correct element",
+          },
+        }),
       );
-      const labelRef = doc.querySelector(`label[for="${CSS.escape(id)}"]`);
-
-      let refDesc: string | undefined;
-      if (ariaRef) {
-        const attr = ARIA_ID_ATTRS.find((a) => ariaRef.getAttribute(a)?.split(/\s+/).includes(id));
-        if (attr) refDesc = attr;
-      } else if (labelRef) {
-        refDesc = "label[for]";
-      }
-
-      violations.push({
-        ruleId: "labels-and-names/duplicate-id-aria",
-        element: duplicate,
-        selector: getSelector(duplicate),
-        html: getHtmlSnippet(duplicate),
-        impact: "critical" as const,
-        message: `Duplicate ID "${id}" referenced by ${refDesc ?? "an accessibility attribute"}.`,
-        context: `First element: ${getHtmlSnippet(firstById.get(id)!)}${refDesc ? `\nReferenced by: ${refDesc}` : ""}`,
-        fix: {
-          type: "suggest",
-          suggestion:
-            "Change the duplicate ID to a unique value so the ARIA or label reference points to the correct element",
-        } as const,
-      });
     }
     return violations;
   },

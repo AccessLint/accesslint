@@ -1,5 +1,6 @@
 import type { Rule } from "../types";
-import { getSelector, getHtmlSnippet } from "../utils/selector";
+import { createViolation } from "../define-rule";
+import { getHtmlSnippet } from "../utils/selector";
 import { FOCUSABLE_SELECTOR, isInert } from "../utils/aria";
 
 /**
@@ -46,7 +47,7 @@ function isFocusSentinel(el: HTMLElement): boolean {
   if (position !== "absolute" && position !== "fixed") return false;
   const top = parseFloat(style.top);
   const left = parseFloat(style.left);
-  const offScreen = (!isNaN(top) && top < -500) || (!isNaN(left) && left < -500);
+  const offScreen = top < -500 || left < -500;
   if (!offScreen) return false;
 
   // Must have a focus redirect: check scripts for addEventListener('focus',...)
@@ -64,11 +65,63 @@ function isFocusSentinel(el: HTMLElement): boolean {
   return false;
 }
 
+const HIDDEN_SELECTOR = '[aria-hidden="true"]';
+
+function hiddenCandidates(doc: Document): Set<Element> {
+  const candidates = new Set<Element>();
+  for (const hidden of doc.querySelectorAll(HIDDEN_SELECTOR)) {
+    // Skip if it's the body (handled by aria-hidden-body)
+    if (hidden === doc.body) continue;
+
+    // Collect focusable elements: both descendants and the element itself
+    for (const child of hidden.querySelectorAll(FOCUSABLE_SELECTOR)) candidates.add(child);
+    if (hidden.matches(FOCUSABLE_SELECTOR)) candidates.add(hidden);
+  }
+  return candidates;
+}
+
+// Check if element is actually focusable (not disabled, not hidden)
+function isReachable(el: HTMLElement): boolean {
+  // Skip elements with tabindex="-1" as they're not in tab order
+  if (el.getAttribute("tabindex") === "-1") return false;
+
+  // Skip disabled elements
+  if ("disabled" in el && el.disabled) return false;
+
+  // Skip hidden inputs
+  if (el instanceof HTMLInputElement && el.type === "hidden") return false;
+
+  // Skip elements that are not actually visible/reachable — common
+  // pattern: modals/menus closed with aria-hidden that also hide
+  // content via display:none or visibility:hidden.
+  if (!isActuallyVisible(el) || isInert(el)) return false;
+
+  // Focus sentinel pattern: skip elements positioned off-screen
+  // (e.g. position:absolute; top:-999em) or with onfocus handlers
+  // that redirect focus. These are used in modal dialog patterns
+  // to wrap keyboard focus and are not real focus traps.
+  const onfocus = el.getAttribute("onfocus") || "";
+  return !/\.focus\s*\(/.test(onfocus) && !isFocusSentinel(el);
+}
+
+// Determine why this element is focusable
+function focusReason(el: HTMLElement): string {
+  const tabindex = el.getAttribute("tabindex");
+  if (tabindex !== null) return `has tabindex="${tabindex}"`;
+
+  const tag = el.tagName.toLowerCase();
+  if (tag === "a" && el.hasAttribute("href")) return "is a link with href";
+  if (tag === "input") return `is an <input type="${(el as HTMLInputElement).type}">`;
+  if (tag === "iframe") return "is an <iframe>";
+  if (["button", "select", "textarea"].includes(tag)) return `is a <${tag}>`;
+  return `is a natively focusable <${tag}>`;
+}
+
 export const ariaHiddenFocus: Rule = {
   id: "aria/aria-hidden-focus",
   category: "aria",
   actRuleIds: ["6cfa84"],
-  applicable: (doc) => doc.querySelector('[aria-hidden="true"]') !== null,
+  applicable: (doc) => doc.querySelector(HIDDEN_SELECTOR) !== null,
   wcag: ["4.1.2"],
   level: "A",
   fixability: "contextual",
@@ -77,78 +130,25 @@ export const ariaHiddenFocus: Rule = {
     "When aria-hidden='true' hides an element from assistive technologies but the element contains focusable children, keyboard users can focus those children but screen reader users won't know they exist. Either remove focusable elements from the hidden region, add tabindex='-1' to them, or remove aria-hidden.",
   run(doc) {
     const violations = [];
-    const seen = new Set<Element>();
+    for (const el of hiddenCandidates(doc)) {
+      if (!(el instanceof HTMLElement) || !isReachable(el)) continue;
 
-    for (const hidden of doc.querySelectorAll('[aria-hidden="true"]')) {
-      // Skip if it's the body (handled by aria-hidden-body)
-      if (hidden === doc.body) continue;
-
-      // Collect focusable elements: both descendants and the element itself
-      const candidates: Element[] = [...hidden.querySelectorAll(FOCUSABLE_SELECTOR)];
-      if (hidden.matches(FOCUSABLE_SELECTOR)) candidates.push(hidden);
-
-      for (const el of candidates) {
-        if (seen.has(el)) continue;
-        seen.add(el);
-
-        // Check if element is actually focusable (not disabled, not hidden)
-        if (el instanceof HTMLElement) {
-          // Skip elements with tabindex="-1" as they're not in tab order
-          const tabindex = el.getAttribute("tabindex");
-          if (tabindex === "-1") continue;
-
-          // Skip disabled elements
-          if ((el as HTMLButtonElement | HTMLInputElement).disabled) continue;
-
-          // Skip hidden inputs
-          if (el instanceof HTMLInputElement && el.type === "hidden") continue;
-
-          // Skip elements that are not actually visible/reachable — common
-          // pattern: modals/menus closed with aria-hidden that also hide
-          // content via display:none or visibility:hidden.
-          if (!isActuallyVisible(el) || isInert(el)) continue;
-
-          // Focus sentinel pattern: skip elements positioned off-screen
-          // (e.g. position:absolute; top:-999em) or with onfocus handlers
-          // that redirect focus. These are used in modal dialog patterns
-          // to wrap keyboard focus and are not real focus traps.
-          const onfocus = el.getAttribute("onfocus") || "";
-          if (/\.focus\s*\(/.test(onfocus)) continue;
-          if (isFocusSentinel(el)) continue;
-
-          // Determine why this element is focusable
-          const tag = el.tagName.toLowerCase();
-          let reason: string;
-          if (tabindex !== null) reason = `has tabindex="${tabindex}"`;
-          else if (tag === "a" && el.hasAttribute("href")) reason = "is a link with href";
-          else if (tag === "button") reason = "is a <button>";
-          else if (tag === "input")
-            reason = `is an <input type="${(el as HTMLInputElement).type}">`;
-          else if (tag === "select") reason = "is a <select>";
-          else if (tag === "textarea") reason = "is a <textarea>";
-          else if (tag === "iframe") reason = "is an <iframe>";
-          else reason = `is a natively focusable <${tag}>`;
-
-          // Find the aria-hidden ancestor
-          const hiddenAncestor = el === hidden ? el : el.closest('[aria-hidden="true"]');
-
-          violations.push({
-            ruleId: "aria/aria-hidden-focus",
-            selector: getSelector(el),
-            html: getHtmlSnippet(el),
-            impact: "serious" as const,
-            message: "Focusable element is inside an aria-hidden region.",
-            context: `Focusable because: ${reason}. aria-hidden ancestor: ${hiddenAncestor ? getHtmlSnippet(hiddenAncestor) : "unknown"}`,
-            fix: {
-              type: "suggest",
-              suggestion:
-                'Add tabindex="-1" to remove from tab order, or move the element outside the aria-hidden region',
-            } as const,
-          });
-        }
-      }
+      // Find the aria-hidden ancestor
+      const hidden = el.closest(HIDDEN_SELECTOR);
+      const ancestor = hidden ? getHtmlSnippet(hidden) : "unknown";
+      violations.push(
+        createViolation(ariaHiddenFocus.id, el, {
+          impact: "serious",
+          message: "Focusable element is inside an aria-hidden region.",
+          context: `Focusable because: ${focusReason(el)}. aria-hidden ancestor: ${ancestor}`,
+          fix: {
+            type: "suggest",
+            suggestion:
+              'Add tabindex="-1" to remove from tab order, or move the element outside the aria-hidden region',
+          },
+        }),
+      );
     }
-
     return violations;
   },
 };

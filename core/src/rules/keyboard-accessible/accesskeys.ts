@@ -1,5 +1,5 @@
 import type { Rule } from "../types";
-import { getSelector, getHtmlSnippet } from "../utils/selector";
+import { createViolation } from "../define-rule";
 import { isAriaHidden } from "../utils/aria";
 
 export const accesskeys: Rule = {
@@ -13,8 +13,7 @@ export const accesskeys: Rule = {
   guidance:
     "When multiple elements share the same accesskey, browser behavior becomes unpredictable - usually only the first element is activated. Ensure each accesskey value is unique within the page. Also consider that accesskeys can conflict with browser and screen reader shortcuts, so use them sparingly.",
   run(doc) {
-    const violations = [];
-    const accessKeyMap = new Map<string, Element[]>();
+    const elementsByKey = new Map<string, Element[]>();
 
     for (const el of doc.querySelectorAll("[accesskey]")) {
       if (isAriaHidden(el)) continue;
@@ -22,26 +21,23 @@ export const accesskeys: Rule = {
       const key = el.getAttribute("accesskey")?.trim().toLowerCase();
       if (!key) continue;
 
-      const existing = accessKeyMap.get(key) || [];
+      const existing = elementsByKey.get(key) ?? [];
       existing.push(el);
-      accessKeyMap.set(key, existing);
+      elementsByKey.set(key, existing);
     }
 
-    for (const [key, elements] of accessKeyMap) {
-      if (elements.length > 1) {
-        // Report all duplicates except the first
-        for (const el of elements.slice(1)) {
-          violations.push({
-            ruleId: "keyboard-accessible/accesskeys",
-            selector: getSelector(el),
-            html: getHtmlSnippet(el),
-            impact: "serious" as const,
+    const violations = [];
+    for (const [key, elements] of elementsByKey) {
+      // Report all duplicates except the first
+      for (const duplicate of elements.slice(1)) {
+        violations.push(
+          createViolation(accesskeys.id, duplicate, {
+            impact: "serious",
             message: `Duplicate accesskey "${key}". Each accesskey must be unique.`,
-          });
-        }
+          }),
+        );
       }
     }
-
     return violations;
   },
 };

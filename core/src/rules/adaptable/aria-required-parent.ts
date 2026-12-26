@@ -1,6 +1,7 @@
-import type { Rule, Violation } from "../types";
-import { getSelector, getHtmlSnippet } from "../utils/selector";
+import type { Rule } from "../types";
+import { checkElements } from "../define-rule";
 import { isAriaHidden, getComputedRole } from "../utils/aria";
+import { ownedElements } from "./aria-ownership";
 
 // Role to required parent role mapping
 const REQUIRED_PARENT: Record<string, string[]> = {
@@ -20,6 +21,31 @@ const REQUIRED_PARENT: Record<string, string[]> = {
   treeitem: ["tree", "group"],
 };
 
+function collectOwnerRoles(doc: Document): Map<Element, string> {
+  const roles = new Map<Element, string>();
+  for (const owner of doc.querySelectorAll("[aria-owns]")) {
+    const role = getComputedRole(owner);
+    if (!role || isAriaHidden(owner)) continue;
+    for (const owned of ownedElements(owner)) {
+      if (!owned.contains(owner)) roles.set(owned, role);
+    }
+  }
+  return roles;
+}
+
+function hasRequiredParent(el: Element, required: string[], ownerRole?: string): boolean {
+  if (ownerRole && required.includes(ownerRole)) return true;
+
+  // Walk up the DOM to find a required parent
+  let ancestor = el.parentElement;
+  while (ancestor && ancestor !== el.ownerDocument.documentElement) {
+    const role = getComputedRole(ancestor);
+    if (role && required.includes(role)) return true;
+    ancestor = ancestor.parentElement;
+  }
+  return false;
+}
+
 export const ariaRequiredParent: Rule = {
   id: "adaptable/aria-required-parent",
   category: "adaptable",
@@ -31,52 +57,21 @@ export const ariaRequiredParent: Rule = {
   guidance:
     "Some ARIA roles represent items that must exist within specific container roles. For example, a listitem must be within a list, a tab must be within a tablist. Wrap the element in the appropriate parent, or use native HTML elements that provide this structure (e.g., <li> inside <ul>).",
   run(doc) {
-    const violations: Violation[] = [];
-    const ownerRoles = new Map<Element, string>();
-    for (const owner of doc.querySelectorAll("[aria-owns]")) {
-      const role = getComputedRole(owner);
-      if (!role || isAriaHidden(owner)) continue;
-      for (const id of owner.getAttribute("aria-owns")!.split(/\s+/)) {
-        const owned = doc.getElementById(id);
-        if (owned && !owned.contains(owner)) ownerRoles.set(owned, role);
-      }
-    }
+    const ownerRoles = collectOwnerRoles(doc);
+    return checkElements(doc, ariaRequiredParent.id, {
+      selector: "[role]",
+      check(el) {
+        const role = el.getAttribute("role")?.trim().toLowerCase();
+        if (!role || !(role in REQUIRED_PARENT)) return;
 
-    for (const el of doc.querySelectorAll("[role]")) {
-      if (isAriaHidden(el)) continue;
+        const required = REQUIRED_PARENT[role];
+        if (hasRequiredParent(el, required, ownerRoles.get(el))) return;
 
-      const role = el.getAttribute("role")?.trim().toLowerCase();
-      if (!role || !(role in REQUIRED_PARENT)) continue;
-
-      const required = REQUIRED_PARENT[role];
-      const ownerRole = ownerRoles.get(el);
-      if (ownerRole && required.includes(ownerRole)) continue;
-
-      // Walk up the DOM to find a required parent
-      let current = el.parentElement;
-      let found = false;
-
-      while (current && current !== doc.documentElement) {
-        const parentRole = getComputedRole(current);
-
-        if (parentRole && required.includes(parentRole)) {
-          found = true;
-          break;
-        }
-        current = current.parentElement;
-      }
-
-      if (!found) {
-        violations.push({
-          ruleId: "adaptable/aria-required-parent",
-          selector: getSelector(el),
-          html: getHtmlSnippet(el),
-          impact: "critical" as const,
+        return {
+          impact: "critical",
           message: `Role "${role}" must be contained within: ${required.join(", ")}.`,
-        });
-      }
-    }
-
-    return violations;
+        };
+      },
+    });
   },
 };

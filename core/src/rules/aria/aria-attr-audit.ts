@@ -2,103 +2,72 @@ import type { Violation } from "../types";
 import { getSelector, getHtmlSnippet } from "../utils/selector";
 import { isHiddenForAria } from "../utils/aria";
 
-export const VALID_ARIA_ATTRS = new Set([
-  "aria-activedescendant",
-  "aria-atomic",
-  "aria-autocomplete",
-  "aria-braillelabel",
-  "aria-brailleroledescription",
-  "aria-busy",
-  "aria-checked",
-  "aria-colcount",
-  "aria-colindex",
-  "aria-colindextext",
-  "aria-colspan",
-  "aria-controls",
-  "aria-current",
-  "aria-describedby",
-  "aria-description",
-  "aria-details",
-  "aria-disabled",
-  "aria-dropeffect",
-  "aria-errormessage",
-  "aria-expanded",
-  "aria-flowto",
-  "aria-grabbed",
-  "aria-haspopup",
-  "aria-hidden",
-  "aria-invalid",
-  "aria-keyshortcuts",
-  "aria-label",
-  "aria-labelledby",
-  "aria-level",
-  "aria-live",
-  "aria-modal",
-  "aria-multiline",
-  "aria-multiselectable",
-  "aria-orientation",
-  "aria-owns",
-  "aria-placeholder",
-  "aria-posinset",
-  "aria-pressed",
-  "aria-readonly",
-  "aria-relevant",
-  "aria-required",
-  "aria-roledescription",
-  "aria-rowcount",
-  "aria-rowindex",
-  "aria-rowindextext",
-  "aria-rowspan",
-  "aria-selected",
-  "aria-setsize",
-  "aria-sort",
-  "aria-valuemax",
-  "aria-valuemin",
-  "aria-valuenow",
-  "aria-valuetext",
-]);
+type ValueConstraint =
+  | "boolean"
+  | "tristate"
+  | "integer"
+  | "number"
+  | "controls"
+  | readonly string[]
+  | null;
 
-const BOOLEAN_ATTRS = new Set([
-  "aria-atomic",
-  "aria-busy",
-  "aria-disabled",
-  "aria-grabbed",
-  "aria-hidden",
-  "aria-modal",
-  "aria-multiline",
-  "aria-multiselectable",
-  "aria-readonly",
-  "aria-required",
-]);
-
-const TRISTATE_ATTRS = new Set(["aria-checked", "aria-pressed"]);
-
-const INTEGER_ATTRS = new Set([
-  "aria-colcount",
-  "aria-colindex",
-  "aria-colspan",
-  "aria-level",
-  "aria-posinset",
-  "aria-rowcount",
-  "aria-rowindex",
-  "aria-rowspan",
-  "aria-setsize",
-]);
-
-const NUMBER_ATTRS = new Set(["aria-valuemax", "aria-valuemin", "aria-valuenow"]);
-
-const TOKEN_ATTRS: Record<string, Set<string>> = {
-  "aria-autocomplete": new Set(["inline", "list", "both", "none"]),
-  "aria-expanded": new Set(["true", "false", "undefined"]),
-  "aria-current": new Set(["page", "step", "location", "date", "time", "true", "false"]),
-  "aria-dropeffect": new Set(["copy", "execute", "link", "move", "none", "popup"]),
-  "aria-haspopup": new Set(["true", "false", "menu", "listbox", "tree", "grid", "dialog"]),
-  "aria-invalid": new Set(["grammar", "false", "spelling", "true"]),
-  "aria-live": new Set(["assertive", "off", "polite"]),
-  "aria-orientation": new Set(["horizontal", "vertical", "undefined"]),
-  "aria-relevant": new Set(["additions", "all", "removals", "text"]),
-  "aria-sort": new Set(["ascending", "descending", "none", "other"]),
+const ATTRIBUTE_CONSTRAINTS: Record<string, ValueConstraint> = {
+  "aria-activedescendant": null,
+  "aria-atomic": "boolean",
+  "aria-autocomplete": ["inline", "list", "both", "none"],
+  "aria-braillelabel": null,
+  "aria-brailleroledescription": null,
+  "aria-busy": "boolean",
+  "aria-checked": "tristate",
+  "aria-colcount": "integer",
+  "aria-colindex": "integer",
+  "aria-colindextext": null,
+  "aria-colspan": "integer",
+  "aria-controls": "controls",
+  "aria-current": ["page", "step", "location", "date", "time", "true", "false"],
+  "aria-describedby": null,
+  "aria-description": null,
+  "aria-details": null,
+  "aria-disabled": "boolean",
+  "aria-dropeffect": ["copy", "execute", "link", "move", "none", "popup"],
+  "aria-errormessage": null,
+  "aria-expanded": ["true", "false", "undefined"],
+  "aria-flowto": null,
+  "aria-grabbed": "boolean",
+  "aria-haspopup": ["true", "false", "menu", "listbox", "tree", "grid", "dialog"],
+  "aria-hidden": "boolean",
+  "aria-invalid": ["grammar", "false", "spelling", "true"],
+  "aria-keyshortcuts": null,
+  "aria-label": null,
+  "aria-labelledby": null,
+  "aria-level": "integer",
+  "aria-live": ["assertive", "off", "polite"],
+  "aria-modal": "boolean",
+  "aria-multiline": "boolean",
+  "aria-multiselectable": "boolean",
+  "aria-orientation": ["horizontal", "vertical", "undefined"],
+  "aria-owns": null,
+  "aria-placeholder": null,
+  "aria-posinset": "integer",
+  "aria-pressed": "tristate",
+  "aria-readonly": "boolean",
+  "aria-relevant": ["additions", "all", "removals", "text"],
+  "aria-required": "boolean",
+  "aria-roledescription": null,
+  "aria-rowcount": "integer",
+  "aria-rowindex": "integer",
+  "aria-rowindextext": null,
+  "aria-rowspan": "integer",
+  "aria-selected": null,
+  "aria-setsize": "integer",
+  "aria-sort": ["ascending", "descending", "none", "other"],
+  "aria-valuemax": "number",
+  "aria-valuemin": "number",
+  "aria-valuenow": "number",
+  "aria-valuetext": null,
 };
+
+export const VALID_ARIA_ATTRS = new Set(Object.keys(ATTRIBUTE_CONSTRAINTS));
 
 const NO_NAME_ROLES = new Set([
   "caption",
@@ -125,38 +94,45 @@ const NO_NAME_ROLES = new Set([
 // technically prohibits naming on generic roles, axe-core and real-world
 // usage treat aria-label on <span>/<i> as valid (commonly used for icon
 // labels).  Flagging them produces many false positives.
-const NO_NAME_ELEMENTS: Record<string, boolean> = {
-  abbr: true,
-  bdi: true,
-  bdo: true,
-  br: true,
-  cite: true,
-  code: true,
-  data: true,
-  del: true,
-  dfn: true,
-  div: true,
-  em: true,
-  ins: true,
-  kbd: true,
-  mark: true,
-  q: true,
-  rp: true,
-  rt: true,
-  ruby: true,
-  s: true,
-  samp: true,
-  small: true,
-  strong: true,
-  sub: true,
-  sup: true,
-  time: true,
-  u: true,
-  var: true,
-  wbr: true,
-};
+const NO_NAME_ELEMENTS = new Set([
+  "abbr",
+  "bdi",
+  "bdo",
+  "br",
+  "cite",
+  "code",
+  "data",
+  "del",
+  "dfn",
+  "div",
+  "em",
+  "ins",
+  "kbd",
+  "mark",
+  "q",
+  "rp",
+  "rt",
+  "ruby",
+  "s",
+  "samp",
+  "small",
+  "strong",
+  "sub",
+  "sup",
+  "time",
+  "u",
+  "var",
+  "wbr",
+]);
 
-const ROLES_PROHIBITING_WIDGET_ATTRS = new Set([
+const WIDGET_ATTRIBUTES = new Set([
+  "aria-disabled",
+  "aria-errormessage",
+  "aria-haspopup",
+  "aria-invalid",
+]);
+
+const ROLES_PROHIBITING_WIDGET_ATTRIBUTES = new Set([
   "alert",
   "article",
   "banner",
@@ -188,13 +164,6 @@ const ROLES_PROHIBITING_WIDGET_ATTRS = new Set([
   "tooltip",
 ]);
 
-const PROHIBITED_WIDGET_ATTRS = new Set([
-  "aria-disabled",
-  "aria-errormessage",
-  "aria-haspopup",
-  "aria-invalid",
-]);
-
 export interface AriaAttrAuditResult {
   validAttr: Violation[];
   validAttrValue: Violation[];
@@ -209,6 +178,127 @@ export function clearAriaAttrAuditCache(): void {
   _cachedResult = null;
 }
 
+export function* elementsWithAriaAttributes(root: Element): Generator<Element> {
+  const walker = root.ownerDocument.createTreeWalker(root, 1 /* NodeFilter.SHOW_ELEMENT */);
+  for (let node: Node | null = walker.currentNode; node; node = walker.nextNode()) {
+    if (!(node instanceof Element)) continue;
+    for (const attr of node.attributes) {
+      if (attr.name.startsWith("aria-")) {
+        yield node;
+        break;
+      }
+    }
+  }
+}
+
+export function hasAriaAttributes(doc: Document): boolean {
+  return !elementsWithAriaAttributes(doc.documentElement).next().done;
+}
+
+type AttributeIssue = Pick<Violation, "message" | "fix">;
+
+function checkControls(el: Element, value: string): AttributeIssue | undefined {
+  if (!el.matches('[aria-expanded="true" i], [role="tab" i][aria-selected="true" i]')) return;
+  if (isHiddenForAria(el)) return;
+
+  const missing = value.split(/\s+/).filter((id) => !el.ownerDocument.getElementById(id));
+  if (!missing.length) return;
+
+  return {
+    message: `aria-controls has unresolved ID references (${missing.join(", ")}).`,
+    fix: {
+      type: "suggest",
+      suggestion: "Reference the IDs of the elements controlled by this widget.",
+    },
+  };
+}
+
+function checkState(
+  name: string,
+  value: string,
+  constraint: "boolean" | "tristate",
+): AttributeIssue | undefined {
+  if (value === "true" || value === "false") return;
+  if (constraint === "tristate" && value === "mixed") return;
+
+  const expected = constraint === "tristate" ? '"true", "false", or "mixed"' : '"true" or "false"';
+  return {
+    message: `${name} must be ${expected}, got "${value}".`,
+    fix: { type: "set-attribute", attribute: name, value: "false" },
+  };
+}
+
+function checkAttributeValue(el: Element, attr: Attr): AttributeIssue | undefined {
+  const name = attr.name;
+  const constraint = ATTRIBUTE_CONSTRAINTS[name];
+  if (!constraint) return;
+
+  const value = attr.value.trim();
+  if (constraint === "boolean" || constraint === "tristate")
+    return checkState(name, value, constraint);
+
+  // Skip empty values — there's no value to validate (inapplicable)
+  if (!value) return;
+
+  switch (constraint) {
+    case "controls":
+      return checkControls(el, value);
+    case "integer":
+      if (/^-?\d+$/.test(value)) return;
+      return {
+        message: `${name} must be an integer, got "${value}".`,
+        fix: { type: "suggest", suggestion: `Set ${name} to a valid integer value` },
+      };
+    case "number":
+      if (!Number.isNaN(Number(value))) return;
+      return {
+        message: `${name} must be a number, got "${value}".`,
+        fix: { type: "suggest", suggestion: `Set ${name} to a valid number value` },
+      };
+    default:
+      if (value.split(/\s+/).every((token) => constraint.includes(token))) return;
+      return {
+        message: `Invalid value "${value}" for ${name}.`,
+        fix: { type: "suggest", suggestion: `Set ${name} to one of: ${constraint.join(", ")}` },
+      };
+  }
+}
+
+function prohibitedName(el: Element, role: string): AttributeIssue | undefined {
+  const attribute = ["aria-label", "aria-labelledby"].find((name) => el.hasAttribute(name));
+  if (!attribute) return;
+
+  const target = role ? `role "${role}"` : `<${el.tagName.toLowerCase()}> elements`;
+  return {
+    message: `aria-label and aria-labelledby are prohibited on ${target}.`,
+    fix: { type: "remove-attribute", attribute },
+  };
+}
+
+function* prohibitedAttributes(el: Element, attributes: Attr[]): Generator<AttributeIssue> {
+  const role = el.getAttribute("role")?.trim().toLowerCase() ?? "";
+  const tag = el.tagName.toLowerCase();
+  const prohibitsNaming = role ? NO_NAME_ROLES.has(role) : NO_NAME_ELEMENTS.has(tag);
+  const checkWidgetAttributes = ROLES_PROHIBITING_WIDGET_ATTRIBUTES.has(role);
+  if (!prohibitsNaming && !checkWidgetAttributes) return;
+  if (isHiddenForAria(el)) return;
+
+  if (prohibitsNaming) {
+    const issue = prohibitedName(el, role);
+    if (issue) yield issue;
+  }
+
+  if (!checkWidgetAttributes) return;
+  for (const { name } of attributes) {
+    const genericDescription = role === "generic" && name === "aria-roledescription";
+    if (!genericDescription && !WIDGET_ATTRIBUTES.has(name)) continue;
+    yield {
+      message: `Attribute "${name}" is prohibited on role "${role}".`,
+      fix: { type: "remove-attribute", attribute: name },
+    };
+  }
+}
+
 export function runAriaAttrAudit(doc: Document): AriaAttrAuditResult {
   if (_cachedResult && _cachedDoc?.deref() === doc) return _cachedResult;
 
@@ -217,179 +307,50 @@ export function runAriaAttrAudit(doc: Document): AriaAttrAuditResult {
   const prohibitedAttr: Violation[] = [];
 
   for (const el of doc.querySelectorAll("*")) {
-    let hasAriaAttr = false;
+    const attributes: Attr[] = [];
     for (const attr of el.attributes) {
-      if (attr.name.startsWith("aria-")) {
-        hasAriaAttr = true;
-        break;
-      }
+      if (attr.name.startsWith("aria-")) attributes.push(attr);
     }
-    if (!hasAriaAttr) continue;
+    if (!attributes.length) continue;
 
     // Lazily compute selector/html only when a violation is found
-    let selector: string | undefined;
-    let html: string | undefined;
-    const lazy = () => {
-      if (selector === undefined) {
-        selector = getSelector(el);
-        html = getHtmlSnippet(el);
-      }
-      return { selector, html: html! };
-    };
+    let target: Pick<Violation, "selector" | "html"> | undefined;
+    function getTarget() {
+      target ??= { selector: getSelector(el), html: getHtmlSnippet(el) };
+      return target;
+    }
 
     // --- aria-valid-attr ---
-    for (const attr of el.attributes) {
-      if (attr.name.startsWith("aria-") && !VALID_ARIA_ATTRS.has(attr.name)) {
-        const v = lazy();
-        validAttr.push({
-          ruleId: "aria/aria-valid-attr",
-          selector: v.selector,
-          html: v.html,
-          impact: "critical",
-          message: `Invalid ARIA attribute "${attr.name}".`,
-          fix: { type: "remove-attribute" as const, attribute: attr.name },
-        });
-        break;
-      }
-    }
-
-    // --- aria-valid-attr-value ---
-    for (const attr of el.attributes) {
-      if (!attr.name.startsWith("aria-")) continue;
-      const val = attr.value.trim();
-      // Skip empty values — there's no value to validate (inapplicable)
-      if (val === "" && !BOOLEAN_ATTRS.has(attr.name) && !TRISTATE_ATTRS.has(attr.name)) continue;
-
-      if (BOOLEAN_ATTRS.has(attr.name)) {
-        if (val !== "true" && val !== "false") {
-          const v = lazy();
-          validAttrValue.push({
-            ruleId: "aria/aria-valid-attr-value",
-            selector: v.selector,
-            html: v.html,
-            impact: "critical",
-            message: `${attr.name} must be "true" or "false", got "${val}".`,
-            fix: { type: "set-attribute" as const, attribute: attr.name, value: "false" },
-          });
-        }
-      } else if (TRISTATE_ATTRS.has(attr.name)) {
-        if (val !== "true" && val !== "false" && val !== "mixed") {
-          const v = lazy();
-          validAttrValue.push({
-            ruleId: "aria/aria-valid-attr-value",
-            selector: v.selector,
-            html: v.html,
-            impact: "critical",
-            message: `${attr.name} must be "true", "false", or "mixed", got "${val}".`,
-            fix: { type: "set-attribute" as const, attribute: attr.name, value: "false" },
-          });
-        }
-      } else if (INTEGER_ATTRS.has(attr.name)) {
-        if (val === "" || !/^-?\d+$/.test(val)) {
-          const v = lazy();
-          validAttrValue.push({
-            ruleId: "aria/aria-valid-attr-value",
-            selector: v.selector,
-            html: v.html,
-            impact: "critical",
-            message: `${attr.name} must be an integer, got "${val}".`,
-            fix: {
-              type: "suggest" as const,
-              suggestion: `Set ${attr.name} to a valid integer value`,
-            },
-          });
-        }
-      } else if (NUMBER_ATTRS.has(attr.name)) {
-        if (val === "" || isNaN(Number(val))) {
-          const v = lazy();
-          validAttrValue.push({
-            ruleId: "aria/aria-valid-attr-value",
-            selector: v.selector,
-            html: v.html,
-            impact: "critical",
-            message: `${attr.name} must be a number, got "${val}".`,
-            fix: {
-              type: "suggest" as const,
-              suggestion: `Set ${attr.name} to a valid number value`,
-            },
-          });
-        }
-      } else if (
-        attr.name === "aria-controls" &&
-        el.matches('[aria-expanded="true" i], [role="tab" i][aria-selected="true" i]') &&
-        !isHiddenForAria(el)
-      ) {
-        const missing = val.split(/\s+/).filter((id) => !doc.getElementById(id));
-        if (missing.length) {
-          validAttrValue.push({
-            ruleId: "aria/aria-valid-attr-value",
-            ...lazy(),
-            impact: "critical",
-            message: `aria-controls has unresolved ID references (${missing.join(", ")}).`,
-            fix: {
-              type: "suggest",
-              suggestion: "Reference the IDs of the elements controlled by this widget.",
-            },
-          });
-        }
-      } else if (TOKEN_ATTRS[attr.name]) {
-        const tokens = val.split(/\s+/);
-        for (const token of tokens) {
-          if (!TOKEN_ATTRS[attr.name].has(token)) {
-            const v = lazy();
-            validAttrValue.push({
-              ruleId: "aria/aria-valid-attr-value",
-              selector: v.selector,
-              html: v.html,
-              impact: "critical",
-              message: `Invalid value "${val}" for ${attr.name}.`,
-              fix: {
-                type: "suggest" as const,
-                suggestion: `Set ${attr.name} to one of: ${[...TOKEN_ATTRS[attr.name]].join(", ")}`,
-              },
-            });
-            break;
-          }
-        }
-      }
-    }
-
-    // --- aria-prohibited-attr (only for non-hidden elements) ---
-    const explicitRole = el.getAttribute("role")?.trim().toLowerCase();
-    const tagName = el.tagName.toLowerCase();
-    const namingProhibited = explicitRole
-      ? NO_NAME_ROLES.has(explicitRole)
-      : NO_NAME_ELEMENTS[tagName];
-    const checkWidgetAttrs = explicitRole && ROLES_PROHIBITING_WIDGET_ATTRS.has(explicitRole);
-    if ((!namingProhibited && !checkWidgetAttrs) || isHiddenForAria(el)) continue;
-
-    if (namingProhibited && (el.hasAttribute("aria-label") || el.hasAttribute("aria-labelledby"))) {
-      const subject = explicitRole ? `role "${explicitRole}"` : `<${tagName}> elements`;
-      prohibitedAttr.push({
-        ruleId: "aria/aria-prohibited-attr",
-        ...lazy(),
-        impact: "serious",
-        message: `aria-label and aria-labelledby are prohibited on ${subject}.`,
-        fix: {
-          type: "remove-attribute",
-          attribute: el.hasAttribute("aria-label") ? "aria-label" : "aria-labelledby",
-        },
+    const invalid = attributes.find((attr) => !VALID_ARIA_ATTRS.has(attr.name));
+    if (invalid) {
+      validAttr.push({
+        ruleId: "aria/aria-valid-attr",
+        ...getTarget(),
+        impact: "critical",
+        message: `Invalid ARIA attribute "${invalid.name}".`,
+        fix: { type: "remove-attribute", attribute: invalid.name },
       });
     }
 
-    if (!checkWidgetAttrs) continue;
-    for (const { name } of el.attributes) {
-      if (
-        !PROHIBITED_WIDGET_ATTRS.has(name) &&
-        !(explicitRole === "generic" && name === "aria-roledescription")
-      )
-        continue;
+    // --- aria-valid-attr-value ---
+    for (const attr of attributes) {
+      const issue = checkAttributeValue(el, attr);
+      if (!issue) continue;
+      validAttrValue.push({
+        ruleId: "aria/aria-valid-attr-value",
+        ...getTarget(),
+        impact: "critical",
+        ...issue,
+      });
+    }
+
+    // --- aria-prohibited-attr (only for non-hidden elements) ---
+    for (const issue of prohibitedAttributes(el, attributes)) {
       prohibitedAttr.push({
         ruleId: "aria/aria-prohibited-attr",
-        ...lazy(),
+        ...getTarget(),
         impact: "serious",
-        message: `Attribute "${name}" is prohibited on role "${explicitRole}".`,
-        fix: { type: "remove-attribute", attribute: name },
+        ...issue,
       });
     }
   }

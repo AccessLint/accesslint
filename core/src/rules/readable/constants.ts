@@ -40,6 +40,18 @@ export function isValidLangTag(lang: string): boolean {
   return false;
 }
 
+export function hasHtmlRoot(doc: Document): boolean {
+  return doc.documentElement.tagName.toLowerCase() === "html";
+}
+
+function inheritsLanguageFrom(parent: Element | null, source: Element): boolean {
+  while (parent && parent !== source) {
+    if (parent.hasAttribute("lang")) return false;
+    parent = parent.parentElement;
+  }
+  return true;
+}
+
 /**
  * Check whether an element has visible text content that is governed by its
  * lang attribute (i.e. not overridden by a descendant's own lang).
@@ -54,32 +66,12 @@ export function hasVisibleLangText(el: Element): boolean {
     if (!parent) continue;
     if (parent instanceof HTMLElement && (parent.hidden || parent.style.display === "none"))
       continue;
-    let ancestor: Element | null = parent;
-    let langOverridden = false;
-    while (ancestor && ancestor !== el) {
-      if (ancestor.hasAttribute("lang")) {
-        langOverridden = true;
-        break;
-      }
-      ancestor = ancestor.parentElement;
-    }
-    if (!langOverridden) return true;
+    if (inheritsLanguageFrom(parent, el)) return true;
   }
 
   // Check img alt text (announced in the element's language)
   for (const img of el.querySelectorAll("img[alt]")) {
-    const alt = img.getAttribute("alt")?.trim();
-    if (!alt) continue;
-    let ancestor: Element | null = img.parentElement;
-    let langOverridden = false;
-    while (ancestor && ancestor !== el) {
-      if (ancestor.hasAttribute("lang")) {
-        langOverridden = true;
-        break;
-      }
-      ancestor = ancestor.parentElement;
-    }
-    if (!langOverridden) return true;
+    if (img.getAttribute("alt")?.trim() && inheritsLanguageFrom(img.parentElement, el)) return true;
   }
 
   return false;

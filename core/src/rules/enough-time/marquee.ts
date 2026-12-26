@@ -1,7 +1,6 @@
-import type { DeclarativeRule } from "../types";
 import { compileDeclarativeRule } from "../engine";
 
-const marqueeSpec: DeclarativeRule = {
+export const marquee = compileDeclarativeRule({
   id: "enough-time/marquee",
   selector: "marquee",
   check: { type: "selector-exists" },
@@ -14,6 +13,4 @@ const marqueeSpec: DeclarativeRule = {
   guidance:
     "Scrolling or moving content is difficult for many users to read, especially those with cognitive or visual disabilities. The <marquee> element is deprecated. Replace scrolling text with static content. If content must scroll, provide pause/stop controls and ensure it stops after 5 seconds.",
   fix: { type: "remove-element" },
-};
-
-export const marquee = compileDeclarativeRule(marqueeSpec);
+});

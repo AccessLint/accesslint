@@ -1,19 +1,27 @@
-import { isAriaHidden } from "../utils/aria";
+import { defineElementRule } from "../define-rule";
+import type { Rule } from "../types";
 import { getCachedComputedStyle } from "../utils/color";
-import { getSelector, getHtmlSnippet } from "../utils/selector";
 
 /**
  * Parsed result from an !important inline style property.
  */
-export interface ImportantResult {
+interface ImportantResult {
   /** Value in em or unitless ratio (directly comparable to threshold) */
   em: number | null;
   /** Raw px value (needs per-text-element font-size conversion) */
   px: number | null;
 }
 
+const PIXELS_PER_UNIT: Record<string, number> = {
+  px: 1,
+  pt: 4 / 3,
+  cm: 96 / 2.54,
+  mm: 96 / 25.4,
+  in: 96,
+};
+
 /** Escape a string for safe use inside a RegExp pattern. */
-export function escapeRegExp(s: string): string {
+function escapeRegExp(s: string): string {
   return s.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&");
 }
 
@@ -23,16 +31,16 @@ export function escapeRegExp(s: string): string {
  * Returns em/unitless values directly, and px values separately so callers
  * can convert using the affected text element's computed font-size.
  */
-export function getImportantValue(el: Element, property: string): ImportantResult | null {
+function getImportantValue(el: Element, property: string): ImportantResult | null {
   const style = el.getAttribute("style");
   if (!style) return null;
 
   // Match all occurrences of  property: value !important  (last one wins)
   const regex = new RegExp(`${escapeRegExp(property)}\\s*:\\s*([^;!]+)\\s*!\\s*important`, "gi");
   let lastMatch: RegExpExecArray | null = null;
-  let m: RegExpExecArray | null;
-  while ((m = regex.exec(style))) {
-    lastMatch = m;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(style))) {
+    lastMatch = match;
   }
   if (!lastMatch) return null;
 
@@ -62,27 +70,7 @@ export function getImportantValue(el: Element, property: string): ImportantResul
   if (pxMatch) {
     const value = parseFloat(pxMatch[1]);
     const unit = pxMatch[2].toLowerCase();
-    let px: number;
-    switch (unit) {
-      case "px":
-        px = value;
-        break;
-      case "pt":
-        px = value * (4 / 3);
-        break;
-      case "cm":
-        px = value * (96 / 2.54);
-        break;
-      case "mm":
-        px = value * (96 / 25.4);
-        break;
-      case "in":
-        px = value * 96;
-        break;
-      default:
-        return null;
-    }
-    return { em: null, px };
+    return { em: null, px: value * PIXELS_PER_UNIT[unit] };
   }
 
   return null;
@@ -111,7 +99,7 @@ function overridesSpacing(el: Element, property: string): boolean {
  * Check if any text descendant of `el` (affected by the inherited property)
  * has the px spacing value below the threshold relative to its own computed font-size.
  */
-export function anyTextViolatesPx(
+function anyTextViolatesPx(
   el: Element,
   property: string,
   pxValue: number,
@@ -122,12 +110,9 @@ export function anyTextViolatesPx(
     if (node !== el && overridesSpacing(node, property)) return false;
 
     // Check direct text nodes
-    for (const child of node.childNodes) {
-      if (child.nodeType === 3 && child.textContent?.trim()) {
-        const fontSize = parseFloat(getCachedComputedStyle(node).fontSize);
-        if (fontSize > 0 && pxValue / fontSize < threshold) return true;
-        break; // found text at this level, no need to check more text nodes
-      }
+    if (hasDirectText(node)) {
+      const fontSize = parseFloat(getCachedComputedStyle(node).fontSize);
+      if (fontSize > 0 && pxValue / fontSize < threshold) return true;
     }
 
     // Recurse into child elements
@@ -140,22 +125,22 @@ export function anyTextViolatesPx(
 }
 
 /** Check if element has direct text node children (non-whitespace). */
-export function hasDirectText(el: Element): boolean {
+function hasDirectText(el: Element): boolean {
   for (const child of el.childNodes) {
     if (child.nodeType === 3 /* TEXT_NODE */ && child.textContent?.trim()) {
-      return true;
+      return true; // found text at this level, no need to check more text nodes
     }
   }
   return false;
 }
 
 /** Check if an element is an HTML element (not SVG/MathML). */
-export function isHtmlElement(el: Element): boolean {
+function isHtmlElement(el: Element): boolean {
   return !el.closest("svg") && !el.closest("math");
 }
 
 /** Check if an element is positioned offscreen and therefore not visible. */
-export function isOffscreen(el: Element): boolean {
+function isOffscreen(el: Element): boolean {
   const style = el.getAttribute("style");
   if (!style) return false;
 
@@ -175,7 +160,7 @@ export function isOffscreen(el: Element): boolean {
  * Check if an element has visible descendant text that is NOT overridden by
  * a descendant's own !important declaration for the same property.
  */
-export function hasAffectedText(el: Element, property: string): boolean {
+function hasAffectedText(el: Element, property: string): boolean {
   // Direct text nodes are always affected
   if (hasDirectText(el)) return true;
 
@@ -191,63 +176,77 @@ export function hasAffectedText(el: Element, property: string): boolean {
   return false;
 }
 
+function isSingleLine(el: Element): boolean {
+  // Line-height is only relevant when text wraps vertically
+  if (hasHorizontalOnlyScroll(el)) return true;
+  // Line-height only matters for multi-line text — skip single-line elements.
+  // DOM-only runtimes report scrollHeight === 0 (no layout engine), so this
+  // guard is effectively a no-op there; it activates only in real browsers.
+  if (el instanceof HTMLElement && el.scrollHeight > 0) {
+    const lineHeight = parseFloat(getCachedComputedStyle(el).lineHeight);
+    return lineHeight > 0 && el.scrollHeight <= lineHeight * 1.5;
+  }
+
+  return false;
+}
+
+interface TextSpacingRule {
+  property: "letter-spacing" | "word-spacing" | "line-height";
+  threshold: number;
+  actRuleIds: string[];
+  description: string;
+  guidance: string;
+}
+
 /**
  * Shared logic for letter-spacing and word-spacing rules.
  */
-export function checkTextSpacing(
-  doc: Document,
-  ruleId: string,
-  property: string,
-  threshold: number,
-): { ruleId: string; selector: string; html: string; impact: "serious"; message: string }[] {
-  const violations: {
-    ruleId: string;
-    selector: string;
-    html: string;
-    impact: "serious";
-    message: string;
-  }[] = [];
+export function defineTextSpacingRule({ property, threshold, ...metadata }: TextSpacingRule): Rule {
+  const isLineHeight = property === "line-height";
+  const label = isLineHeight ? "Line height" : property;
+  const unit = isLineHeight ? "" : "em";
+  return defineElementRule({
+    id: `distinguishable/${property}`,
+    wcag: ["1.4.12"],
+    level: "AA",
+    fixability: "mechanical",
+    ...metadata,
+    applicable: (doc) =>
+      Array.from(doc.querySelectorAll(`[style*="${property}"][style*="!important"]`)).some(
+        (el) => (el.textContent?.trim().length ?? 0) > 0,
+      ),
+    selector: "[style]",
+    check(el) {
+      if (!isHtmlElement(el) || isOffscreen(el)) return;
+      const spacing = getImportantValue(el, property);
+      if (!spacing) return;
 
-  for (const el of doc.querySelectorAll("[style]")) {
-    if (isAriaHidden(el)) continue;
-    if (!isHtmlElement(el)) continue;
-    if (isOffscreen(el)) continue;
+      let displayValue: string;
+      if (spacing.em !== null) {
+        if (Number.isNaN(spacing.em) || spacing.em >= threshold) return;
+        if (!hasAffectedText(el, property)) return;
+        displayValue = `${spacing.em}${unit}`;
+      } else {
+        // For px values, check each affected text node using its own computed font-size
+        if (spacing.px === null || !anyTextViolatesPx(el, property, spacing.px, threshold)) return;
+        displayValue = `${spacing.px}px`;
+      }
 
-    const result = getImportantValue(el, property);
-    if (!result) continue;
-    if (!hasAffectedText(el, property)) continue;
+      if (isLineHeight && isSingleLine(el)) return;
 
-    let violates = false;
-    if (result.em !== null) {
-      violates = result.em < threshold;
-    } else if (result.px !== null) {
-      // For px values, check each affected text node using its own computed font-size
-      violates = anyTextViolatesPx(el, property, result.px, threshold);
-    }
-
-    if (violates) {
-      const displayValue =
-        result.em !== null
-          ? `${result.em}${property === "line-height" ? "" : "em"}`
-          : `${result.px}px`;
-      violations.push({
-        ruleId,
-        selector: getSelector(el),
-        html: getHtmlSnippet(el),
-        impact: "serious" as const,
-        message: `${property} ${displayValue} with !important is below the ${threshold}${property === "line-height" ? "" : "em"} minimum.`,
-      });
-    }
-  }
-
-  return violations;
+      return {
+        impact: "serious",
+        message: `${label} ${displayValue} with !important is below the ${threshold}${unit} minimum.`,
+      };
+    },
+  });
 }
 
 /**
  * Check if the element's text doesn't wrap vertically because it's inside
  * a horizontal-only scroll container with wide content.
  */
-export function hasHorizontalOnlyScroll(el: Element): boolean {
+function hasHorizontalOnlyScroll(el: Element): boolean {
   let current: Element | null = el;
 
   while (current) {

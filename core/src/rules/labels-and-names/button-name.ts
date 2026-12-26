@@ -1,13 +1,14 @@
-import type { Rule } from "../types";
-import { getSelector, getHtmlSnippet } from "../utils/selector";
-import { getAccessibleName, isAriaHidden, isComputedHidden, isInShadowDOM } from "../utils/aria";
+import { defineElementRule } from "../define-rule";
+import { getAccessibleName, isComputedHidden, isInShadowDOM } from "../utils/aria";
+
+const HEADING_SELECTOR = "h1, h2, h3, h4, h5, h6";
 
 function getButtonContext(btn: Element): string | undefined {
   const parts: string[] = [];
 
   // Include class names (helpful for icon buttons like "btn-close", "icon-search")
   const className = btn.className;
-  if (className && typeof className === "string" && className.trim()) {
+  if (typeof className === "string" && className.trim()) {
     parts.push(`Classes: ${className.trim().slice(0, 100)}`);
   }
 
@@ -22,19 +23,16 @@ function getButtonContext(btn: Element): string | undefined {
   // Check nearby heading
   const parent = btn.parentElement;
   if (parent) {
-    const heading =
-      parent.closest("h1, h2, h3, h4, h5, h6") || parent.querySelector("h1, h2, h3, h4, h5, h6");
-    if (heading?.textContent?.trim()) {
-      parts.push(`Nearby heading: ${heading.textContent.trim().slice(0, 60)}`);
-    }
+    const heading = parent.closest(HEADING_SELECTOR) ?? parent.querySelector(HEADING_SELECTOR);
+    const headingText = heading?.textContent?.trim();
+    if (headingText) parts.push(`Nearby heading: ${headingText.slice(0, 60)}`);
   }
 
   return parts.length > 0 ? parts.join("\n") : undefined;
 }
 
-export const buttonName: Rule = {
+export const buttonName = defineElementRule({
   id: "labels-and-names/button-name",
-  category: "labels-and-names",
   actRuleIds: ["97a4e1"],
   wcag: ["4.1.2"],
   level: "A",
@@ -48,40 +46,32 @@ export const buttonName: Rule = {
     doc.querySelector(
       'button, [role="button"]:not(input[type="image"]), input[type="button"], input[type="submit"], input[type="reset"]',
     ) !== null,
-  run(doc) {
-    const violations = [];
-    for (const btn of doc.querySelectorAll('button, [role="button"]')) {
-      if (isAriaHidden(btn)) continue;
-      if (isComputedHidden(btn)) continue;
+  selector: 'button, [role="button"]',
+  check(btn) {
+    if (isComputedHidden(btn)) return;
 
-      // Presentation role is only respected when element is NOT focusable.
-      // Focusable elements (like <button>) override the presentation role.
-      const role = btn.getAttribute("role");
-      if (role === "none" || role === "presentation") {
-        const isFocusable =
-          btn.matches('button:not([disabled]), [tabindex]:not([tabindex="-1"])') ||
-          (btn.tagName.toLowerCase() === "button" && !(btn as HTMLButtonElement).disabled);
-        if (!isFocusable) continue;
-      }
-
-      // Skip elements inside shadow DOM — accessible name resolution
-      // can't reliably cross shadow boundaries (aria-labelledby IDs,
-      // slot content, etc.), leading to false positives.
-      if (isInShadowDOM(btn)) continue;
-
-      const name = getAccessibleName(btn);
-      if (!name) {
-        violations.push({
-          ruleId: "labels-and-names/button-name",
-          selector: getSelector(btn),
-          html: getHtmlSnippet(btn),
-          impact: "critical" as const,
-          message: "Button has no discernible text.",
-          context: getButtonContext(btn),
-          fix: { type: "add-text-content" } as const,
-        });
-      }
+    // Presentation role is only respected when element is NOT focusable.
+    // Focusable elements (like <button>) override the presentation role.
+    const role = btn.getAttribute("role");
+    if (role === "none" || role === "presentation") {
+      const isFocusable =
+        btn.matches('button:not([disabled]), [tabindex]:not([tabindex="-1"])') ||
+        (btn.tagName.toLowerCase() === "button" && !(btn as HTMLButtonElement).disabled);
+      if (!isFocusable) return;
     }
-    return violations;
+
+    // Skip elements inside shadow DOM — accessible name resolution
+    // can't reliably cross shadow boundaries (aria-labelledby IDs,
+    // slot content, etc.), leading to false positives.
+    if (isInShadowDOM(btn)) return;
+
+    if (getAccessibleName(btn)) return;
+
+    return {
+      impact: "critical",
+      message: "Button has no discernible text.",
+      context: getButtonContext(btn),
+      fix: { type: "add-text-content" },
+    };
   },
-};
+});

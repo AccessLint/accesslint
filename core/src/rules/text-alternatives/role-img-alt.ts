@@ -1,10 +1,8 @@
-import type { Rule } from "../types";
-import { getSelector, getHtmlSnippet } from "../utils/selector";
-import { getAccessibleName, isAriaHidden } from "../utils/aria";
+import { defineElementRule } from "../define-rule";
+import { getAccessibleName } from "../utils/aria";
 
-export const roleImgAlt: Rule = {
+export const roleImgAlt = defineElementRule({
   id: "text-alternatives/role-img-alt",
-  category: "text-alternatives",
   actRuleIds: ["23a2a8"],
   wcag: ["1.1.1"],
   level: "A",
@@ -15,32 +13,21 @@ export const roleImgAlt: Rule = {
   guidance:
     "When you assign role='img' to an element (like a div containing icon fonts or CSS backgrounds), you must provide an accessible name via aria-label or aria-labelledby. Without this, screen reader users have no way to understand what the image represents. If the image is decorative, use role='presentation' or role='none' instead.",
   applicable: (doc) => doc.querySelector('[role="img"]') !== null,
-  run(doc) {
-    const violations = [];
+  selector: '[role="img"]',
+  check(el) {
+    const tagName = el.tagName.toLowerCase();
+    // SVG with role="img" is handled by svg-img-alt rule
+    if (tagName === "svg") return;
 
-    for (const el of doc.querySelectorAll('[role="img"]')) {
-      if (isAriaHidden(el)) continue;
+    // Native img elements don't need this check (handled by img-alt)
+    if (tagName === "img") return;
 
-      // SVG with role="img" is handled by svg-img-alt rule
-      if (el.tagName.toLowerCase() === "svg") continue;
+    if (getAccessibleName(el)) return;
 
-      // Native img elements don't need this check (handled by img-alt)
-      if (el.tagName.toLowerCase() === "img") continue;
-
-      const name = getAccessibleName(el);
-      if (!name) {
-        violations.push({
-          ruleId: "text-alternatives/role-img-alt",
-          selector: getSelector(el),
-          html: getHtmlSnippet(el),
-          impact: "serious" as const,
-          message:
-            "Element with role='img' has no accessible name. Add aria-label or aria-labelledby.",
-          fix: { type: "add-attribute", attribute: "aria-label", value: "" } as const,
-        });
-      }
-    }
-
-    return violations;
+    return {
+      impact: "serious",
+      message: "Element with role='img' has no accessible name. Add aria-label or aria-labelledby.",
+      fix: { type: "add-attribute", attribute: "aria-label", value: "" },
+    };
   },
-};
+});

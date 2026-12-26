@@ -1,5 +1,4 @@
-import type { Rule } from "../types";
-import { getSelector, getHtmlSnippet } from "../utils/selector";
+import { defineElementRule } from "../define-rule";
 import { isAriaHidden } from "../utils/aria";
 import { isHiddenByStyle } from "../utils/visibility";
 import {
@@ -39,6 +38,16 @@ function renderedTextColor(el: Element): [number, number, number] | null {
   return background && compositeColors(rgb, background, alpha);
 }
 
+function isSurroundingProse(parent: Element, block: Element): boolean {
+  let ancestor: Element | null = parent;
+  while (ancestor && ancestor !== block) {
+    if (ancestor.tagName === "A") return false;
+    if (BLOCK_DISPLAYS.has(getCachedComputedStyle(ancestor).display)) return false;
+    ancestor = ancestor.parentElement;
+  }
+  return ancestor === block && isRenderedText(parent);
+}
+
 /**
  * Walk up from `link` to its nearest block-level ancestor.  When that block
  * contains non-link prose (multiple words), return the block and the computed
@@ -62,14 +71,10 @@ function getTextBlockContext(
 
   while ((node = walker.nextNode() as Text | null)) {
     if (!node.data.trim()) continue;
-    let cur: Element | null = node.parentElement;
-    while (cur && cur !== block) {
-      if (cur.tagName === "A" || BLOCK_DISPLAYS.has(getCachedComputedStyle(cur).display)) break;
-      cur = cur.parentElement;
-    }
-    if (cur !== block || !node.parentElement || !isRenderedText(node.parentElement)) continue;
+    const parent = node.parentElement;
+    if (!parent || !isSurroundingProse(parent, block)) continue;
     nonLinkText += node.data;
-    textColor ??= renderedTextColor(node.parentElement);
+    textColor ??= renderedTextColor(parent);
   }
 
   // Require at least two 3-letter words — ensures real prose, not short
@@ -84,8 +89,9 @@ function hasDistinctDecoration(style: CSSStyleDeclaration, parentDeco: string): 
   return (deco.includes("underline") || deco.includes("line-through")) && deco !== parentDeco;
 }
 
-function fontWeight(w: string): number {
-  return w === "bold" ? 700 : w === "normal" ? 400 : parseInt(w) || 400;
+function fontWeight(weight: string): number {
+  if (weight === "bold") return 700;
+  return parseInt(weight) || 400;
 }
 
 function getLinkTextElement(link: Element): Element | null {
@@ -99,9 +105,54 @@ function getLinkTextElement(link: Element): Element | null {
   return null;
 }
 
-export const linkInTextBlock: Rule = {
+function isInlineProseLink(link: Element): boolean {
+  if (
+    link.closest(
+      'nav, footer, aside, [role="navigation"], [role="contentinfo"], [role="complementary"]',
+    )
+  )
+    return false;
+  if (link.closest('header, [role="banner"]') && !link.closest('p, [role="paragraph"]'))
+    return false;
+  return INLINE_DISPLAYS.has(getCachedComputedStyle(link).display || "inline");
+}
+
+function hasBottomBorder(style: CSSStyleDeclaration): boolean {
+  return (
+    parseFloat(style.borderBottomWidth) > 0 &&
+    style.borderBottomStyle !== "none" &&
+    style.borderBottomStyle !== "hidden"
+  );
+}
+
+function hasNonColorCue(link: Element, text: Element, block: Element): boolean {
+  const linkStyle = getCachedComputedStyle(link);
+  const blockStyle = getCachedComputedStyle(block);
+  const blockDecoration = blockStyle.textDecorationLine || blockStyle.textDecoration || "";
+  if (hasDistinctDecoration(linkStyle, blockDecoration)) return true;
+
+  if (hasBottomBorder(linkStyle)) return true;
+
+  const textStyle = getCachedComputedStyle(text);
+  const blockWeight = fontWeight(blockStyle.fontWeight);
+  if (Math.abs(fontWeight(textStyle.fontWeight) - blockWeight) >= 300) return true;
+  if (textStyle.fontStyle !== blockStyle.fontStyle) return true;
+  const linkSize = parseFloat(textStyle.fontSize) || 16;
+  const blockSize = parseFloat(blockStyle.fontSize) || 16;
+  if (blockSize > 0 && linkSize / blockSize >= 1.2) return true;
+
+  // Check descendants (e.g. inner <span> with underline or bold)
+  for (const descendant of link.querySelectorAll("*")) {
+    if (isHiddenByStyle(descendant)) continue;
+    const style = getCachedComputedStyle(descendant);
+    if (hasDistinctDecoration(style, blockDecoration)) return true;
+    if (Math.abs(fontWeight(style.fontWeight) - blockWeight) >= 300) return true;
+  }
+  return false;
+}
+
+export const linkInTextBlock = defineElementRule({
   id: "distinguishable/link-in-text-block",
-  category: "distinguishable",
   wcag: ["1.4.1"],
   level: "A",
   fixability: "visual",
@@ -110,94 +161,37 @@ export const linkInTextBlock: Rule = {
   description: "Links within text blocks must be distinguishable by more than color alone.",
   guidance:
     "Users who cannot perceive color differences need other visual cues to identify links. Links in text should have underlines or other non-color indicators. If using color alone, ensure 3:1 contrast with surrounding text AND provide additional indication on focus/hover.",
-  run(doc) {
-    const violations = [];
+  selector: "a[href]",
+  skipAriaHidden: false,
+  check(link) {
+    if (!isInlineProseLink(link)) return;
+    const textElement = getLinkTextElement(link);
+    if (!textElement) return;
+    const context = getTextBlockContext(link);
+    if (!context) return;
 
-    for (const link of doc.querySelectorAll("a[href]")) {
-      if (
-        link.closest(
-          'nav, footer, aside, [role="navigation"], [role="contentinfo"], [role="complementary"]',
-        )
-      )
-        continue;
-      if (link.closest('header, [role="banner"]') && !link.closest('p, [role="paragraph"]'))
-        continue;
+    // --- Non-color visual distinction ---
+    if (hasNonColorCue(link, textElement, context.block)) return;
 
-      const linkStyle = getCachedComputedStyle(link);
-      if (!INLINE_DISPLAYS.has(linkStyle.display || "inline")) continue;
+    // --- Color contrast with surrounding text ---
+    const linkColor = renderedTextColor(textElement);
+    if (!linkColor) return;
+    const ratio = getContrastRatio(getLuminance(...linkColor), getLuminance(...context.textColor));
+    if (ratio < 1.1 || ratio >= 3) return;
 
-      const textElement = getLinkTextElement(link);
-      if (!textElement) continue;
-      const ctx = getTextBlockContext(link);
-      if (!ctx) continue;
-
-      // --- Non-color visual distinction ---
-      const blockStyle = getCachedComputedStyle(ctx.block);
-      const parentDeco = blockStyle.textDecorationLine || blockStyle.textDecoration || "";
-
-      if (hasDistinctDecoration(linkStyle, parentDeco)) continue;
-
-      const bw = parseFloat(linkStyle.borderBottomWidth) || 0;
-      if (
-        bw > 0 &&
-        linkStyle.borderBottomStyle !== "none" &&
-        linkStyle.borderBottomStyle !== "hidden"
-      )
-        continue;
-
-      const textStyle = getCachedComputedStyle(textElement);
-      if (Math.abs(fontWeight(textStyle.fontWeight) - fontWeight(blockStyle.fontWeight)) >= 300)
-        continue;
-      if (textStyle.fontStyle !== blockStyle.fontStyle) continue;
-
-      const linkSize = parseFloat(textStyle.fontSize) || 16;
-      const parentSize = parseFloat(blockStyle.fontSize) || 16;
-      if (parentSize > 0 && linkSize / parentSize >= 1.2) continue;
-
-      // Check descendants (e.g. inner <span> with underline or bold)
-      let descendantDistinct = false;
-      for (const desc of link.querySelectorAll("*")) {
-        if (isHiddenByStyle(desc)) continue;
-        const ds = getCachedComputedStyle(desc);
-        if (
-          hasDistinctDecoration(ds, parentDeco) ||
-          Math.abs(fontWeight(ds.fontWeight) - fontWeight(blockStyle.fontWeight)) >= 300
-        ) {
-          descendantDistinct = true;
-          break;
-        }
-      }
-      if (descendantDistinct) continue;
-
-      // --- Color contrast with surrounding text ---
-      const linkColor = renderedTextColor(textElement);
-      if (!linkColor) continue;
-
-      const linkLum = getLuminance(...linkColor);
-      const textLum = getLuminance(...ctx.textColor);
-      const ratio = getContrastRatio(linkLum, textLum);
-
-      if (ratio < 1.1 || ratio >= 3) continue;
-
-      violations.push({
-        ruleId: "distinguishable/link-in-text-block",
-        selector: getSelector(link),
-        html: getHtmlSnippet(link),
-        impact: "serious" as const,
-        message:
-          "Link in text block is not visually distinguishable from surrounding text. Add a non-color visual indicator such as an underline or border.",
-        context:
-          `link color: ${rgbToHex(linkColor)} rgb(${linkColor.join(", ")}), ` +
-          `surrounding text: ${rgbToHex(ctx.textColor)} rgb(${ctx.textColor.join(", ")}), ` +
-          `ratio: ${ratio.toFixed(2)}:1`,
-        fix: {
-          type: "suggest",
-          suggestion:
-            "Add text-decoration: underline to the link, or add a visible border-bottom. If relying on color contrast alone, ensure at least 3:1 ratio between the link color and surrounding text color.",
-        } as const,
-      });
-    }
-
-    return violations;
+    return {
+      impact: "serious",
+      message:
+        "Link in text block is not visually distinguishable from surrounding text. Add a non-color visual indicator such as an underline or border.",
+      context:
+        `link color: ${rgbToHex(linkColor)} rgb(${linkColor.join(", ")}), ` +
+        `surrounding text: ${rgbToHex(context.textColor)} rgb(${context.textColor.join(", ")}), ` +
+        `ratio: ${ratio.toFixed(2)}:1`,
+      fix: {
+        type: "suggest",
+        suggestion:
+          "Add text-decoration: underline to the link, or add a visible border-bottom. If relying on color contrast alone, ensure at least 3:1 ratio between the link color and surrounding text color.",
+      },
+    };
   },
-};
+});

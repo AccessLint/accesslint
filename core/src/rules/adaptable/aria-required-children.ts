@@ -1,6 +1,6 @@
-import type { Rule, Violation } from "../types";
-import { getSelector, getHtmlSnippet } from "../utils/selector";
-import { isAriaHidden, getComputedRole } from "../utils/aria";
+import { defineElementRule } from "../define-rule";
+import { getComputedRole, isAriaHidden } from "../utils/aria";
+import { ownedElements } from "./aria-ownership";
 
 // Role to required children roles mapping
 const REQUIRED_CHILDREN: Record<string, string[][]> = {
@@ -38,45 +38,41 @@ const REVIEW_EMPTY_ROLES = new Set([
   "treegrid",
 ]);
 
-/** "pass" = has required children, "fail" = has children but missing required, "empty" = no children at all */
-function checkRequiredChildren(el: Element, requiredGroups: string[][]): "pass" | "fail" | "empty" {
-  const ownedIds = el.getAttribute("aria-owns")?.split(/\s+/) || [];
-  const doc = el.ownerDocument;
-
-  const childRoles = new Set<string>();
-  let hasAnyChild = false;
-
-  // Direct children
-  for (const child of el.querySelectorAll("*")) {
-    if (isAriaHidden(child)) continue;
-    hasAnyChild = true;
-    const role = getComputedRole(child);
-    if (role) childRoles.add(role);
-  }
-
-  // aria-owns children
-  for (const id of ownedIds) {
-    const owned = doc.getElementById(id);
-    if (owned && !isAriaHidden(owned)) {
-      hasAnyChild = true;
-      const role = getComputedRole(owned);
-      if (role) childRoles.add(role);
-    }
-  }
-
-  if (!hasAnyChild) return "empty";
-
-  // Check each required group - must have at least one from each group
-  for (const group of requiredGroups) {
-    if (!group.some((role) => childRoles.has(role))) return "fail";
-  }
-
-  return "pass";
+function requiresOwnedPopup(el: Element): boolean {
+  // Collapsed combobox doesn't need a visible popup child
+  if (el.getAttribute("aria-expanded") !== "true") return false;
+  // <input role="combobox"> implicitly satisfies the textbox requirement
+  const tag = el.tagName.toLowerCase();
+  if (tag === "input" || tag === "textarea") return false;
+  return el.hasAttribute("aria-owns") && !el.hasAttribute("aria-controls");
 }
 
-export const ariaRequiredChildren: Rule = {
+function* childElements(el: Element): Generator<Element> {
+  // Direct children
+  yield* el.querySelectorAll("*");
+  // aria-owns children
+  yield* ownedElements(el);
+}
+
+/** "pass" = has required children, "fail" = has children but missing required, "empty" = no children at all */
+function checkRequiredChildren(el: Element, requiredGroups: string[][]): "pass" | "fail" | "empty" {
+  const roles = new Set<string>();
+  let hasChildren = false;
+  for (const child of childElements(el)) {
+    if (isAriaHidden(child)) continue;
+    hasChildren = true;
+    const role = getComputedRole(child);
+    if (role) roles.add(role);
+  }
+  if (!hasChildren) return "empty";
+
+  // Check each required group - must have at least one from each group
+  const satisfiesAll = requiredGroups.every((group) => group.some((role) => roles.has(role)));
+  return satisfiesAll ? "pass" : "fail";
+}
+
+export const ariaRequiredChildren = defineElementRule({
   id: "adaptable/aria-required-children",
-  category: "adaptable",
   actRuleIds: ["bc4a75"],
   wcag: ["1.3.1"],
   level: "A",
@@ -84,46 +80,28 @@ export const ariaRequiredChildren: Rule = {
   description: "Certain ARIA roles require specific child roles to be present.",
   guidance:
     "Some ARIA roles represent containers that must contain specific child roles for proper semantics. For example, a list must contain listitems, a menu must contain menuitems. Add the required child elements with appropriate roles, or use native HTML elements that provide these semantics implicitly (e.g., <ul> with <li>).",
-  run(doc) {
-    const violations: Violation[] = [];
+  selector: "[role]",
+  check(el) {
+    const role = el.getAttribute("role")?.trim().toLowerCase();
+    if (!role || !(role in REQUIRED_CHILDREN)) return;
 
-    for (const el of doc.querySelectorAll("[role]")) {
-      if (isAriaHidden(el)) continue;
+    // aria-busy="true" — children may be temporarily missing (ARIA 1.2)
+    if (el.getAttribute("aria-busy") === "true") return;
 
-      const role = el.getAttribute("role")?.trim().toLowerCase();
-      if (!role || !(role in REQUIRED_CHILDREN)) continue;
+    // Combobox exceptions
+    if (role === "combobox" && !requiresOwnedPopup(el)) return;
 
-      // aria-busy="true" — children may be temporarily missing (ARIA 1.2)
-      if (el.getAttribute("aria-busy") === "true") continue;
+    const required = REQUIRED_CHILDREN[role];
+    const result = checkRequiredChildren(el, required);
+    if (result === "pass") return;
 
-      // Combobox exceptions
-      if (role === "combobox") {
-        // Collapsed combobox doesn't need a visible popup child
-        if (el.getAttribute("aria-expanded") !== "true") continue;
-        // <input role="combobox"> implicitly satisfies the textbox requirement
-        const tag = el.tagName.toLowerCase();
-        if (tag === "input" || tag === "textarea") continue;
-        if (el.hasAttribute("aria-controls") || !el.hasAttribute("aria-owns")) continue;
-      }
+    // Empty containers for reviewEmpty roles are "needs review", not violations
+    if (result === "empty" && REVIEW_EMPTY_ROLES.has(role)) return;
 
-      const required = REQUIRED_CHILDREN[role];
-      const result = checkRequiredChildren(el, required);
-
-      if (result === "pass") continue;
-
-      // Empty containers for reviewEmpty roles are "needs review", not violations
-      if (result === "empty" && REVIEW_EMPTY_ROLES.has(role)) continue;
-
-      const requiredStr = required.map((g) => g.join(" or ")).join(", ");
-      violations.push({
-        ruleId: "adaptable/aria-required-children",
-        selector: getSelector(el),
-        html: getHtmlSnippet(el),
-        impact: "critical" as const,
-        message: `Role "${role}" requires children with role: ${requiredStr}.`,
-      });
-    }
-
-    return violations;
+    const requiredRoles = required.map((group) => group.join(" or ")).join(", ");
+    return {
+      impact: "critical",
+      message: `Role "${role}" requires children with role: ${requiredRoles}.`,
+    };
   },
-};
+});

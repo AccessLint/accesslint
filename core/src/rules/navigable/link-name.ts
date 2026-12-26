@@ -1,5 +1,5 @@
-import type { Rule } from "../types";
-import { getSelector, getHtmlSnippet } from "../utils/selector";
+import { createViolation } from "../define-rule";
+import type { Rule, Violation } from "../types";
 import { getAccessibleName, isAriaHidden, isComputedHidden } from "../utils/aria";
 import { composedChildren } from "../utils/dom";
 
@@ -40,6 +40,12 @@ function getLinkContext(el: Element): string | undefined {
   return parts.length > 0 ? parts.join("\n") : undefined;
 }
 
+function isVisibleLink(link: Element): boolean {
+  if (isAriaHidden(link)) return false;
+  const visibilityTarget = link instanceof HTMLAreaElement ? link.parentElement : link;
+  return !visibilityTarget || !isComputedHidden(visibilityTarget);
+}
+
 export const linkName: Rule = {
   id: "navigable/link-name",
   category: "navigable",
@@ -60,26 +66,22 @@ export const linkName: Rule = {
     return false;
   },
   run(doc, options) {
-    const violations = [];
-    for (const a of links(doc, 'a[href], area[href], [role="link"]')) {
-      if (isAriaHidden(a)) continue;
-      const visibilityTarget = a instanceof HTMLAreaElement ? a.parentElement : a;
-      if (visibilityTarget && isComputedHidden(visibilityTarget)) continue;
+    const violations: Violation[] = [];
+    for (const link of links(doc, 'a[href], area[href], [role="link"]')) {
+      if (!isVisibleLink(link)) continue;
       // Skip shadow DOM elements — name resolution can't reliably cross shadow boundaries
-      if (options?.includeShadowDom === false && a.getRootNode() instanceof ShadowRoot) continue;
-      const name = getAccessibleName(a);
-      if (!name) {
-        violations.push({
-          ruleId: "navigable/link-name",
-          element: a,
-          selector: getSelector(a),
-          html: getHtmlSnippet(a),
-          impact: "serious" as const,
+      if (options?.includeShadowDom === false && link.getRootNode() instanceof ShadowRoot) continue;
+      if (getAccessibleName(link)) continue;
+
+      violations.push(
+        createViolation(linkName.id, link, {
+          element: link,
+          impact: "serious",
           message: "Link has no discernible text.",
-          context: getLinkContext(a),
-          fix: { type: "add-text-content" } as const,
-        });
-      }
+          context: getLinkContext(link),
+          fix: { type: "add-text-content" },
+        }),
+      );
     }
     return violations;
   },
