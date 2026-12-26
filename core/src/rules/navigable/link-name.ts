@@ -45,7 +45,8 @@ export const linkName: Rule = {
     const violations = [];
     for (const a of doc.querySelectorAll('a[href], area[href], [role="link"]')) {
       if (isAriaHidden(a)) continue;
-      if (isComputedHidden(a)) continue;
+      const visibilityTarget = a instanceof HTMLAreaElement ? a.parentElement : a;
+      if (visibilityTarget && isComputedHidden(visibilityTarget)) continue;
       // Skip shadow DOM elements — name resolution can't reliably cross shadow boundaries
       if (a.getRootNode() instanceof ShadowRoot) continue;
       const name = getAccessibleName(a);
