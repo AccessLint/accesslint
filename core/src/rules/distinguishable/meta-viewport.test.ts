@@ -79,4 +79,26 @@ describe(RULE_ID, () => {
       '<head><meta name="viewport" content="maximum-scale=2"></head>',
     );
   });
+
+  it("ignores a prefixed user-scalable directive", () => {
+    expectNoViolations(
+      metaViewport,
+      '<head><meta name="viewport" content="x-user-scalable=no"></head>',
+    );
+  });
+
+  it("ignores a prefixed maximum-scale directive", () => {
+    expectNoViolations(
+      metaViewport,
+      '<head><meta name="viewport" content="width=device-width, x-maximum-scale=1"></head>',
+    );
+  });
+
+  it("reports the real scaling restriction after an unrelated directive", () => {
+    expectViolations(
+      metaViewport,
+      '<head><meta name="viewport" content="x-user-scalable=yes,user-scalable=no"></head>',
+      { targets: ["head > meta"], messageMatches: /user-scalable=no/ },
+    );
+  });
 });

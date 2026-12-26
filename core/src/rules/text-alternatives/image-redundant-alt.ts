@@ -1,4 +1,5 @@
 import { defineElementRule } from "../define-rule";
+import { isHiddenForAria } from "../utils/aria";
 
 /**
  * Checks if alt text duplicates adjacent link or button text.
@@ -15,7 +16,6 @@ export const imageRedundantAlt = defineElementRule({
   guidance:
     "When an image is inside a link or button that also has text, make the alt text complementary rather than identical. If the image is purely decorative in that context, use alt='' to avoid repetition.",
   selector: "img[alt]",
-  skipAriaHidden: false,
   check(img) {
     const originalAlt = img.getAttribute("alt");
     const alt = originalAlt?.trim().toLowerCase();
@@ -25,6 +25,7 @@ export const imageRedundantAlt = defineElementRule({
     const parentInteractive = img.closest("a, button");
     if (!parentInteractive || parentInteractive.textContent?.trim().toLowerCase() !== alt) return;
 
+    if (isHiddenForAria(img)) return;
     const parentTag = parentInteractive.tagName.toLowerCase();
     const href = parentInteractive.getAttribute("href");
     return {

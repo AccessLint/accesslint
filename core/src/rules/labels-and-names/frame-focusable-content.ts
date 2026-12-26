@@ -1,5 +1,7 @@
 import type { Rule } from "../types";
 import { checkElements } from "../define-rule";
+import { isHiddenForAria } from "../utils/aria";
+import { isTabStop } from "../utils/tab-order";
 import { isHiddenFrame } from "./frame-helpers";
 
 // Natively focusable elements that aren't themselves excluded from tab order.
@@ -34,6 +36,15 @@ function getFrameDocument(frame: HTMLIFrameElement): Document | null {
   }
 }
 
+function hasTabStop(frame: HTMLIFrameElement): boolean {
+  const doc = getFrameDocument(frame);
+  if (!doc) return false;
+  for (const candidate of doc.querySelectorAll<HTMLElement>(FOCUSABLE_IN_FRAME)) {
+    if (isTabStop(candidate)) return true;
+  }
+  return false;
+}
+
 export const frameFocusableContent: Rule = {
   id: "labels-and-names/frame-focusable-content",
   category: "labels-and-names",
@@ -52,15 +63,14 @@ export const frameFocusableContent: Rule = {
     const hasOpenDialog = doc.querySelector("dialog[open]") !== null;
     return checkElements(doc, frameFocusableContent.id, {
       selector: "iframe",
+      skipAriaHidden: false,
       check(frame) {
-        if (isHiddenFrame(frame) || frame.hasAttribute("inert")) return;
+        if (!frame.hasAttribute("tabindex") || frame.tabIndex >= 0) return;
+        if (isHiddenFrame(frame) || isHiddenForAria(frame)) return;
         if (hasOpenDialog && !frame.closest("dialog[open]")) return;
 
-        const tabindex = frame.getAttribute("tabindex");
-        if (!tabindex || parseInt(tabindex, 10) >= 0) return;
-
         // Check for focusable content not itself removed from tab order
-        if (!getFrameDocument(frame)?.querySelector(FOCUSABLE_IN_FRAME)) return;
+        if (!hasTabStop(frame)) return;
 
         return {
           impact: "serious",

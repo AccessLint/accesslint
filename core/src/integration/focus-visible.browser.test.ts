@@ -26,6 +26,22 @@ async function tabToButton(button: HTMLButtonElement) {
 }
 
 describe(RULE_ID, () => {
+  it("checks the button reached by Tab and skips excluded controls with the same styles", async () => {
+    setContent(`
+      <span id="start" tabindex="-1">Actions</span>
+      <button disabled tabindex="0" style="outline:none">Delete</button>
+      <button tabindex="-1" style="outline:none">Back</button>
+      <button tabindex="-2" style="outline:none">Next</button>
+      <input type="hidden" tabindex="0" style="outline:none">
+      <fieldset disabled><button style="outline:none">Retry</button></fieldset>
+      <div inert><button style="outline:none">Copy</button></div>
+      <div style="visibility:hidden"><button style="outline:none">Cancel</button></div>
+      <button id="save" tabindex="0" style="outline:none">Save</button>
+    `);
+    await tabToButton(document.querySelector<HTMLButtonElement>("#save")!);
+    expectViolations(focusVisible, document, { targets: ["#save"] });
+  });
+
   it("reports a focus color change on a link with no painted border", async () => {
     setContent(`
       <style>a:focus-visible { border-color:red }</style>

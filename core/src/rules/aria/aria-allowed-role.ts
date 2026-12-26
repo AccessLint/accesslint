@@ -1,5 +1,5 @@
 import { defineElementRule } from "../define-rule";
-import { getImplicitRole } from "../utils/aria";
+import { getImplicitRole, isValidRole } from "../utils/aria";
 
 // Elements that cannot have any role override
 const NO_ROLE_ALLOWED = new Set([
@@ -318,8 +318,9 @@ export const ariaAllowedRole = defineElementRule({
     "Not all ARIA roles can be applied to all HTML elements. Many elements have implicit roles (e.g., <header> is implicitly banner, <nav> is navigation, <main> is main). Adding an explicit role that matches the implicit role is redundant. Adding a conflicting role breaks semantics. Either remove the role attribute or use a different element.",
   selector: "[role]",
   check(el) {
-    const role = el.getAttribute("role")?.trim().toLowerCase();
-    if (!role) return;
+    const roles = el.getAttribute("role")?.trim().toLowerCase();
+    if (!roles) return;
+    const role = roles.split(/\s+/).find(isValidRole) ?? roles;
 
     // Redundant roles (explicit role matches implicit) are valid per
     // ARIA-in-HTML spec — skip them.  E.g. <button role="button">,

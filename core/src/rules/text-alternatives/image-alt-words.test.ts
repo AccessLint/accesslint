@@ -38,6 +38,18 @@ describe(RULE_ID, () => {
   });
 
   // --- Should NOT flag ---
+  it("ignores a redundant prefix on an image hidden from assistive technology", () => {
+    expectNoViolations(imageAltWords, '<img aria-hidden="true" alt="Image of a dog">');
+  });
+
+  it("ignores a redundant prefix inside an aria-hidden container", () => {
+    expectNoViolations(imageAltWords, '<div aria-hidden="true"><img alt="Image of a dog"></div>');
+  });
+
+  it("ignores a redundant prefix on an image hidden by CSS visibility", () => {
+    expectNoViolations(imageAltWords, '<img style="visibility:hidden" alt="Image of a dog">');
+  });
+
   it("accepts the description after removing the prefix", () => {
     expectNoViolations(imageAltWords, '<img src="dog.jpg" alt="a dog playing fetch">');
   });

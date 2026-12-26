@@ -21,6 +21,24 @@ describe(RULE_ID, () => {
     );
   });
 
+  it("accepts fallback roles allowed on a button", () => {
+    expectNoViolations(
+      ariaAllowedRole,
+      '<button role="switch checkbox" aria-checked="true">On</button>',
+    );
+  });
+
+  it("skips unrecognized tokens before the button's implicit role", () => {
+    expectNoViolations(ariaAllowedRole, '<button role="unknown button">Save</button>');
+  });
+
+  it("reports the first recognized role even if a later fallback is allowed", () => {
+    expectViolations(ariaAllowedRole, '<button role="unknown heading button">Save</button>', {
+      targets: ["button"],
+      messageMatches: /Role "heading"/,
+    });
+  });
+
   it("ignores an unsupported heading role on a hidden button", () => {
     expectNoViolations(
       ariaAllowedRole,

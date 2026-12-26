@@ -24,6 +24,18 @@ describe(RULE_ID, () => {
     );
   });
 
+  it("reports only the tab stop when hidden buttons have different tabindex values", () => {
+    expectViolations(
+      ariaHiddenFocus,
+      `<div aria-hidden="true">
+        <button tabindex="-2">Previous</button>
+        <button tabindex="-1">Next</button>
+        <button tabindex="0" id="save">Save</button>
+      </div>`,
+      { targets: ["#save"] },
+    );
+  });
+
   it("ignores a disabled button", () => {
     expectNoViolations(
       ariaHiddenFocus,

@@ -5,6 +5,8 @@ import { region } from "../rules/landmarks/region";
 import { noDuplicateBanner } from "../rules/landmarks/no-duplicate-banner";
 import { bannerIsTopLevel } from "../rules/landmarks/banner-is-top-level";
 import { expectNoViolations, expectViolations } from "../test-helpers";
+import { imageAltWords } from "../rules/text-alternatives/image-alt-words";
+import { imageRedundantAlt } from "../rules/text-alternatives/image-redundant-alt";
 import { setContent } from "./vitest-browser-helpers";
 
 describe("keyboard-accessible/focus-order", () => {
@@ -128,5 +130,18 @@ describe("landmarks/banner-is-top-level", () => {
       <main><div class="popup"><div role="banner">Popup header</div></div></main>
     `);
     expectViolations(bannerIsTopLevel, document, { targets: ['[role="banner"]'] });
+  });
+});
+
+describe("image alternatives", () => {
+  it("reports only images exposed to assistive technology", () => {
+    setContent(`
+      <style>.collapsed { display:none }</style>
+      <button class="collapsed"><img alt="Photo of Ava">Photo of Ava</button>
+      <button inert><img alt="Photo of Ava">Photo of Ava</button>
+      <button><img id="avatar" alt="Photo of Ava">Photo of Ava</button>
+    `);
+    expectViolations(imageAltWords, document, { targets: ["#avatar"] });
+    expectViolations(imageRedundantAlt, document, { targets: ["#avatar"] });
   });
 });

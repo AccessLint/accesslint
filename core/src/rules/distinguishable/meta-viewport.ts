@@ -33,7 +33,7 @@ export const metaViewport: Rule = {
     const directives = content.toLowerCase();
     const context = `content: "${content}"`;
 
-    const userScalable = directives.match(/user-scalable\s*=\s*([^\s,;]+)/)?.[1];
+    const userScalable = directives.match(/(?:^|[\s,;])user-scalable\s*=\s*([^\s,;]+)/)?.[1];
     if (userScalable && disablesScaling(userScalable)) {
       violations.push(
         createViolation(metaViewport.id, viewport, {
@@ -49,7 +49,7 @@ export const metaViewport: Rule = {
     }
 
     // Check for maximum-scale < 2 (including "yes" which browsers treat as 1)
-    const maximumScale = directives.match(/maximum-scale\s*=\s*([\d.]+|yes)/)?.[1];
+    const maximumScale = directives.match(/(?:^|[\s,;])maximum-scale\s*=\s*([\d.]+|yes)/)?.[1];
     const maxScale = maximumScale === "yes" ? 1 : parseFloat(maximumScale ?? "");
     if (maxScale < 2) {
       violations.push(

@@ -47,7 +47,7 @@ export function hasAriaOrNativeLabel(input: Element): boolean {
   if (input.getAttribute("aria-label")?.trim() || getLabelledByText(input)) return true;
 
   // Check for associated <label>
-  return Boolean(findAssociatedLabel(input)?.textContent?.trim());
+  return Boolean(getAssociatedLabelText(input));
 }
 
 /**
@@ -55,9 +55,12 @@ export function hasAriaOrNativeLabel(input: Element): boolean {
  * Returns empty string if no label is found or label text is empty.
  */
 export function getAssociatedLabelText(el: Element): string {
-  const label = findExplicitLabel(el);
-  const text = label ? getAccessibleTextContent(label).trim() : "";
+  const label = findAssociatedLabel(el);
+  if (!label) return "";
+  const text = getAccessibleTextContent(label).trim();
   if (text) return text;
+
   const parentLabel = el.closest("label");
-  return parentLabel ? getAccessibleTextContent(parentLabel).trim() : "";
+  if (!parentLabel || parentLabel === label) return "";
+  return getAccessibleTextContent(parentLabel).trim();
 }

@@ -20,6 +20,28 @@ describe(RULE_ID, () => {
     );
   });
 
+  it("accepts an image's alt text in an associated label", () => {
+    expectNoViolations(
+      labelTitleOnly,
+      '<label for="search"><img alt="Search"></label><input id="search" title="Find a book">',
+    );
+  });
+
+  it("accepts an image's alt text in a wrapping label", () => {
+    expectNoViolations(
+      labelTitleOnly,
+      '<label><img alt="Search"><input title="Find a book"></label>',
+    );
+  });
+
+  it("reports a title-only input when its label contains only a decorative image", () => {
+    expectViolations(
+      labelTitleOnly,
+      '<label for="search"><img alt=""></label><input id="search" title="Find a book">',
+      { targets: ["#search"] },
+    );
+  });
+
   it("reports a title-only input when its associated label contains only whitespace", () => {
     expectViolations(
       labelTitleOnly,

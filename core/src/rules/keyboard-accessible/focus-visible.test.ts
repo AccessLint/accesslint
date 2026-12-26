@@ -17,6 +17,32 @@ describe(RULE_ID, () => {
     expectNoViolations(focusVisible, "<button>Save</button>");
   });
 
+  it("ignores a disabled button even when it has tabindex=0", () => {
+    expectNoViolations(
+      focusVisible,
+      '<button disabled tabindex="0" style="outline:none">Save</button>',
+    );
+  });
+
+  it("keeps the first legend's button in the tab order inside a disabled fieldset", () => {
+    expectViolations(
+      focusVisible,
+      `<fieldset disabled>
+        <legend><button id="edit" style="outline:none">Edit</button></legend>
+        <button style="outline:none">Save</button>
+      </fieldset>`,
+      { targets: ["#edit"] },
+    );
+  });
+
+  it("checks a button that remains in the tab order with aria-disabled", () => {
+    expectViolations(
+      focusVisible,
+      '<button aria-disabled="true" tabindex="0" style="outline:none">Save</button>',
+      { targets: ["button"] },
+    );
+  });
+
   it("reports a removed outline when the border is also removed", () => {
     expectViolations(focusVisible, '<button style="outline:none; border:none">Save</button>', {
       targets: ["button"],

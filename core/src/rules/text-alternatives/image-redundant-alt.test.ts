@@ -14,6 +14,27 @@ describe(RULE_ID, () => {
     expect(violation.fix?.type).toBe("suggest");
   });
 
+  it("ignores repeated text on an image hidden from assistive technology", () => {
+    expectNoViolations(
+      imageRedundantAlt,
+      '<a href="/report">Report<img aria-hidden="true" alt="Report"></a>',
+    );
+  });
+
+  it("ignores repeated text inside an aria-hidden container", () => {
+    expectNoViolations(
+      imageRedundantAlt,
+      '<button>Save<span aria-hidden="true"><img alt="Save"></span></button>',
+    );
+  });
+
+  it("ignores repeated text on an image hidden by CSS visibility", () => {
+    expectNoViolations(
+      imageRedundantAlt,
+      '<button>Save<img style="visibility:hidden" alt="Save"></button>',
+    );
+  });
+
   it("accepts alt text that adds information to the link", () => {
     expectNoViolations(
       imageRedundantAlt,

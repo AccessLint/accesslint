@@ -29,6 +29,19 @@ describe("navigable/bypass", () => {
     });
   });
 
+  it("accepts a working skip link after an unrelated broken fragment link", () => {
+    expectNoViolations(
+      bypass,
+      '<a href="#missing">Info</a><a href="#routes">Skip to content</a><p id="routes">Routes</p>',
+    );
+  });
+
+  it("reports the page when none of its fragment links resolve", () => {
+    expectViolations(bypass, '<a href="#">Top</a><a href="#missing">Skip to content</a>', {
+      targets: ["html"],
+    });
+  });
+
   it("accepts a working skip link without landmarks or headings", () => {
     expectNoViolations(
       bypass,

@@ -1,36 +1,8 @@
 import type { Rule } from "../types";
 import { createViolation } from "../define-rule";
 import { getHtmlSnippet } from "../utils/selector";
-import { FOCUSABLE_SELECTOR, isInert } from "../utils/aria";
-
-/**
- * Check if an element is actually visible and reachable in the current state.
- * Elements in closed modals/menus often have aria-hidden on the container
- * but are also hidden via display:none or visibility:hidden. These are not
- * truly focusable and should not be flagged.
- */
-function isActuallyVisible(el: HTMLElement): boolean {
-  let current: HTMLElement | null = el;
-  const doc = el.ownerDocument;
-  const view = doc.defaultView;
-  if (view && el.checkVisibility && el.localName !== "area") {
-    return el.checkVisibility({ visibilityProperty: true });
-  }
-  while (current && current !== doc.body) {
-    // Check inline styles first (fast path)
-    if (current.style.display === "none") return false;
-    if (current.style.visibility === "hidden") return false;
-    // Check computed styles if view is available
-    if (view) {
-      const computed = view.getComputedStyle(current);
-      if (current === el && computed.display === "contents") return false;
-      if (computed.display === "none") return false;
-      if (computed.visibility === "hidden") return false;
-    }
-    current = current.parentElement;
-  }
-  return true;
-}
+import { FOCUSABLE_SELECTOR } from "../utils/aria";
+import { isTabStop } from "../utils/tab-order";
 
 /**
  * Detect focus sentinel pattern: an off-screen element whose focus is
@@ -80,28 +52,13 @@ function hiddenCandidates(doc: Document): Set<Element> {
   return candidates;
 }
 
-// Check if element is actually focusable (not disabled, not hidden)
-function isReachable(el: HTMLElement): boolean {
-  // Skip elements with tabindex="-1" as they're not in tab order
-  if (el.getAttribute("tabindex") === "-1") return false;
-
-  // Skip disabled elements
-  if ("disabled" in el && el.disabled) return false;
-
-  // Skip hidden inputs
-  if (el instanceof HTMLInputElement && el.type === "hidden") return false;
-
-  // Skip elements that are not actually visible/reachable — common
-  // pattern: modals/menus closed with aria-hidden that also hide
-  // content via display:none or visibility:hidden.
-  if (!isActuallyVisible(el) || isInert(el)) return false;
-
+function redirectsFocus(el: HTMLElement): boolean {
   // Focus sentinel pattern: skip elements positioned off-screen
   // (e.g. position:absolute; top:-999em) or with onfocus handlers
   // that redirect focus. These are used in modal dialog patterns
   // to wrap keyboard focus and are not real focus traps.
   const onfocus = el.getAttribute("onfocus") || "";
-  return !/\.focus\s*\(/.test(onfocus) && !isFocusSentinel(el);
+  return /\.focus\s*\(/.test(onfocus) || isFocusSentinel(el);
 }
 
 // Determine why this element is focusable
@@ -131,7 +88,7 @@ export const ariaHiddenFocus: Rule = {
   run(doc) {
     const violations = [];
     for (const el of hiddenCandidates(doc)) {
-      if (!(el instanceof HTMLElement) || !isReachable(el)) continue;
+      if (!(el instanceof HTMLElement) || !isTabStop(el) || redirectsFocus(el)) continue;
 
       // Find the aria-hidden ancestor
       const hidden = el.closest(HIDDEN_SELECTOR);

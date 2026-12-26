@@ -110,4 +110,20 @@ describe("distinguishable/letter-spacing", () => {
     expect(getComputedStyle(document.querySelector("p")!).letterSpacing).toBe("3px");
     expectNoViolations(letterSpacing, document);
   });
+
+  it("distinguishes an unused custom property from applied letter spacing", () => {
+    setContent(`
+      <style>p { font-size:16px }</style>
+      <p style="--letter-spacing: 0.05em !important">Read more</p>
+    `);
+    const paragraph = document.querySelector("p")!;
+    expect(getComputedStyle(paragraph).letterSpacing).toBe("normal");
+    expectNoViolations(letterSpacing, document);
+    expect(letterSpacing.applicable?.(document)).toBe(false);
+
+    paragraph.style.setProperty("letter-spacing", "0.05em", "important");
+    expect(getComputedStyle(paragraph).letterSpacing).toBe("0.8px");
+    expectViolations(letterSpacing, document, { targets: ["p"] });
+    expect(letterSpacing.applicable?.(document)).toBe(true);
+  });
 });

@@ -1,4 +1,5 @@
 import { defineElementRule } from "../define-rule";
+import { isHiddenForAria } from "../utils/aria";
 
 /**
  * Matches alt text that starts with a self-referential word used as a prefix.
@@ -31,13 +32,12 @@ export const imageAltWords = defineElementRule({
   guidance:
     "Screen readers already announce 'image' or 'graphic' before reading alt text, so phrases like 'image of', 'photo of', or 'picture of' are redundant. Remove these words and describe what the image shows. For example, change 'image of a dog' to 'golden retriever playing fetch'.",
   selector: "img[alt]",
-  skipAriaHidden: false,
   check(img) {
     const alt = img.getAttribute("alt")?.trim();
     if (!alt) return;
 
     const match = alt.match(REDUNDANT_PREFIX_RE);
-    if (!match) return;
+    if (!match || isHiddenForAria(img)) return;
 
     const word = match[1].toLowerCase();
     return {
