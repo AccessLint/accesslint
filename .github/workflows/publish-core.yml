@@ -65,7 +65,7 @@ jobs:
             entry="$(awk -v title="## $title (Prerelease)" '
               /^## / { active = ($0 == title); next }
               active { print }
-            ' CHANGELOG.md)"
+            ' core/CHANGELOG.md)"
             NOTES="${entry:-$NOTES}"
           fi
           if [ -n "$NOTES" ]; then
