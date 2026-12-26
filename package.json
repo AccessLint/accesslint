@@ -7,13 +7,11 @@
     "cli",
     "chrome",
     "bench",
-    "codemod",
     "heal-diff",
     "jest",
     "matchers-internal",
     "mcp",
     "playwright",
-    "report",
     "source",
     "storybook-addon",
     "vitest"

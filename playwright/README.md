@@ -121,16 +121,9 @@ npx playwright test -u
 ACCESSLINT_UPDATE=1 npx playwright test
 ```
 
-### Trend reports
+### Snapshot history
 
-Every create / ratchet-down / force-update / healed event appends a record to `accessibility-snapshots/.history.ndjson`. Generate a trend report from that history with [`@accesslint/report`](../report):
-
-```sh
-npx @accesslint/report --format md > a11y-report.md
-npx @accesslint/report --format html --out a11y-report.html
-```
-
-The report shows a stacked chart of total violations per snapshot over time and a per-rule movement table with WCAG metadata joined from `@accesslint/core`. The sidecar file is append-only and safe to commit.
+When you create, ratchet down, force-update, or heal a baseline, the matcher appends a record to `accessibility-snapshots/.history.ndjson`. You can commit this file alongside the baseline JSON files.
 
 ### Standalone function
 

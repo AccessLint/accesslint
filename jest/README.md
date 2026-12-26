@@ -170,16 +170,9 @@ Violation identity starts at `ruleId + selector` and falls back through a tiered
 
 When a non-exact tier matches the baseline's selector auto-heals to the current one, the snapshot is rewritten, and a `"healed"` event is logged to `.history.ndjson`. The test still passes. When no tier matches but weaker signals overlap, the failure message attaches a `likely moved from:` hint so you can tell "same issue, different selector" from "genuinely new issue" at a glance.
 
-### Trend reports
+### Snapshot history
 
-Every create / ratchet-down / force-update event appends a record to `accessibility-snapshots/.history.ndjson` alongside the baseline JSON files. Generate a trend report from that history with [`@accesslint/report`](../report):
-
-```sh
-npx @accesslint/report --format md > a11y-report.md
-npx @accesslint/report --format html --out a11y-report.html
-```
-
-The report shows a stacked chart of total violations per snapshot over time, plus a per-rule movement table that joins in WCAG metadata from `@accesslint/core`. The sidecar file is append-only and safe to commit; merge conflicts on it resolve trivially by concatenating both sides.
+When you create, ratchet down, force-update, or heal a baseline, the matcher appends a record to `accessibility-snapshots/.history.ndjson`. You can commit this file alongside the baseline JSON files.
 
 ## Migrating from `jest-axe`
 
