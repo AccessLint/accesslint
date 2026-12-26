@@ -36,4 +36,27 @@ describe(RULE_ID, () => {
   it("accepts a named native dialog", () => {
     expectNoViolations(ariaDialogName, '<dialog open aria-label="Settings"></dialog>');
   });
+
+  it("reports dialogs with only body text or a broken heading reference", () => {
+    expectViolations(
+      ariaDialogName,
+      `<div id="country" role="dialog">Choose your country</div>
+       <div id="newsletter" role="dialog" aria-labelledby="#heading">
+         <h2 id="heading">Newsletter</h2>
+       </div>
+       <div id="warning" role="alertdialog"><button>Continue</button></div>
+       <dialog open><h2>Settings</h2></dialog>`,
+      { targets: ["#country", "#newsletter", "#warning", "dialog"] },
+    );
+  });
+
+  it("accepts a referenced heading or title and skips hidden dialogs", () => {
+    expectNoViolations(
+      ariaDialogName,
+      `<div role="dialog" aria-labelledby="heading"><h2 id="heading">Newsletter</h2></div>
+       <dialog open title="Settings">Choose your preferences</dialog>
+       <div role="alertdialog" hidden>Continue?</div>
+       <div role="dialog" style="visibility:hidden">Enter a code</div>`,
+    );
+  });
 });

@@ -1,5 +1,5 @@
 import { getCachedComputedStyle } from "./color";
-import { getWindow } from "./dom";
+import { composedChildren, getWindow } from "./dom";
 
 // ---------------------------------------------------------------------------
 // Focusable element selector
@@ -196,9 +196,11 @@ export function getLabelledByText(el: Element): string {
   const ids = el.getAttribute("aria-labelledby")?.trim();
   if (!ids) return "";
 
+  const root = el.getRootNode();
+  const scope = root instanceof ShadowRoot ? root : el.ownerDocument;
   const names: string[] = [];
   for (const id of ids.split(/\s+/)) {
-    const ref = el.ownerDocument.getElementById(id);
+    const ref = scope.getElementById(id);
     if (!ref) continue;
     const name =
       ref.getAttribute("aria-label")?.trim() ||
@@ -211,6 +213,9 @@ export function getLabelledByText(el: Element): string {
 }
 
 function _computeAccessibleName(el: Element): string {
+  const role = getComputedRole(el);
+  if (role === "dialog" || role === "alertdialog") return getExplicitAccessibleName(el);
+
   // aria-labelledby
   const labelledBy = getLabelledByText(el);
   if (labelledBy) return labelledBy;
@@ -251,7 +256,6 @@ function _computeAccessibleName(el: Element): string {
   // title
   const title = el.getAttribute("title")?.trim() ?? "";
   const tagName = el.tagName.toLowerCase();
-  const role = getComputedRole(el);
   if (role === "img") {
     const svgTitle =
       tagName === "svg" ? el.querySelector(":scope > title")?.textContent?.trim() : "";
@@ -487,11 +491,12 @@ export function getAccessibleTextContent(el: Element): string {
 
 function collectAccessibleText(el: Element, reference?: { includeHidden: boolean }): string {
   let text = "";
-  for (const node of el.childNodes) {
+  for (const node of composedChildren(el)) {
     if (node.nodeType === 3 /* TEXT_NODE */) {
       text += node.textContent ?? "";
     } else if (node.nodeType === 1 /* ELEMENT_NODE */) {
       const child = node as Element;
+      if (child.localName === "noscript") continue;
       if (reference?.includeHidden || !isRemovedFromA11yTree(child)) {
         const tagName = child.tagName?.toLowerCase();
         const labelledBy = reference ? "" : getLabelledByText(child);
