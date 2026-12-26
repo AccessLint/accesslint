@@ -268,8 +268,10 @@ export const en: LocaleMap = {
   "keyboard-accessible/scrollable-region": {
     description: "Scrollable regions must be keyboard accessible.",
     guidance:
-      "Content that scrolls must be accessible to keyboard users. If a region has overflow:scroll or overflow:auto and contains scrollable content, it needs either tabindex='0' to be focusable, or it must contain focusable elements. Without this, keyboard users cannot scroll the content.",
+      "Some browsers include scrollable regions in the tab order automatically. Use Tab and the arrow keys to check access. If the keyboard cannot reach the content, add tabindex='0' to the region or provide a reachable control inside it.",
     messages: {
+      "Verify that Tab reaches this region and the arrow keys scroll its content.":
+        "Verify that Tab reaches this region and the arrow keys scroll its content.",
       "Scrollable region is not keyboard accessible. Add tabindex='0' or include focusable elements.":
         "Scrollable region is not keyboard accessible. Add tabindex='0' or include focusable elements.",
     },

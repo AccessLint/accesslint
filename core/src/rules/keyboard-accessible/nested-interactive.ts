@@ -56,6 +56,12 @@ const COMPOSITE_OWNED_ROLES: Record<string, Set<string>> = {
   treegrid: new Set(["gridcell", "row", "columnheader", "rowheader", "treeitem"]),
 };
 
+export function isInteractiveRole(role: string): boolean {
+  return (
+    INTERACTIVE_ROLES.has(role) || Object.prototype.hasOwnProperty.call(COMPOSITE_OWNED_ROLES, role)
+  );
+}
+
 /** True when child's explicit role is expected inside parent's composite widget role. */
 function isAllowedNesting(parent: Element, child: Element): boolean {
   const parentRole = parent.getAttribute("role")?.toLowerCase();
