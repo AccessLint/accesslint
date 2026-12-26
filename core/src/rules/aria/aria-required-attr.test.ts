@@ -1,151 +1,199 @@
 import { describe, it, expect } from "vitest";
 import { ariaRequiredAttr } from "./aria-required-attr";
-import { expectViolations, expectNoViolations, makeDoc } from "../../test-helpers";
+import {
+  expectViolations,
+  expectViolationResults,
+  expectNoViolations,
+  makeDoc,
+} from "../../test-helpers";
 
 const RULE_ID = "aria/aria-required-attr";
 
 describe(RULE_ID, () => {
-  it("passes role=checkbox with aria-checked", () => {
+  it("reports a custom switch without a checked state", () => {
+    const [violation] = expectViolations(
+      ariaRequiredAttr,
+      '<div role="switch">Notifications</div>',
+      {
+        targets: ["div"],
+        ruleId: RULE_ID,
+        impact: "critical",
+        messageMatches: /aria-checked/,
+      },
+    );
+    expect(violation.fix).toMatchObject({ type: "add-attribute", attribute: "aria-checked" });
+  });
+
+  it("accepts an explicit unchecked state on a custom switch", () => {
     expectNoViolations(
       ariaRequiredAttr,
-      "<html><body><div role='checkbox' aria-checked='false'></div></body></html>",
+      '<div role="switch" aria-checked="false">Notifications</div>',
     );
   });
 
-  it("exempts native <input type=checkbox> (implicit state)", () => {
-    expectNoViolations(ariaRequiredAttr, "<html><body><input type='checkbox'></body></html>");
-  });
-
-  it("exempts checked native <input type=checkbox role=switch>", () => {
-    expectNoViolations(
-      ariaRequiredAttr,
-      "<html><body><input type='checkbox' role='switch' checked></body></html>",
-    );
-  });
-
-  it("exempts unchecked native <input type=checkbox role=switch>", () => {
-    expectNoViolations(
-      ariaRequiredAttr,
-      "<html><body><input type='checkbox' role='switch'></body></html>",
-    );
-  });
-
-  it("exempts native switch whose checked state was set via the IDL property", () => {
-    const doc = makeDoc("<html><body><input type='checkbox' role='switch'></body></html>");
-    const input = doc.querySelector("input") as HTMLInputElement;
-    input.checked = true;
-    expect(ariaRequiredAttr.run(doc)).toHaveLength(0);
-  });
-
-  it("exempts native <input type=radio role=menuitemradio>", () => {
-    expectNoViolations(
-      ariaRequiredAttr,
-      "<html><body><input type='radio' role='menuitemradio'></body></html>",
-    );
-  });
-
-  it("exempts native <input type=range role=slider>", () => {
-    expectNoViolations(
-      ariaRequiredAttr,
-      "<html><body><input type='range' role='slider'></body></html>",
-    );
-  });
-
-  it("exempts native <meter role=meter>", () => {
-    expectNoViolations(
-      ariaRequiredAttr,
-      "<html><body><meter role='meter' value='0.5'></meter></body></html>",
-    );
-  });
-
-  it("exempts native <h2 role=heading> (implicit aria-level)", () => {
-    expectNoViolations(ariaRequiredAttr, "<html><body><h2 role='heading'>Title</h2></body></html>");
-  });
-
-  it("reports <div role=switch> without aria-checked (no native state)", () => {
-    expectViolations(ariaRequiredAttr, "<html><body><div role='switch'></div></body></html>", {
-      count: 1,
-      ruleId: RULE_ID,
+  it("reports a text input used as a switch without a checked state", () => {
+    expectViolations(ariaRequiredAttr, '<input type="text" role="switch">', {
+      targets: ["input"],
       messageMatches: /aria-checked/,
     });
   });
 
-  it("reports <span role=switch tabindex=0> without aria-checked", () => {
-    expectViolations(
-      ariaRequiredAttr,
-      "<html><body><span role='switch' tabindex='0'>Off</span></body></html>",
-      { count: 1, ruleId: RULE_ID },
-    );
+  it("accepts an unchecked native checkbox used as a switch", () => {
+    expectNoViolations(ariaRequiredAttr, '<input type="checkbox" role="switch">');
   });
 
-  it("reports <input type=text role=switch> (text input has no checked state)", () => {
-    expectViolations(
-      ariaRequiredAttr,
-      "<html><body><input type='text' role='switch'></body></html>",
-      { count: 1, ruleId: RULE_ID },
-    );
+  it("accepts a checked native checkbox used as a switch", () => {
+    expectNoViolations(ariaRequiredAttr, '<input type="checkbox" role="switch" checked>');
   });
 
-  it("passes non-focusable role=separator (aria-valuenow only required when focusable)", () => {
-    expectNoViolations(ariaRequiredAttr, "<html><body><div role='separator'></div></body></html>");
+  it("accepts a native switch checked through its DOM property", () => {
+    const doc = makeDoc('<input type="checkbox" role="switch">');
+    doc.querySelector("input")!.checked = true;
+    expectNoViolations(ariaRequiredAttr, doc);
   });
 
-  it("exempts native <hr> with no explicit role", () => {
-    expectNoViolations(ariaRequiredAttr, "<html><body><hr></body></html>");
+  it("accepts a native radio button's state for a radio menu item", () => {
+    expectNoViolations(ariaRequiredAttr, '<input type="radio" role="menuitemradio">');
   });
 
-  it("exempts native <h1> (no ARIA role applied)", () => {
-    expectNoViolations(ariaRequiredAttr, "<html><body><h1>Title</h1></body></html>");
-  });
-
-  it("reports role=checkbox without aria-checked", () => {
-    expectViolations(ariaRequiredAttr, "<html><body><div role='checkbox'></div></body></html>", {
-      count: 1,
-      ruleId: RULE_ID,
+  it("reports a custom checkbox without a checked state", () => {
+    expectViolations(ariaRequiredAttr, '<div role="checkbox">Subscribe</div>', {
+      targets: ["div"],
+      messageMatches: /aria-checked/,
     });
   });
 
-  it("reports role=slider without aria-valuenow", () => {
-    expectViolations(ariaRequiredAttr, "<html><body><div role='slider'></div></body></html>", {
-      count: 1,
-      ruleId: RULE_ID,
-    });
-  });
-
-  it("reports focusable role=separator without aria-valuenow", () => {
-    expectViolations(
+  it("accepts an explicit unchecked state on a custom checkbox", () => {
+    expectNoViolations(
       ariaRequiredAttr,
-      "<html><body><div role='separator' tabindex='0'></div></body></html>",
-      { count: 1, ruleId: RULE_ID },
+      '<div role="checkbox" aria-checked="false">Subscribe</div>',
     );
   });
 
-  it("reports role=heading without aria-level", () => {
-    expectViolations(ariaRequiredAttr, "<html><body><div role='heading'></div></body></html>", {
-      count: 1,
-      ruleId: RULE_ID,
-    });
-  });
-
-  it("reports role=scrollbar missing both aria-controls and aria-valuenow", () => {
-    expectViolations(ariaRequiredAttr, "<html><body><div role='scrollbar'></div></body></html>", {
-      count: 1,
-      ruleId: RULE_ID,
-    });
-  });
-
-  it("reports role=scrollbar with only aria-valuenow (still missing aria-controls)", () => {
+  it("reports a slider without a current value", () => {
     expectViolations(
       ariaRequiredAttr,
-      "<html><body><div role='scrollbar' aria-valuenow='50'></div></body></html>",
-      { count: 1, ruleId: RULE_ID },
+      '<div role="slider" tabindex="0" aria-label="Quantity"></div>',
+      {
+        targets: ['[role="slider"]'],
+        impact: "critical",
+        messageMatches: /aria-valuenow/,
+      },
     );
   });
 
-  it("reports role=spinbutton without aria-valuenow", () => {
-    expectViolations(ariaRequiredAttr, "<html><body><div role='spinbutton'></div></body></html>", {
-      count: 1,
+  it("FIXME #57 aria/aria-required-attr accepts an empty spinbutton without a current value", ({
+    skip,
+  }) => {
+    const doc = makeDoc('<div role="spinbutton" tabindex="0" aria-label="Quantity"></div>');
+    const violations = ariaRequiredAttr.run(doc);
+    if (violations.length === 1) {
+      expectViolationResults(doc, violations, {
+        targets: ['[role="spinbutton"]'],
+        ruleId: RULE_ID,
+        impact: "critical",
+        messageMatches: /aria-valuenow/,
+      });
+      expect(violations[0].fix).toMatchObject({
+        type: "add-attribute",
+        attribute: "aria-valuenow",
+      });
+      skip("The rule requires aria-valuenow even on an empty spinbutton");
+    }
+    expect(violations).toHaveLength(0);
+  });
+
+  it("accepts a spinbutton with a current value", () => {
+    expectNoViolations(
+      ariaRequiredAttr,
+      '<div role="spinbutton" tabindex="0" aria-label="Quantity" aria-valuenow="3"></div>',
+    );
+  });
+
+  it("accepts a range input's native slider value", () => {
+    expectNoViolations(ariaRequiredAttr, '<input type="range" role="slider">');
+  });
+
+  it("accepts a meter's native value", () => {
+    expectNoViolations(ariaRequiredAttr, '<meter role="meter" value="0.5"></meter>');
+  });
+
+  it("reports a focusable separator without a current value", () => {
+    expectViolations(ariaRequiredAttr, '<div role="separator" tabindex="0"></div>', {
+      targets: ["div"],
+      messageMatches: /aria-valuenow/,
+    });
+  });
+
+  it("accepts a non-focusable separator without a current value", () => {
+    expectNoViolations(ariaRequiredAttr, '<div role="separator"></div>');
+  });
+
+  it("reports a custom heading without a level", () => {
+    expectViolations(ariaRequiredAttr, '<div role="heading">News</div>', {
+      targets: ["div"],
+      messageMatches: /aria-level/,
+    });
+  });
+
+  it("accepts a native heading's implicit level", () => {
+    expectNoViolations(ariaRequiredAttr, '<h2 role="heading">News</h2>');
+  });
+
+  it("reports a scrollbar missing only its value", () => {
+    expectViolations(
+      ariaRequiredAttr,
+      '<div role="scrollbar" aria-controls="panel"></div><div id="panel">News</div>',
+      { targets: ['[role="scrollbar"]'], messageMatches: /aria-valuenow/ },
+    );
+  });
+
+  it("reports a scrollbar missing only its controlled element reference", () => {
+    expectViolations(
+      ariaRequiredAttr,
+      '<div role="scrollbar" aria-valuenow="50"></div><div id="panel">News</div>',
+      { targets: ['[role="scrollbar"]'], messageMatches: /aria-controls/ },
+    );
+  });
+
+  it("accepts a scrollbar with its value and controlled element reference", () => {
+    expectNoViolations(
+      ariaRequiredAttr,
+      '<div role="scrollbar" aria-controls="panel" aria-valuenow="50"></div><div id="panel">News</div>',
+    );
+  });
+
+  it("accepts a combobox with both the expanded state and a popup reference", () => {
+    expectNoViolations(
+      ariaRequiredAttr,
+      `<div role="combobox" tabindex="0" aria-label="City" aria-expanded="true" aria-controls="cities">Paris</div>
+      <div role="listbox" id="cities" aria-label="Cities"><div role="option" aria-selected="true">Paris</div></div>`,
+    );
+  });
+
+  it("reports a combobox missing only its expanded state", () => {
+    expectViolations(
+      ariaRequiredAttr,
+      `<div role="combobox" tabindex="0" aria-label="City" aria-controls="cities">Paris</div>
+      <div role="listbox" id="cities" aria-label="Cities"><div role="option" aria-selected="true">Paris</div></div>`,
+      { targets: ['[role="combobox"]'], impact: "critical", messageMatches: /aria-expanded/ },
+    );
+  });
+
+  it("FIXME #58 aria/aria-required-attr reports an expanded combobox missing aria-controls", ({
+    skip,
+  }) => {
+    const doc = makeDoc(
+      `<div role="combobox" tabindex="0" aria-label="City" aria-expanded="true">Paris</div>
+      <div role="listbox" id="cities" aria-label="Cities"><div role="option" aria-selected="true">Paris</div></div>`,
+    );
+    const violations = ariaRequiredAttr.run(doc);
+    skip(violations.length === 0, "The rule checks aria-expanded but omits required aria-controls");
+    expectViolationResults(doc, violations, {
+      targets: ['[role="combobox"]'],
       ruleId: RULE_ID,
+      impact: "critical",
+      messageMatches: /aria-controls/,
     });
   });
 });

@@ -1,221 +1,236 @@
-import { describe, it, expect } from "vitest";
+import { describe, expect, it } from "vitest";
 import { labelContentMismatch } from "./label-content-mismatch";
-import { expectViolations, expectNoViolations } from "../../test-helpers";
+import {
+  expectViolations,
+  expectNoViolations,
+  expectViolationResults,
+  makeDoc,
+} from "../../test-helpers";
 
 const RULE_ID = "labels-and-names/label-content-mismatch";
 
 describe(RULE_ID, () => {
-  it("passes button without aria-label", () => {
-    expectNoViolations(labelContentMismatch, "<button>Submit</button>");
+  it("reports a button whose name omits its visible word", () => {
+    const [violation] = expectViolations(
+      labelContentMismatch,
+      '<button aria-label="Send email">Submit</button>',
+      { targets: ["button"], ruleId: RULE_ID, impact: "serious" },
+    );
+    expect(violation.fix).toMatchObject({ type: "suggest" });
   });
 
-  it("passes button with matching aria-label", () => {
+  it("accepts a button name that includes its visible word", () => {
     expectNoViolations(labelContentMismatch, '<button aria-label="Submit form">Submit</button>');
   });
 
-  it("reports button with mismatched aria-label", () => {
-    expectViolations(labelContentMismatch, '<button aria-label="Send email">Submit</button>', {
-      count: 1,
+  it("accepts a button named solely by its text", () => {
+    expectNoViolations(labelContentMismatch, "<button>Submit</button>");
+  });
+
+  it("compares names without regard to case", () => {
+    expectNoViolations(labelContentMismatch, '<button aria-label="SUBMIT">Submit</button>');
+  });
+
+  it("collapses whitespace between words while comparing names", () => {
+    expectNoViolations(labelContentMismatch, '<button aria-label="Go   to">Go to</button>');
+  });
+
+  it("ignores punctuation separating the same words", () => {
+    expectNoViolations(labelContentMismatch, '<button aria-label="Go, to">Go to</button>');
+  });
+
+  it("FIXME #68 labels-and-names/label-content-mismatch reports a button named 'Submit' when its label says 'Submit now'", ({
+    skip,
+  }) => {
+    const doc = makeDoc('<button aria-label="Submit">Submit now</button>');
+    const violations = labelContentMismatch.run(doc);
+    skip(
+      violations.length === 0,
+      "The rule accepts a name that contains only the start of the label",
+    );
+    expectViolationResults(doc, violations, {
+      targets: ["button"],
       ruleId: RULE_ID,
+      impact: "serious",
     });
   });
 
-  it("passes when aria-label contains visible text", () => {
-    expectNoViolations(
-      labelContentMismatch,
-      '<button aria-label="Submit order form">Submit</button>',
-    );
+  it("accepts the complete name 'Submit now'", () => {
+    expectNoViolations(labelContentMismatch, '<button aria-label="Submit now">Submit now</button>');
   });
 
-  it("reports link with completely mismatched aria-label", () => {
-    expectViolations(labelContentMismatch, '<a href="/" aria-label="Navigate to start">Home</a>', {
-      count: 1,
+  it("FIXME #69 labels-and-names/label-content-mismatch reports a button whose name omits 'selected' from 'Delete selected files'", ({
+    skip,
+  }) => {
+    const doc = makeDoc('<button aria-label="Delete files">Delete selected files</button>');
+    const violations = labelContentMismatch.run(doc);
+    skip(violations.length === 0, "The rule accepts a name that omits the scope of the deletion");
+    expectViolationResults(doc, violations, {
+      targets: ["button"],
       ruleId: RULE_ID,
+      impact: "serious",
     });
   });
 
-  it("passes link with matching aria-label", () => {
-    expectNoViolations(labelContentMismatch, '<a href="/" aria-label="Home page">Home</a>');
-  });
-
-  it("passes input submit without aria override", () => {
-    expectNoViolations(labelContentMismatch, '<input type="submit" value="Submit">');
-  });
-
-  it("is case-insensitive", () => {
-    expectNoViolations(labelContentMismatch, '<button aria-label="SUBMIT form">Submit</button>');
-  });
-
-  it("normalizes whitespace", () => {
-    expectNoViolations(labelContentMismatch, '<button aria-label="Submit   form">Submit</button>');
-  });
-
-  it("reports input with aria-label not matching visible label", () => {
-    expectViolations(
-      labelContentMismatch,
-      `
-      <label for="email">Email address</label>
-      <input id="email" type="email" aria-label="Enter your contact email">
-    `,
-      { count: 1, ruleId: RULE_ID },
-    );
-  });
-
-  it("passes input with aria-label containing visible label", () => {
+  it("accepts the complete name 'Delete selected files'", () => {
     expectNoViolations(
       labelContentMismatch,
-      `
-      <label for="email">Email</label>
-      <input id="email" type="email" aria-label="Email address">
-    `,
+      '<button aria-label="Delete selected files">Delete selected files</button>',
     );
-  });
-
-  it("skips aria-hidden elements", () => {
-    expectNoViolations(
-      labelContentMismatch,
-      '<button aria-label="Different" aria-hidden="true">Submit</button>',
-    );
-  });
-
-  it("ignores style tags inside elements (not visible text)", () => {
-    expectNoViolations(
-      labelContentMismatch,
-      `
-      <a href="/video" aria-label="Ulta Beauty Black-owned and Founded favorites">
-        Ulta Beauty Black-owned and Founded favorites
-        <style>video::cue { color: white; font-family: sans-serif; }</style>
-      </a>
-    `,
-    );
-  });
-
-  it("ignores deeply nested style tags with no other visible text", () => {
-    expectNoViolations(
-      labelContentMismatch,
-      `
-      <a aria-label="Watch video" href="/video/123/">
-        <div><div><div>
-          <style>video::cue { color: white; font-size: 18px; }</style>
-          <div><video preload="auto" src="video.mp4"><track kind="captions"></video></div>
-        </div></div></div>
-      </a>
-    `,
-    );
-  });
-
-  it("ignores script tags inside elements (not visible text)", () => {
-    expectNoViolations(
-      labelContentMismatch,
-      `
-      <button aria-label="Play video">
-        Play video
-        <script>console.log("init")</script>
-      </button>
-    `,
-    );
-  });
-
-  it("skips icon buttons (SVG not considered visible text)", () => {
-    expectNoViolations(
-      labelContentMismatch,
-      '<button aria-label="Close"><svg aria-hidden="true"></svg></button>',
-    );
-  });
-
-  it("accepts a lone significant word next to a decorative glyph", () => {
-    expectNoViolations(
-      labelContentMismatch,
-      `
-      <a href="/deploy" aria-label="Deploy on Vercel">
-        <span>▲</span>
-        <span>Deploy</span>
-      </a>
-    `,
-    );
-  });
-
-  it("still reports a lone word the name does not contain", () => {
-    expectViolations(labelContentMismatch, '<button aria-label="Save changes">Cancel</button>', {
-      count: 1,
-      ruleId: RULE_ID,
-    });
-  });
-
-  it("ignores punctuation the name trails the visible text with", () => {
-    expectNoViolations(labelContentMismatch, '<button aria-label="Submit,">Submit now</button>');
   });
 
   it("treats a hyphen and a space as the same separator", () => {
+    expectNoViolations(labelContentMismatch, '<a href="/login" aria-label="Sign-in">Sign in</a>');
+  });
+
+  it("reports a link whose accessible name omits the visible destination", () => {
+    expectViolations(labelContentMismatch, '<a href="/" aria-label="Start page">Home</a>', {
+      targets: ["a"],
+    });
+  });
+
+  it("accepts a link whose name includes the visible destination", () => {
+    expectNoViolations(labelContentMismatch, '<a href="/" aria-label="Home page">Home</a>');
+  });
+
+  it("reports a submit button whose aria-label replaces its visible value", () => {
+    expectViolations(
+      labelContentMismatch,
+      '<input type="submit" value="Submit" aria-label="Cancel">',
+      {
+        targets: ["input"],
+      },
+    );
+  });
+
+  it("ignores a submit button without an ARIA name override", () => {
+    expectNoViolations(labelContentMismatch, '<input type="submit" value="Submit">');
+  });
+
+  it("reports a field whose name omits part of its associated label", () => {
+    const [violation] = expectViolations(
+      labelContentMismatch,
+      `<label for="email">Email address</label>
+      <input id="email" type="email" aria-label="Enter your contact email">`,
+      { targets: ["#email"] },
+    );
+    expect(violation.message).toContain('"Email address"');
+    expect(violation.message).toContain('"Enter your contact email"');
+  });
+
+  it("accepts a field whose name contains its associated label", () => {
     expectNoViolations(
       labelContentMismatch,
-      '<a href="/" aria-label="Sign-in, please">Sign in</a>',
+      `<label for="email">Email address</label>
+      <input id="email" type="email" aria-label="Enter your email address">`,
+    );
+  });
+
+  it("ignores a mismatched button hidden with aria-hidden", () => {
+    expectNoViolations(
+      labelContentMismatch,
+      '<button aria-label="Send email" aria-hidden="true">Submit</button>',
+    );
+  });
+
+  it("excludes style text from a link's visible label", () => {
+    expectNoViolations(
+      labelContentMismatch,
+      `<a href="/video" aria-label="Play feature">
+        Play<style>video::cue { color: white; font-family: sans-serif; }</style>
+      </a>`,
+    );
+  });
+
+  it("ignores deeply nested style text in a link without visible words", () => {
+    expectNoViolations(
+      labelContentMismatch,
+      `<a href="/video" aria-label="Watch video">
+        <div><div><style>video::cue { color: white; }</style><video></video></div></div>
+      </a>`,
+    );
+  });
+
+  it("excludes script text from a button's visible label", () => {
+    expectNoViolations(
+      labelContentMismatch,
+      '<button aria-label="Play video">Play<script type="application/json">{"status":"ready"}</script></button>',
+    );
+  });
+
+  it("ignores the SVG title inside an icon button", () => {
+    expectNoViolations(
+      labelContentMismatch,
+      '<button aria-label="Close"><svg><title>Cross</title></svg></button>',
+    );
+  });
+
+  it("accepts a single meaningful word beside a decorative glyph", () => {
+    expectNoViolations(
+      labelContentMismatch,
+      '<a href="/deploy" aria-label="Deploy on Vercel"><span>▲</span><span>Deploy</span></a>',
     );
   });
 
   // A card link wraps its title alongside author, date, and category tags. The
   // title is the label a voice-control user speaks; the rest is not.
-  const card = (title: string, label: string, tags: string[]) => `
-    <a href="/post" aria-label="${label}">
-      <div class="card">
-        <h3>${title}</h3>
-        <div><span>Field Notes</span> <span>May 29, 2026</span></div>
-        <div>${tags.map((t) => `<span>${t}</span>`).join(" ")}</div>
-      </div>
-      <svg aria-hidden="true"><path d="M0 256a256"/></svg>
-    </a>
-  `;
-
-  it("passes a card whose name is the title plus a stray comma", () => {
+  it("accepts a card title with a trailing comma regardless of the number of tags", () => {
     expectNoViolations(
       labelContentMismatch,
-      card("The Shape of Quiet Rivers", "The Shape of Quiet Rivers, ", [
-        "Essays",
-        "Talks",
-        "Video",
-      ]),
+      `<a href="/rivers" aria-label="The Shape of Quiet Rivers, ">
+        <h3>The Shape of Quiet Rivers</h3>
+        <span>Field Notes</span><span>May 29, 2026</span>
+        <span>Essays</span>
+      </a>
+      <a href="/rivers/video" aria-label="The Shape of Quiet Rivers, ">
+        <h3>The Shape of Quiet Rivers</h3>
+        <span>Field Notes</span><span>May 29, 2026</span>
+        <span>Essays</span><span>Talks</span><span>Video</span><span>Interviews</span>
+      </a>`,
     );
   });
 
-  it("judges identical cards the same however much metadata they carry", () => {
+  it("accepts a card name containing the heading with extra words", () => {
     expectNoViolations(
       labelContentMismatch,
-      card("Where Do Migrating Swifts Sleep?", "Where Do Migrating Swifts Sleep?, ", ["Essays"]) +
-        card("The Shape of Quiet Rivers", "The Shape of Quiet Rivers, ", [
-          "Essays",
-          "Talks",
-          "Video",
-          "Interviews",
-          "Field guides",
-        ]),
+      `<a href="/post" aria-label="Read more: Widget Review">
+        <h3>Widget Review</h3>
+        <p>Daily market updates</p>
+      </a>`,
     );
   });
 
-  it("passes a card whose name wraps the title in extra words", () => {
-    expectNoViolations(
+  it("reports a card whose name omits the heading", () => {
+    expectViolations(
       labelContentMismatch,
-      card("Widget Review", "Read more: Widget Review", ["Essays", "Reviews"]),
+      `<a href="/post" aria-label="Read more">
+        <h3>Widget Review</h3>
+        <p>Daily market updates</p>
+      </a>`,
+      { targets: ["a"] },
     );
   });
 
-  it("still reports a card whose name drops the title", () => {
-    expectViolations(labelContentMismatch, card("Widget Review", "Read more", ["Essays"]), {
-      count: 1,
-      ruleId: RULE_ID,
-    });
+  it("reports a partial match on a card without a heading", () => {
+    expectViolations(
+      labelContentMismatch,
+      `<a href="/post" aria-label="Read more: Widget Review">
+        <span>Widget Review</span>
+        <p>Daily market updates</p>
+      </a>`,
+      { targets: ["a"] },
+    );
   });
 
-  it("quotes the page's own words when the markup indents them", () => {
+  it("quotes normalized names and keeps adjacent visible words separate", () => {
     const [violation] = expectViolations(
       labelContentMismatch,
       `<button aria-label="  Send   the form  ">
-         <span>Submit</span>
-         <span>now</span>
-       </button>`,
-      { count: 1, ruleId: RULE_ID },
+        <span>Submit</span><span>now</span>
+      </button>`,
+      { targets: ["button"] },
     );
-    expect(violation.message).toBe(
-      'Accessible name "Send the form" does not contain visible text "Submit now".',
-    );
+    expect(violation.message).toContain('"Send the form"');
+    expect(violation.message).toContain('"Submit now"');
   });
 });

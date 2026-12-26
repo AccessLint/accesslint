@@ -5,98 +5,82 @@ import { ariaAllowedRole } from "./aria-allowed-role";
 const RULE_ID = "aria/aria-allowed-role";
 
 describe(RULE_ID, () => {
-  it("passes valid role on div", () => {
-    expectNoViolations(ariaAllowedRole, '<div role="button">Click me</div>');
-  });
-
-  it("passes valid role on button", () => {
-    expectNoViolations(ariaAllowedRole, '<button role="switch">Toggle</button>');
-  });
-
-  it("reports invalid role on button", () => {
-    expectViolations(ariaAllowedRole, '<button role="heading">Not a heading</button>', {
-      count: 1,
+  it("reports an unsupported heading role on a native button", () => {
+    expectViolations(ariaAllowedRole, '<button role="heading">Notifications</button>', {
+      targets: ["button"],
       ruleId: RULE_ID,
+      impact: "minor",
       messageMatches: /heading/,
     });
   });
 
-  it("passes checkbox role on button", () => {
+  it("accepts a switch role on a native button", () => {
     expectNoViolations(
       ariaAllowedRole,
-      '<button role="checkbox" aria-checked="false">Option</button>',
+      '<button role="switch" aria-checked="false">Notifications</button>',
     );
   });
 
-  it("reports role on elements that should not have roles", () => {
-    expectViolations(ariaAllowedRole, '<meta role="button">', {
-      count: 1,
-      ruleId: RULE_ID,
-    });
+  it("ignores an unsupported heading role on a hidden button", () => {
+    expectNoViolations(
+      ariaAllowedRole,
+      '<button role="heading" aria-hidden="true">Notifications</button>',
+    );
   });
 
-  it("passes any role on span", () => {
-    expectNoViolations(ariaAllowedRole, '<span role="button">Click</span>');
+  it("accepts a heading role on a div", () => {
+    expectNoViolations(ariaAllowedRole, '<div role="heading" aria-level="2">Notifications</div>');
   });
 
-  it("allows presentation/none on img with empty alt", () => {
-    expectNoViolations(ariaAllowedRole, '<img alt="" role="presentation" src="spacer.gif">');
+  it("reports an explicit role on metadata", () => {
+    expectViolations(
+      ariaAllowedRole,
+      '<html><head><meta name="description" content="News" role="button"></head></html>',
+      { targets: ["meta"] },
+    );
   });
 
-  it("reports non-presentation role on img with empty alt", () => {
+  it("reports an interactive role on an image with empty alt", () => {
     expectViolations(ariaAllowedRole, '<img alt="" role="button" src="icon.png">', {
-      count: 1,
-      ruleId: RULE_ID,
+      targets: ["img"],
     });
   });
 
-  it("passes menuitem role on li", () => {
-    expectNoViolations(ariaAllowedRole, '<ul><li role="menuitem">Item</li></ul>');
+  it("accepts a presentational role on an image with empty alt", () => {
+    expectNoViolations(ariaAllowedRole, '<img alt="" role="presentation" src="icon.png">');
   });
 
-  it("skips aria-hidden elements", () => {
-    expectNoViolations(
-      ariaAllowedRole,
-      '<button role="heading" aria-hidden="true">Hidden</button>',
-    );
+  it("accepts a menu item role on a list item", () => {
+    expectNoViolations(ariaAllowedRole, '<ul role="menu"><li role="menuitem">Save</li></ul>');
   });
 
   // Redundant-but-valid roles (implicit role == explicit role)
-  it("passes redundant role=button on button", () => {
-    expectNoViolations(ariaAllowedRole, '<button role="button">Click</button>');
+  it("accepts a button's own role", () => {
+    expectNoViolations(ariaAllowedRole, '<button role="button">Notifications</button>');
   });
 
-  it("passes redundant role=link on a[href]", () => {
+  it("accepts the link role on an anchor with an href", () => {
     expectNoViolations(ariaAllowedRole, '<a href="/" role="link">Home</a>');
   });
 
-  it("passes redundant role=navigation on nav", () => {
+  it("accepts the navigation role on nav", () => {
     expectNoViolations(ariaAllowedRole, '<nav role="navigation"><a href="/">Home</a></nav>');
   });
 
-  it("passes redundant role=main on main", () => {
-    expectNoViolations(ariaAllowedRole, '<main role="main">Content</main>');
-  });
-
-  it("passes redundant role=complementary on aside", () => {
-    expectNoViolations(ariaAllowedRole, '<aside role="complementary">Sidebar</aside>');
-  });
-
-  it("passes combobox role on input[type=search]", () => {
+  it("accepts a combobox role on a search input", () => {
     expectNoViolations(
       ariaAllowedRole,
-      '<input type="search" role="combobox" aria-expanded="false" aria-controls="list1">',
+      '<input type="search" role="combobox" aria-expanded="false" aria-controls="list1"><div id="list1" role="listbox"></div>',
     );
   });
 
-  it("passes searchbox role on input[type=search]", () => {
+  it("accepts a search input's own role", () => {
     expectNoViolations(ariaAllowedRole, '<input type="search" role="searchbox">');
   });
 
-  it("reports disallowed role on input[type=search]", () => {
+  it("reports an unsupported button role on a search input", () => {
     expectViolations(ariaAllowedRole, '<input type="search" role="button">', {
-      count: 1,
-      ruleId: RULE_ID,
+      targets: ["input"],
       messageMatches: /button/,
     });
   });

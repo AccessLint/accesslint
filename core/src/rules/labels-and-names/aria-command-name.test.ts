@@ -1,31 +1,62 @@
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { expectViolations, expectNoViolations } from "../../test-helpers";
 import { ariaCommandName } from "./aria-command-name";
 
 const RULE_ID = "labels-and-names/aria-command-name";
 
 describe(RULE_ID, () => {
-  it("passes command with text", () => {
-    expectNoViolations(ariaCommandName, '<div role="button">Click me</div>');
+  it("reports an unnamed button role and suggests an aria-label", () => {
+    const [violation] = expectViolations(ariaCommandName, '<div role="button"></div>', {
+      targets: ["div"],
+      ruleId: RULE_ID,
+      impact: "serious",
+    });
+    expect(violation.fix).toMatchObject({ type: "add-attribute", attribute: "aria-label" });
   });
 
-  it("passes command with aria-label", () => {
+  it("accepts a button role named by its text", () => {
+    expectNoViolations(ariaCommandName, '<div role="button">Close</div>');
+  });
+
+  it("accepts a button role named by aria-label", () => {
     expectNoViolations(ariaCommandName, '<div role="button" aria-label="Close"></div>');
   });
 
-  it("reports command without name", () => {
-    expectViolations(ariaCommandName, '<div role="button"></div>', { count: 1, ruleId: RULE_ID });
+  it("accepts a button role named by its image's alt text", () => {
+    expectNoViolations(
+      ariaCommandName,
+      '<div role="button"><img src="close.png" alt="Close"></div>',
+    );
   });
 
-  it("skips native buttons (handled by button-name)", () => {
-    expectNoViolations(ariaCommandName, "<button></button>");
+  it("leaves native buttons and links with their own roles to their dedicated rules", () => {
+    expectNoViolations(
+      ariaCommandName,
+      `<button role="button"></button>
+      <a role="link" href="/edit"></a>`,
+    );
   });
 
-  it("passes menuitem with name", () => {
-    expectNoViolations(ariaCommandName, '<div role="menuitem">Edit</div>');
+  it("reports native buttons and links used as unnamed menu items", () => {
+    expectViolations(
+      ariaCommandName,
+      `<div role="menu">
+        <button role="menuitem"></button>
+        <div role="menuitem">Save</div>
+        <a role="menuitem" href="/edit"></a>
+      </div>`,
+      { targets: ["button", "a"] },
+    );
   });
 
-  it("passes command with img alt inside", () => {
-    expectNoViolations(ariaCommandName, '<div role="button"><img src="x.png" alt="Icon"></div>');
+  it("accepts native buttons and links used as named menu items", () => {
+    expectNoViolations(
+      ariaCommandName,
+      `<div role="menu">
+        <button role="menuitem">Open</button>
+        <div role="menuitem">Save</div>
+        <a role="menuitem" href="/edit">Edit</a>
+      </div>`,
+    );
   });
 });

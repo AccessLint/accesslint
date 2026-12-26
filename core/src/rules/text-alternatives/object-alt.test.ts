@@ -1,60 +1,61 @@
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { objectAlt } from "./object-alt";
 import { expectViolations, expectNoViolations } from "../../test-helpers";
 
 const RULE_ID = "text-alternatives/object-alt";
 
 describe(RULE_ID, () => {
-  it("reports object without alternative text", () => {
-    expectViolations(
-      objectAlt,
-      '<object data="movie.swf" type="application/x-shockwave-flash"></object>',
-      { count: 1, ruleId: RULE_ID },
-    );
-  });
-
-  it("passes object with aria-label", () => {
-    expectNoViolations(objectAlt, '<object data="movie.swf" aria-label="Animated logo"></object>');
-  });
-
-  it("passes object with aria-labelledby", () => {
-    expectNoViolations(
-      objectAlt,
-      '<span id="desc">Logo animation</span><object data="movie.swf" aria-labelledby="desc"></object>',
-    );
-  });
-
-  it("flags object with only text fallback content (not an accessible name)", () => {
-    expectViolations(
-      objectAlt,
-      '<object data="movie.swf">Flash animation of company logo</object>',
-      { count: 1, ruleId: RULE_ID },
-    );
-  });
-
-  it("passes object with title", () => {
-    expectNoViolations(
-      objectAlt,
-      '<object data="movie.swf" title="Company logo animation"></object>',
-    );
-  });
-
-  it("passes decorative object with role=presentation", () => {
-    expectNoViolations(objectAlt, '<object data="decoration.swf" role="presentation"></object>');
-  });
-
-  it("passes decorative object with role=none", () => {
-    expectNoViolations(objectAlt, '<object data="decoration.swf" role="none"></object>');
-  });
-
-  it("skips aria-hidden objects", () => {
-    expectNoViolations(objectAlt, '<object data="movie.swf" aria-hidden="true"></object>');
-  });
-
-  it("reports object with empty fallback", () => {
-    expectViolations(objectAlt, '<object data="movie.swf">   </object>', {
-      count: 1,
+  it("reports an unnamed object and suggests adding aria-label", () => {
+    const [violation] = expectViolations(objectAlt, '<object data="interview.mp3"></object>', {
+      targets: ["object"],
       ruleId: RULE_ID,
+      impact: "serious",
     });
+    expect(violation.fix).toMatchObject({ type: "add-attribute", attribute: "aria-label" });
+  });
+
+  it("accepts an object named by aria-label", () => {
+    expectNoViolations(
+      objectAlt,
+      '<object data="interview.mp3" aria-label="Radio interview"></object>',
+    );
+  });
+
+  it("accepts an object named by aria-labelledby", () => {
+    expectNoViolations(
+      objectAlt,
+      `<span id="caption">Park map</span>
+      <object data="map.svg" aria-labelledby="caption"></object>`,
+    );
+  });
+
+  it("accepts an object named by its title attribute", () => {
+    expectNoViolations(objectAlt, '<object data="interview.mp3" title="Radio interview"></object>');
+  });
+
+  it("reports an object whose only text is fallback content", () => {
+    expectViolations(objectAlt, '<object data="interview.mp3">Radio interview</object>', {
+      targets: ["object"],
+    });
+  });
+
+  it("reports an unnamed image object even when its fallback image has alt text", () => {
+    expectViolations(
+      objectAlt,
+      '<object data="map.svg"><img src="map.png" alt="Park map"></object>',
+      { targets: ["object"] },
+    );
+  });
+
+  it("ignores a decorative object with role=presentation", () => {
+    expectNoViolations(objectAlt, '<object data="divider.svg" role="presentation"></object>');
+  });
+
+  it("ignores a decorative object with role=none", () => {
+    expectNoViolations(objectAlt, '<object data="divider.svg" role="none"></object>');
+  });
+
+  it("ignores an object hidden with aria-hidden", () => {
+    expectNoViolations(objectAlt, '<object data="map.svg" aria-hidden="true"></object>');
   });
 });

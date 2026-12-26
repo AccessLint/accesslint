@@ -1,59 +1,43 @@
 import { describe, it } from "vitest";
-import { expectViolations, expectNoViolations } from "../../test-helpers";
+import { expectNoViolations, expectViolations } from "../../test-helpers";
 import { letterSpacing } from "./letter-spacing";
 
 const RULE_ID = "distinguishable/letter-spacing";
 
 describe(RULE_ID, () => {
-  it("passes without inline styles", () => {
-    expectNoViolations(letterSpacing, "<html><body><p>Text</p></body></html>");
+  it("reports letter spacing below 0.12em enforced with !important", () => {
+    expectViolations(letterSpacing, '<p style="letter-spacing: 0.11em !important">Read more</p>', {
+      targets: ["p"],
+      ruleId: RULE_ID,
+      impact: "serious",
+    });
   });
 
-  it("passes letter-spacing without !important", () => {
+  it("accepts letter spacing at 0.12em with !important", () => {
+    expectNoViolations(letterSpacing, '<p style="letter-spacing: 0.12em !important">Read more</p>');
+  });
+
+  it("accepts tighter letter spacing without !important", () => {
+    expectNoViolations(letterSpacing, '<p style="letter-spacing: 0.11em">Read more</p>');
+  });
+
+  it("accepts inherited letter spacing with !important", () => {
     expectNoViolations(
       letterSpacing,
-      '<html><body><p style="letter-spacing: 0.05em">Text</p></body></html>',
+      '<p style="letter-spacing: inherit !important">Read more</p>',
     );
   });
 
-  it("passes letter-spacing at threshold (0.12em)", () => {
+  it("reports normal letter spacing enforced with !important", () => {
+    expectViolations(letterSpacing, '<p style="letter-spacing: normal !important">Read more</p>', {
+      targets: ["p"],
+    });
+  });
+
+  it("ignores tight letter spacing on an aria-hidden element", () => {
     expectNoViolations(
       letterSpacing,
-      '<html><body><p style="letter-spacing: 0.12em !important">Text</p></body></html>',
-    );
-  });
-
-  it("reports letter-spacing below threshold with !important", () => {
-    expectViolations(
-      letterSpacing,
-      '<html><body><p style="letter-spacing: 0.05em !important">Text</p></body></html>',
-      {
-        count: 1,
-        ruleId: RULE_ID,
-        messageMatches: /letter-spacing.*!important|!important.*letter-spacing/,
-      },
-    );
-  });
-
-  it("passes inherit with !important", () => {
-    expectNoViolations(
-      letterSpacing,
-      '<html><body><p style="letter-spacing: inherit !important">Text</p></body></html>',
-    );
-  });
-
-  it("reports normal with !important (effectively 0)", () => {
-    expectViolations(
-      letterSpacing,
-      '<html><body><p style="letter-spacing: normal !important">Text</p></body></html>',
-      { count: 1, ruleId: RULE_ID },
-    );
-  });
-
-  it("skips aria-hidden elements", () => {
-    expectNoViolations(
-      letterSpacing,
-      '<html><body><p aria-hidden="true" style="letter-spacing: 0.01em !important">Text</p></body></html>',
+      '<p aria-hidden="true" style="letter-spacing: 0.11em !important">Read more</p>',
     );
   });
 });

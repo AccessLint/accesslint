@@ -1,20 +1,24 @@
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { expectViolations, expectNoViolations } from "../../test-helpers";
 import { blink } from "./blink";
 
-describe("enough-time/blink", () => {
-  it("reports blink element", () => {
-    expectViolations(blink, "<html><body><blink>Attention!</blink></body></html>", {
-      count: 1,
-      ruleId: "enough-time/blink",
+const RULE_ID = "enough-time/blink";
+
+describe(RULE_ID, () => {
+  it("reports the blink element for removal", () => {
+    const [violation] = expectViolations(blink, "<blink>Attention!</blink>", {
+      targets: ["blink"],
+      ruleId: RULE_ID,
+      impact: "serious",
     });
+    expect(violation.fix).toEqual({ type: "remove-element" });
   });
 
-  it("passes without blink element", () => {
-    expectNoViolations(blink, "<html><body><p>Normal text</p></body></html>");
+  it("accepts the same text in a paragraph", () => {
+    expectNoViolations(blink, "<p>Attention!</p>");
   });
 
-  it("skips aria-hidden blink", () => {
-    expectNoViolations(blink, '<html><body><blink aria-hidden="true">Hidden</blink></body></html>');
+  it("ignores a blink element with aria-hidden", () => {
+    expectNoViolations(blink, '<blink aria-hidden="true">Attention!</blink>');
   });
 });

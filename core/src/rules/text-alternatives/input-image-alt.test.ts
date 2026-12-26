@@ -1,49 +1,54 @@
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { inputImageAlt } from "./input-image-alt";
 import { expectViolations, expectNoViolations } from "../../test-helpers";
 
 const RULE_ID = "text-alternatives/input-image-alt";
 
 describe(RULE_ID, () => {
-  it("reports input[type=image] without alt", () => {
-    expectViolations(inputImageAlt, '<input type="image" src="submit.png">', {
-      count: 1,
+  it("reports an unnamed image input and suggests adding alt", () => {
+    const [violation] = expectViolations(inputImageAlt, '<input type="image" src="search.png">', {
+      targets: ["input"],
       ruleId: RULE_ID,
+      impact: "critical",
     });
+    expect(violation.fix).toMatchObject({ type: "add-attribute", attribute: "alt" });
   });
 
-  it("passes input[type=image] with alt", () => {
-    expectNoViolations(inputImageAlt, '<input type="image" src="submit.png" alt="Submit">');
+  it("accepts an image input named by alt text", () => {
+    expectNoViolations(inputImageAlt, '<input type="image" src="search.png" alt="Search">');
   });
 
-  it("passes input[type=image] with aria-label", () => {
-    expectNoViolations(inputImageAlt, '<input type="image" src="go.png" aria-label="Go">');
-  });
-
-  it("passes input[type=image] with aria-labelledby", () => {
-    expectNoViolations(
-      inputImageAlt,
-      '<span id="lbl">Search</span><input type="image" src="search.png" aria-labelledby="lbl">',
-    );
-  });
-
-  it("passes input[type=image] with title", () => {
-    expectNoViolations(inputImageAlt, '<input type="image" src="go.png" title="Submit form">');
-  });
-
-  it("skips aria-hidden input[type=image]", () => {
-    expectNoViolations(inputImageAlt, '<input type="image" src="x.png" aria-hidden="true">');
-  });
-
-  it("does not flag other input types", () => {
-    expectNoViolations(inputImageAlt, '<input type="text"><input type="submit">');
-  });
-
-  it("reports multiple violations", () => {
+  it("reports both unnamed image inputs and leaves the named input alone", () => {
     expectViolations(
       inputImageAlt,
-      '<input type="image" src="a.png"><input type="image" src="b.png">',
-      { count: 2, ruleId: RULE_ID },
+      `<input type="image" src="search.png">
+      <input type="image" src="save.png" alt="Save">
+      <input type="image" src="send.png" alt="">`,
+      { targets: ['input[src="search.png"]', 'input[src="send.png"]'] },
     );
+  });
+
+  it("accepts an image input named by aria-label", () => {
+    expectNoViolations(inputImageAlt, '<input type="image" src="search.png" aria-label="Search">');
+  });
+
+  it("accepts an image input named by aria-labelledby", () => {
+    expectNoViolations(
+      inputImageAlt,
+      `<span id="search-label">Search</span>
+      <input type="image" src="search.png" aria-labelledby="search-label">`,
+    );
+  });
+
+  it("accepts an image input named by title", () => {
+    expectNoViolations(inputImageAlt, '<input type="image" src="search.png" title="Search">');
+  });
+
+  it("ignores an image input hidden with aria-hidden", () => {
+    expectNoViolations(inputImageAlt, '<input type="image" src="search.png" aria-hidden="true">');
+  });
+
+  it("ignores text and submit inputs", () => {
+    expectNoViolations(inputImageAlt, '<input type="text"><input type="submit">');
   });
 });

@@ -1,88 +1,61 @@
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { areaAlt } from "./area-alt";
 import { expectViolations, expectNoViolations } from "../../test-helpers";
 
 const RULE_ID = "text-alternatives/area-alt";
 
 describe(RULE_ID, () => {
-  it("reports area without alt", () => {
+  it("reports an unnamed image map link and suggests adding alt", () => {
+    const [violation] = expectViolations(
+      areaAlt,
+      '<map name="nav"><area shape="default" href="/home"></map>',
+      { targets: ["area"], ruleId: RULE_ID, impact: "critical" },
+    );
+    expect(violation.fix).toMatchObject({ type: "add-attribute", attribute: "alt" });
+  });
+
+  it("accepts an image map link named by alt text", () => {
+    expectNoViolations(
+      areaAlt,
+      '<map name="nav"><area shape="default" href="/home" alt="Home"></map>',
+    );
+  });
+
+  it("reports both unnamed areas and leaves the named area alone", () => {
     expectViolations(
       areaAlt,
-      `
-      <map name="nav">
-        <area href="/home" shape="rect" coords="0,0,100,50">
-      </map>
-    `,
-      { count: 1, ruleId: RULE_ID },
+      `<map name="nav">
+        <area shape="rect" coords="0,0,50,50" href="/home">
+        <area shape="rect" coords="50,0,100,50" href="/about" alt="About">
+        <area shape="rect" coords="100,0,150,50" href="/help" alt="">
+      </map>`,
+      { targets: ['area[href="/home"]', 'area[href="/help"]'] },
     );
   });
 
-  it("passes area with alt", () => {
+  it("accepts an image map link named by aria-label", () => {
     expectNoViolations(
       areaAlt,
-      `
-      <map name="nav">
-        <area href="/home" alt="Home" shape="rect" coords="0,0,100,50">
-      </map>
-    `,
+      '<map name="nav"><area shape="default" href="/home" aria-label="Home"></map>',
     );
   });
 
-  it("passes area with aria-label", () => {
+  it("accepts an image map link named by aria-labelledby", () => {
     expectNoViolations(
       areaAlt,
-      `
-      <map name="nav">
-        <area href="/home" aria-label="Home" shape="rect" coords="0,0,100,50">
-      </map>
-    `,
+      `<span id="home-label">Home</span>
+      <map name="nav"><area shape="default" href="/home" aria-labelledby="home-label"></map>`,
     );
   });
 
-  it("passes area with aria-labelledby", () => {
+  it("ignores an area without an href", () => {
+    expectNoViolations(areaAlt, '<map name="nav"><area shape="default"></map>');
+  });
+
+  it("ignores an image map link hidden with aria-hidden", () => {
     expectNoViolations(
       areaAlt,
-      `
-      <span id="home-label">Home</span>
-      <map name="nav">
-        <area href="/home" aria-labelledby="home-label" shape="rect" coords="0,0,100,50">
-      </map>
-    `,
-    );
-  });
-
-  it("skips area without href", () => {
-    expectNoViolations(
-      areaAlt,
-      `
-      <map name="nav">
-        <area shape="default" alt="">
-      </map>
-    `,
-    );
-  });
-
-  it("reports multiple areas without alt", () => {
-    expectViolations(
-      areaAlt,
-      `
-      <map name="nav">
-        <area href="/home" shape="rect" coords="0,0,50,50">
-        <area href="/about" shape="rect" coords="50,0,100,50">
-      </map>
-    `,
-      { count: 2, ruleId: RULE_ID },
-    );
-  });
-
-  it("skips aria-hidden areas", () => {
-    expectNoViolations(
-      areaAlt,
-      `
-      <map name="nav">
-        <area href="/home" shape="rect" coords="0,0,100,50" aria-hidden="true">
-      </map>
-    `,
+      '<map name="nav"><area shape="default" href="/home" aria-hidden="true"></map>',
     );
   });
 });

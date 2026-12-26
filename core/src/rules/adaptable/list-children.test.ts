@@ -1,94 +1,70 @@
-import { describe, it, expect } from "vitest";
-import { expectViolations, expectNoViolations } from "../../test-helpers";
+import { describe, expect, it } from "vitest";
+import { expectNoViolations, expectViolations, makeDoc } from "../../test-helpers";
 import { listChildren } from "./list-children";
 
 const RULE_ID = "adaptable/list-children";
 
-/** A mega-menu panel: wrapper <div>s nested a few levels around inner <ul>s. */
-function megaMenu(panelInner: string): string {
-  return `<html><body><header><nav class="site-nav">
-    <ul class="nav__list">
-      <li class="nav__item">
-        <button aria-expanded="false">Products</button>
-        <div class="mega-menu"><div class="mega-menu__inner"><div class="mega-menu__col">
-          ${panelInner}
-        </div></div></div>
-      </li>
-    </ul>
-  </nav></header></body></html>`;
-}
-
 describe(RULE_ID, () => {
-  it("passes valid ul", () => {
-    expectNoViolations(listChildren, "<html><body><ul><li>A</li><li>B</li></ul></body></html>");
+  it("reports the unordered list and identifies its invalid div child", () => {
+    const [violation] = expectViolations(listChildren, "<ul><div>Products</div></ul>", {
+      targets: ["ul"],
+      ruleId: RULE_ID,
+      impact: "serious",
+      messageMatches: /<div>/,
+    });
+    expect(violation.html).toMatch(/^<ul\b/);
   });
 
-  it("reports non-li child in ul", () => {
-    expectViolations(listChildren, "<html><body><ul><div>Bad</div></ul></body></html>", {
-      count: 1,
-      ruleId: RULE_ID,
+  it("accepts a div with the listitem role as a direct child", () => {
+    expectNoViolations(listChildren, '<ul><div role="listitem">Products</div></ul>');
+  });
+
+  it("reports an ordered list with a stray span after a valid item", () => {
+    expectViolations(listChildren, "<ol><li>Products</li><span>Sale</span></ol>", {
+      targets: ["ol"],
+      messageMatches: /<span>/,
     });
   });
 
-  it("reports stray <span> children directly inside a ul", () => {
-    const violations = expectViolations(
-      listChildren,
-      "<html><body><ul><li>A</li><span>Stray</span></ul></body></html>",
-      { count: 1, ruleId: RULE_ID, messageMatches: /<span>/ },
-    );
-    expect(violations[0].element?.tagName).toBe("UL");
-  });
-
-  it("anchors the violation to the list, not to the offending child", () => {
-    const violations = expectViolations(
-      listChildren,
-      "<html><body><ul class='menu'><div class='promo'>Bad</div></ul></body></html>",
-      { count: 1, ruleId: RULE_ID },
-    );
-    expect(violations[0].element?.tagName).toBe("UL");
-    expect(violations[0].html).toContain("<ul");
-    expect(violations[0].message).toContain("<div>");
-  });
-
-  it("passes a mega-menu whose wrapper divs contain only valid lists", () => {
-    expectNoViolations(
-      listChildren,
-      megaMenu(
-        `<ul class="menu-list"><li><a href="/a">A</a></li><li><a href="/b">B</a></li></ul>
-         <ul class="menu-list"><li><a href="/c">C</a></li></ul>`,
-      ),
-    );
-  });
-
-  it("anchors a mega-menu violation to the offending ul, not the wrapper div", () => {
-    const violations = expectViolations(
-      listChildren,
-      megaMenu(
-        `<ul class="menu-list"><div class="promo">Promo</div><li><a href="/a">A</a></li></ul>`,
-      ),
-      { count: 1, ruleId: RULE_ID },
-    );
-    expect(violations[0].element?.tagName).toBe("UL");
-    expect(violations[0].element?.getAttribute("class")).toBe("menu-list");
-    expect(violations[0].selector).not.toMatch(/> div$/);
-  });
-
-  it("reports bare text node in ul", () => {
-    expectViolations(listChildren, "<html><body><ul>Bare text<li>Item</li></ul></body></html>", {
-      count: 1,
-      ruleId: RULE_ID,
-      messageMatches: /text.*<li>|<li>.*text/,
+  it("reports a list with bare text between items", () => {
+    expectViolations(listChildren, "<ul><li>Products</li>Sale<li>Help</li></ul>", {
+      targets: ["ul"],
+      messageMatches: /\btext\b/i,
     });
   });
 
-  it("passes style element inside ul (CSS-in-JS)", () => {
+  it("accepts native list items separated by whitespace", () => {
+    expectNoViolations(listChildren, "<ul><li>Products</li> <li>Help</li></ul>");
+  });
+
+  it("accepts a style element alongside a list item", () => {
+    expectNoViolations(listChildren, "<ul><style>li { color: red }</style><li>Products</li></ul>");
+  });
+
+  /** A mega-menu panel: wrapper <div>s nested a few levels around inner <ul>s. */
+  it("accepts a mega-menu with wrappers around valid inner lists", () => {
     expectNoViolations(
       listChildren,
-      "<html><body><ul><style>.x{color:red}</style><li>A</li></ul></body></html>",
+      `<ul><li>
+        <div class="mega-menu"><div class="panel">
+          <ul class="products"><li><ul><li>Sale</li></ul></li></ul>
+        </div></div>
+      </li></ul>`,
     );
   });
 
-  it("passes ul with only whitespace text nodes", () => {
-    expectNoViolations(listChildren, "<html><body><ul> <li>A</li> <li>B</li> </ul></body></html>");
+  it("reports the mega-menu list containing a stray div around a valid nested list", () => {
+    const doc = makeDoc(
+      `<ul><li>
+        <div class="mega-menu"><div class="panel">
+          <ul class="products"><div><ul><li>Sale</li></ul></div></ul>
+        </div></div>
+      </li></ul>`,
+    );
+    const [violation] = expectViolations(listChildren, doc, {
+      targets: ["ul.products"],
+      messageMatches: /<div>/,
+    });
+    expect(violation.element).toBe(doc.querySelector("ul.products"));
   });
 });

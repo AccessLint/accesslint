@@ -38,10 +38,15 @@ jobs:
       - run: bun install
 
       - name: Install Chromium for Playwright
+        id: chromium
         run: npx playwright install chromium --with-deps
         working-directory: core
 
+      - name: Run Vitest browser tests
+        run: bun run --filter=@accesslint/core test:browser
+
       - name: Run ACT conformance gate
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: npx turbo run act --filter=@accesslint/core
 
       - name: Upload EARL report

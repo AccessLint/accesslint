@@ -42,7 +42,7 @@ export default defineConfig({
         resolve: sharedResolve,
         test: {
           name: "browser",
-          setupFiles: ["src/test-setup.ts"],
+          setupFiles: ["src/test-setup.ts", "src/integration/vitest-browser-setup.ts"],
           include: ["src/**/*.browser.test.ts"],
           browser: {
             enabled: true,

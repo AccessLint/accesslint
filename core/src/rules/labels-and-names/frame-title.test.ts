@@ -1,71 +1,57 @@
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { expectViolations, expectNoViolations } from "../../test-helpers";
 import { frameTitle } from "./frame-title";
 
 const RULE_ID = "labels-and-names/frame-title";
 
 describe(RULE_ID, () => {
-  it("reports iframe without title", () => {
-    expectViolations(frameTitle, '<html><body><iframe src="page.html"></iframe></body></html>', {
-      count: 1,
+  it("reports an unnamed frame and suggests adding a title", () => {
+    const [violation] = expectViolations(frameTitle, '<iframe src="about:blank"></iframe>', {
+      targets: ["iframe"],
       ruleId: RULE_ID,
+      impact: "serious",
     });
+    expect(violation.fix).toMatchObject({ type: "add-attribute", attribute: "title" });
   });
 
-  it("reports iframe with empty title", () => {
+  it("accepts a frame named by its title", () => {
+    expectNoViolations(frameTitle, '<iframe src="about:blank" title="Video player"></iframe>');
+  });
+
+  it("reports only the frame with an empty title", () => {
     expectViolations(
       frameTitle,
-      '<html><body><iframe src="page.html" title=""></iframe></body></html>',
-      { count: 1, ruleId: RULE_ID },
+      `<iframe srcdoc="Video" title="Video player"></iframe>
+      <iframe srcdoc="Chat" title=""></iframe>`,
+      { targets: ['iframe[srcdoc="Chat"]'] },
     );
   });
 
-  it("passes iframe with title", () => {
+  it("accepts a frame named by aria-label", () => {
+    expectNoViolations(frameTitle, '<iframe src="about:blank" aria-label="Video player"></iframe>');
+  });
+
+  it("accepts a frame named by aria-labelledby", () => {
     expectNoViolations(
       frameTitle,
-      '<html><body><iframe src="page.html" title="Video player"></iframe></body></html>',
+      `<span id="label">Video player</span>
+      <iframe src="about:blank" aria-labelledby="label"></iframe>`,
     );
   });
 
-  it("passes iframe with aria-label", () => {
-    expectNoViolations(
-      frameTitle,
-      '<html><body><iframe src="page.html" aria-label="Video player"></iframe></body></html>',
-    );
+  it("ignores an unnamed frame hidden with aria-hidden", () => {
+    expectNoViolations(frameTitle, '<iframe src="about:blank" aria-hidden="true"></iframe>');
   });
 
-  it("passes iframe with aria-labelledby", () => {
-    expectNoViolations(
-      frameTitle,
-      '<html><body><span id="label">Video player</span><iframe src="page.html" aria-labelledby="label"></iframe></body></html>',
-    );
+  it("ignores an unnamed frame hidden with visibility", () => {
+    expectNoViolations(frameTitle, '<iframe src="about:blank" style="visibility:hidden"></iframe>');
   });
 
-  it("skips aria-hidden iframes", () => {
-    expectNoViolations(
-      frameTitle,
-      '<html><body><iframe src="page.html" aria-hidden="true"></iframe></body></html>',
-    );
+  it("ignores an unnamed frame hidden with display", () => {
+    expectNoViolations(frameTitle, '<iframe src="about:blank" style="display:none"></iframe>');
   });
 
-  it("skips hidden tracking iframes (visibility:hidden)", () => {
-    expectNoViolations(
-      frameTitle,
-      '<html><body><iframe height="1" width="1" style="position: absolute; top: 0px; left: 0px; border: none; visibility: hidden;"></iframe></body></html>',
-    );
-  });
-
-  it("skips hidden tracking iframes (display:none)", () => {
-    expectNoViolations(
-      frameTitle,
-      '<html><body><iframe src="track.html" style="display:none"></iframe></body></html>',
-    );
-  });
-
-  it("skips 0x0 iframes", () => {
-    expectNoViolations(
-      frameTitle,
-      '<html><body><iframe src="track.html" width="0" height="0"></iframe></body></html>',
-    );
+  it("ignores a zero-sized frame", () => {
+    expectNoViolations(frameTitle, '<iframe src="about:blank" width="0" height="0"></iframe>');
   });
 });

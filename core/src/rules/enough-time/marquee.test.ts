@@ -1,36 +1,30 @@
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { expectViolations, expectNoViolations } from "../../test-helpers";
 import { marquee } from "./marquee";
 
 const RULE_ID = "enough-time/marquee";
 
 describe(RULE_ID, () => {
-  it("reports marquee element", () => {
-    expectViolations(marquee, "<html><body><marquee>Scrolling text</marquee></body></html>", {
-      count: 1,
+  it("reports the marquee element for removal", () => {
+    const [violation] = expectViolations(marquee, "<marquee>News</marquee>", {
+      targets: ["marquee"],
       ruleId: RULE_ID,
+      impact: "serious",
     });
+    expect(violation.fix).toEqual({ type: "remove-element" });
   });
 
-  it("passes without marquee element", () => {
-    expectNoViolations(marquee, "<html><body><p>Static text</p></body></html>");
+  it("accepts static text in a paragraph", () => {
+    expectNoViolations(marquee, "<p>News</p>");
   });
 
-  it("skips aria-hidden marquee", () => {
-    expectNoViolations(
-      marquee,
-      '<html><body><marquee aria-hidden="true">Hidden</marquee></body></html>',
-    );
-  });
-
-  it("reports multiple marquee elements", () => {
+  it("reports both marquees surrounding one with aria-hidden", () => {
     expectViolations(
       marquee,
-      "<html><body><marquee>One</marquee><marquee>Two</marquee></body></html>",
-      {
-        count: 2,
-        ruleId: RULE_ID,
-      },
+      `<marquee id="news">News</marquee>
+      <marquee aria-hidden="true">Weather</marquee>
+      <marquee id="sports">Sports</marquee>`,
+      { targets: ["#news", "#sports"] },
     );
   });
 });

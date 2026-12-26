@@ -1,33 +1,33 @@
-import { describe, it } from "vitest";
-import { expectViolations, expectNoViolations } from "../../test-helpers";
+import { describe, expect, it } from "vitest";
 import { ariaInputFieldName } from "./aria-input-field-name";
+import { expectViolations, expectNoViolations } from "../../test-helpers";
 
 const RULE_ID = "labels-and-names/aria-input-field-name";
 
 describe(RULE_ID, () => {
-  it("passes textbox with aria-label", () => {
+  it("reports an unnamed textbox", () => {
+    const [violation] = expectViolations(ariaInputFieldName, '<div role="textbox"></div>', {
+      targets: ["div"],
+      ruleId: RULE_ID,
+      impact: "serious",
+    });
+    expect(violation.fix).toMatchObject({ type: "add-attribute", attribute: "aria-label" });
+  });
+
+  it("accepts a textbox named by aria-label", () => {
     expectNoViolations(ariaInputFieldName, '<div role="textbox" aria-label="Username"></div>');
   });
 
-  it("reports textbox without name", () => {
-    expectViolations(ariaInputFieldName, '<div role="textbox"></div>', {
-      count: 1,
-      ruleId: RULE_ID,
-    });
+  it("reports an unnamed slider alongside a named combobox", () => {
+    expectViolations(
+      ariaInputFieldName,
+      `<div role="combobox" aria-label="Country"></div>
+      <div role="slider" aria-valuenow="50"></div>`,
+      { targets: ['[role="slider"]'] },
+    );
   });
 
-  it("passes combobox with name", () => {
-    expectNoViolations(ariaInputFieldName, '<div role="combobox" aria-label="Country"></div>');
-  });
-
-  it("reports slider without name", () => {
-    expectViolations(ariaInputFieldName, '<div role="slider" aria-valuenow="50"></div>', {
-      count: 1,
-      ruleId: RULE_ID,
-    });
-  });
-
-  it("skips native inputs (handled by label rule)", () => {
-    expectNoViolations(ariaInputFieldName, '<input type="text">');
+  it("leaves a native input with an explicit textbox role to form-label", () => {
+    expectNoViolations(ariaInputFieldName, '<input type="text" role="textbox">');
   });
 });

@@ -1,41 +1,48 @@
-import { describe, it } from "vitest";
-import { expectViolations, expectNoViolations } from "../../test-helpers";
+import { describe, expect, it } from "vitest";
+import { expectNoViolations, expectViolations } from "../../test-helpers";
 import { serverImageMap } from "./server-image-map";
 
 const RULE_ID = "keyboard-accessible/server-image-map";
 
 describe(RULE_ID, () => {
-  it("reports img with ismap attribute", () => {
-    expectViolations(serverImageMap, '<a href="/map"><img src="map.png" alt="Map" ismap></a>', {
-      count: 1,
-      ruleId: RULE_ID,
-    });
+  it("reports a server-side map and suggests removing ismap from the image", () => {
+    const [violation] = expectViolations(
+      serverImageMap,
+      '<a href="/map"><img src="map.png" alt="Map" ismap></a>',
+      {
+        targets: ["img"],
+        ruleId: RULE_ID,
+        impact: "minor",
+      },
+    );
+    expect(violation.fix).toEqual({ type: "remove-attribute", attribute: "ismap" });
   });
 
-  it("reports input[type=image] with ismap attribute", () => {
-    expectViolations(serverImageMap, '<input type="image" src="map.png" ismap>', {
-      count: 1,
-      ruleId: RULE_ID,
-    });
+  it("accepts the linked image without ismap", () => {
+    expectNoViolations(serverImageMap, '<a href="/map"><img src="map.png" alt="Map"></a>');
   });
 
-  it("passes img without ismap", () => {
-    expectNoViolations(serverImageMap, '<img src="photo.jpg" alt="Photo">');
+  it("accepts a client-side image map", () => {
+    expectNoViolations(
+      serverImageMap,
+      '<img src="map.png" alt="Map" usemap="#routes"><map name="routes"><area shape="default" href="/routes" alt="Routes"></map>',
+    );
   });
 
-  it("passes img with client-side usemap", () => {
-    expectNoViolations(serverImageMap, '<img src="nav.png" alt="Navigation" usemap="#navmap">');
+  it("ignores a hidden server-side image map", () => {
+    expectNoViolations(
+      serverImageMap,
+      '<a href="/map"><img src="map.png" alt="Map" ismap aria-hidden="true"></a>',
+    );
   });
 
-  it("skips aria-hidden img with ismap", () => {
-    expectNoViolations(serverImageMap, '<img src="map.png" alt="Map" ismap aria-hidden="true">');
-  });
-
-  it("reports multiple server-side image maps", () => {
+  it("reports both the linked image and image input with ismap", () => {
     expectViolations(
       serverImageMap,
-      '<a href="/a"><img src="a.png" alt="A" ismap></a><a href="/b"><img src="b.png" alt="B" ismap></a>',
-      { count: 2, ruleId: RULE_ID },
+      `<a href="/map"><img src="map.png" alt="Map" ismap></a>
+      <img src="logo.png" alt="Company">
+      <input type="image" src="routes.png" alt="Routes" ismap>`,
+      { targets: ['img[src="map.png"]', 'input[type="image"]'] },
     );
   });
 });

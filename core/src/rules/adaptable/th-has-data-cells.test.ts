@@ -5,42 +5,28 @@ import { thHasDataCells } from "./th-has-data-cells";
 const RULE_ID = "adaptable/th-has-data-cells";
 
 describe(RULE_ID, () => {
-  it("passes table with headers and data", () => {
+  it("reports the table once when its headers have no data cells", () => {
+    expectViolations(thHasDataCells, "<table><tr><th>Name</th><th>Age</th></tr></table>", {
+      targets: ["table"],
+      ruleId: RULE_ID,
+      impact: "serious",
+    });
+  });
+
+  it("accepts a data row under the headers", () => {
     expectNoViolations(
       thHasDataCells,
-      `
-      <table>
+      `<table>
         <tr><th>Name</th><th>Age</th></tr>
-        <tr><td>John</td><td>30</td></tr>
-      </table>
-    `,
+        <tr><td>Sam</td><td>30</td></tr>
+      </table>`,
     );
   });
 
-  it("reports table with only headers", () => {
-    expectViolations(
-      thHasDataCells,
-      `
-      <table>
-        <tr><th>Col 1</th><th>Col 2</th></tr>
-        <tr><th>Row 1</th><th>Row 2</th></tr>
-      </table>
-    `,
-      {
-        count: 1,
-        ruleId: RULE_ID,
-      },
-    );
-  });
-
-  it("skips presentational tables", () => {
+  it("ignores a presentational table containing only headers", () => {
     expectNoViolations(
       thHasDataCells,
-      `
-      <table role="presentation">
-        <tr><th>Header</th></tr>
-      </table>
-    `,
+      '<table role="presentation"><tr><th>Name</th><th>Age</th></tr></table>',
     );
   });
 });

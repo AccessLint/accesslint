@@ -3,5 +3,7 @@ dist/
 .claude/
 act-fixtures/
 test-results/
+.vitest-attachments/
+src/integration/__screenshots__/
 coverage/
 .env

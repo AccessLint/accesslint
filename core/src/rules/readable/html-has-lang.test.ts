@@ -1,30 +1,27 @@
-import { describe, it, expect } from "vitest";
+import { describe, expect, it } from "vitest";
 import { expectViolations, expectNoViolations } from "../../test-helpers";
 import { htmlHasLang } from "./html-has-lang";
 
 const RULE_ID = "readable/html-has-lang";
 
 describe(RULE_ID, () => {
-  it("reports missing lang", () => {
-    expectViolations(htmlHasLang, "<html><body></body></html>", { count: 1, ruleId: RULE_ID });
-  });
-
-  it("returns 'html' as the selector", () => {
-    const violations = expectViolations(htmlHasLang, "<html><body></body></html>", {
-      count: 1,
+  it("reports the document root when lang is missing", () => {
+    const [violation] = expectViolations(htmlHasLang, "<html><body>Welcome</body></html>", {
+      targets: ["html"],
       ruleId: RULE_ID,
+      impact: "serious",
+      contextMatches: /Welcome/,
     });
-    expect(violations[0].selector).toBe("html");
+    expect(violation.fix).toMatchObject({ type: "add-attribute", attribute: "lang" });
   });
 
-  it("passes with lang", () => {
-    expectNoViolations(htmlHasLang, '<html lang="en"><body></body></html>');
+  it("accepts a document language", () => {
+    expectNoViolations(htmlHasLang, '<html lang="en"><body>Welcome</body></html>');
   });
 
-  it("reports empty lang", () => {
-    expectViolations(htmlHasLang, '<html lang=""><body></body></html>', {
-      count: 1,
-      ruleId: RULE_ID,
+  it("reports an empty document language", () => {
+    expectViolations(htmlHasLang, '<html lang=""><body>Welcome</body></html>', {
+      targets: ["html"],
     });
   });
 });
