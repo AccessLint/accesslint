@@ -46,7 +46,7 @@ function buildAuditCode(timeout: number, captureEvidence: boolean, axeFirst: boo
     var axeStatus = "ok";
     var axeError = null;
     var resultTypes = captureEvidence ? ["violations", "incomplete"] : ["violations"];
-    return withTimeout(window.axe.run(document, { resultTypes, elementRef: true }), TIMEOUT)
+    return withTimeout(window.axe.run(document, { resultTypes, elementRef: true, iframes: false }), TIMEOUT)
       .then(function(axeResults) {
         axeTimeMs = performance.now() - axeStart;
         if (axeTimeMs > TIMEOUT) throw new Error("audit timeout");
@@ -218,6 +218,8 @@ function buildAuditCode(timeout: number, captureEvidence: boolean, axeFirst: boo
     unresolvedNodes,
     evidence: captureEvidence ? collectEvidence() : undefined,
     domElementCount: initialElements.size,
+    axeFirst,
+    frameCount: Array.from(initialElements).filter(el => el.localName === "iframe" || el.localName === "frame").length,
     axeTimeMs: axeResult.axeTimeMs,
     alTimeMs: alResult.alTimeMs,
     axeStatus: axeResult.axeStatus,
@@ -405,6 +407,8 @@ export async function auditSite(
           status: "ok",
           auditAttempts,
           domElementCount: raw.domElementCount,
+          frameCount: raw.frameCount,
+          axeFirst: raw.axeFirst,
           axeTimeMs: raw.axeTimeMs,
           alTimeMs: raw.alTimeMs,
           axeStatus: raw.axeStatus,

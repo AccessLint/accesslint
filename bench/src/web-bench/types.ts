@@ -39,6 +39,8 @@ export interface SiteResult {
   error?: string;
   auditAttempts?: number;
   domElementCount: number;
+  frameCount?: number;
+  axeFirst?: boolean;
   axeTimeMs: number;
   alTimeMs: number;
   axeStatus: "ok" | "error";
@@ -82,6 +84,8 @@ export interface CriterionPageResult {
 export interface BrowserAuditResult {
   unresolvedNodes: { axe: number; accesslint: number };
   domElementCount: number;
+  frameCount: number;
+  axeFirst: boolean;
   axeTimeMs: number;
   alTimeMs: number;
   axeStatus: "ok" | "error";
