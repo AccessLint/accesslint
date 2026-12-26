@@ -383,6 +383,8 @@ npm run bench   # performance benchmarks
 npm run build   # produces dist/index.js, dist/index.cjs, dist/index.d.ts, dist/index.iife.js
 ```
 
+To capture a local HTML fixture in an installed copy of Firefox, run `node scripts/firefox-screenshot.mjs fixture.html result.png` from `core/`. Choose a new output filename. The command uses a temporary profile and launches Firefox through LaunchServices on macOS to avoid a [headless startup hang](https://bugzilla.mozilla.org/show_bug.cgi?id=2060476).
+
 Found a bug or have a suggestion? [Open an issue](https://github.com/AccessLint/accesslint/issues).
 
 ## License

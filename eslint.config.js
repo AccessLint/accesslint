@@ -9,6 +9,8 @@ export default [
       "**/node_modules/**",
       "**/coverage/**",
       "**/.turbo/**",
+      "**/.claude/worktrees/**",
+      "**/.worktrees/**",
       "**/act-fixtures/**",
       "**/test-results/**",
       // eve writes compiled agent bundles and dev-runtime snapshots here.
