@@ -2,6 +2,7 @@ import { defineConfig } from "vite";
 import { resolve } from "path";
 
 export default defineConfig({
+  esbuild: { supported: { "optional-chain": true } },
   build: {
     lib: {
       entry: resolve(__dirname, "src/standalone.ts"),
