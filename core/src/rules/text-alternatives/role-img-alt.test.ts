@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { roleImgAlt } from "./role-img-alt";
-import {
-  expectNoViolations,
-  expectViolationResults,
-  expectViolations,
-  makeDoc,
-} from "../../test-helpers";
+import { expectNoViolations, expectViolations } from "../../test-helpers";
 
 const RULE_ID = "text-alternatives/role-img-alt";
 
@@ -30,16 +25,17 @@ describe(RULE_ID, () => {
     );
   });
 
-  it("FIXME #75 text-alternatives/role-img-alt reports an image role with only star glyphs as content", ({
-    skip,
-  }) => {
-    const doc = makeDoc('<span role="img">★★★</span>');
-    const violations = roleImgAlt.run(doc);
-    skip(violations.length === 0, "The rule treats the star glyphs as the image's accessible name");
-    expectViolationResults(doc, violations, {
+  it("reports an image role with only star glyphs as content", () => {
+    expectViolations(roleImgAlt, '<span role="img">★★★</span>', {
       targets: ["span"],
       ruleId: RULE_ID,
       impact: "serious",
+    });
+  });
+
+  it("reports an image role with only descendant text as content", () => {
+    expectViolations(roleImgAlt, '<span role="img"><span>Three stars</span></span>', {
+      targets: ["[role=img]"],
     });
   });
 

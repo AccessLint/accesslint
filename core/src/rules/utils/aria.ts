@@ -192,19 +192,28 @@ export function getAccessibleName(el: Element): string {
   return result;
 }
 
+export function getLabelledByText(el: Element): string {
+  const ids = el.getAttribute("aria-labelledby")?.trim();
+  if (!ids) return "";
+
+  const names: string[] = [];
+  for (const id of ids.split(/\s+/)) {
+    const ref = el.ownerDocument.getElementById(id);
+    if (!ref) continue;
+    const name =
+      ref.getAttribute("aria-label")?.trim() ||
+      (ref.matches('img, area, input[type="image"]') && ref.getAttribute("alt")?.trim()) ||
+      collectAccessibleText(ref, { includeHidden: isComputedHidden(ref) }).trim() ||
+      (ref !== el && ref.getAttribute("title")?.trim());
+    if (name) names.push(name);
+  }
+  return names.join(" ");
+}
+
 function _computeAccessibleName(el: Element): string {
   // aria-labelledby
-  const labelledBy = el.getAttribute("aria-labelledby");
-  if (labelledBy) {
-    const names = labelledBy
-      .split(/\s+/)
-      .map((id) => {
-        const ref = el.ownerDocument.getElementById(id);
-        return ref ? getAccessibleTextContent(ref).trim() : "";
-      })
-      .filter(Boolean);
-    if (names.length) return names.join(" ");
-  }
+  const labelledBy = getLabelledByText(el);
+  if (labelledBy) return labelledBy;
 
   // aria-label
   const ariaLabel = el.getAttribute("aria-label")?.trim();
@@ -212,6 +221,7 @@ function _computeAccessibleName(el: Element): string {
 
   // For inputs, check <label>
   if (
+    el instanceof HTMLButtonElement ||
     el instanceof HTMLInputElement ||
     el instanceof HTMLTextAreaElement ||
     el instanceof HTMLSelectElement
@@ -226,8 +236,32 @@ function _computeAccessibleName(el: Element): string {
     if (parentLabelText) return parentLabelText;
   }
 
+  // alt for images, area elements, and input[type="image"]
+  if (el instanceof HTMLImageElement && el.hasAttribute("alt")) return el.alt.trim();
+  if (el instanceof HTMLAreaElement || (el instanceof HTMLInputElement && el.type === "image")) {
+    const alt = el.alt?.trim();
+    if (alt) return alt;
+  }
+
+  if (el instanceof HTMLInputElement && ["button", "submit", "reset"].includes(el.type)) {
+    const value = el.value.trim();
+    if (value) return value;
+  }
+
   // title
-  const title = el.getAttribute("title")?.trim();
+  const title = el.getAttribute("title")?.trim() ?? "";
+  const tagName = el.tagName.toLowerCase();
+  const role = getComputedRole(el);
+  if (role === "img") {
+    const svgTitle =
+      tagName === "svg" ? el.querySelector(":scope > title")?.textContent?.trim() : "";
+    return svgTitle || title;
+  }
+
+  if (tagName === "button" || role === "button") {
+    return getAccessibleTextContent(el).trim() || title;
+  }
+
   if (title) return title;
 
   // placeholder as fallback for form controls (browsers expose it as name)
@@ -237,7 +271,6 @@ function _computeAccessibleName(el: Element): string {
   }
 
   // fieldset: name from <legend>
-  const tagName = el.tagName.toLowerCase();
   if (tagName === "fieldset") {
     const legend = el.querySelector(":scope > legend");
     if (legend) {
@@ -259,14 +292,6 @@ function _computeAccessibleName(el: Element): string {
   if (!(el instanceof HTMLInputElement)) {
     const text = getAccessibleTextContent(el).trim();
     if (text) return text;
-  }
-
-  // alt for images, area elements, and input[type="image"]
-  if (el instanceof HTMLImageElement || el instanceof HTMLAreaElement) {
-    return el.alt?.trim() ?? "";
-  }
-  if (el instanceof HTMLInputElement && el.type === "image") {
-    return el.alt?.trim() ?? "";
   }
 
   return "";
@@ -457,33 +482,27 @@ function isRemovedFromA11yTree(el: Element): boolean {
  * removed from the accessibility tree.
  */
 export function getAccessibleTextContent(el: Element): string {
+  return collectAccessibleText(el);
+}
+
+function collectAccessibleText(el: Element, reference?: { includeHidden: boolean }): string {
   let text = "";
   for (const node of el.childNodes) {
     if (node.nodeType === 3 /* TEXT_NODE */) {
       text += node.textContent ?? "";
     } else if (node.nodeType === 1 /* ELEMENT_NODE */) {
       const child = node as Element;
-      if (!isRemovedFromA11yTree(child)) {
+      if (reference?.includeHidden || !isRemovedFromA11yTree(child)) {
         const tagName = child.tagName?.toLowerCase();
-        if (tagName === "img" || tagName === "area") {
+        const labelledBy = reference ? "" : getLabelledByText(child);
+        if (labelledBy) {
+          text += labelledBy;
+        } else if (tagName === "img" || tagName === "area") {
           // Images/areas contribute their accessible name:
           // aria-labelledby > aria-label > alt > title
-          const imgLabelledBy = child.getAttribute("aria-labelledby");
-          if (imgLabelledBy) {
-            const imgNames = imgLabelledBy
-              .split(/\s+/)
-              .map((id) => child.ownerDocument.getElementById(id)?.textContent?.trim() ?? "")
-              .filter(Boolean);
-            if (imgNames.length) {
-              text += imgNames.join(" ");
-              continue;
-            }
-          }
           text +=
-            child.getAttribute("aria-label")?.trim() ??
-            child.getAttribute("alt") ??
-            child.getAttribute("title")?.trim() ??
-            "";
+            child.getAttribute("aria-label")?.trim() ||
+            (child.getAttribute("alt") ?? child.getAttribute("title")?.trim() ?? "");
         } else if (tagName === "svg") {
           // SVGs contribute their aria-label or <title> child text
           const svgLabel = child.getAttribute("aria-label")?.trim();
@@ -493,11 +512,14 @@ export function getAccessibleTextContent(el: Element): string {
             const title = child.querySelector("title");
             if (title) text += title.textContent ?? "";
           }
+        } else if (child.getAttribute("role") === "img") {
+          text +=
+            child.getAttribute("aria-label")?.trim() || child.getAttribute("title")?.trim() || "";
         } else if (child.getAttribute("aria-label")?.trim()) {
           // Elements with aria-label contribute their label (e.g. role="img")
           text += child.getAttribute("aria-label")!.trim();
         } else {
-          text += getAccessibleTextContent(child);
+          text += collectAccessibleText(child, reference);
         }
       }
     }
@@ -588,14 +610,8 @@ export function isVisibilityHidden(el: Element): boolean {
  */
 export function getExplicitAccessibleName(el: Element): string {
   // aria-labelledby
-  const labelledBy = el.getAttribute("aria-labelledby");
-  if (labelledBy) {
-    const names = labelledBy
-      .split(/\s+/)
-      .map((id) => el.ownerDocument.getElementById(id)?.textContent?.trim() ?? "")
-      .filter(Boolean);
-    if (names.length) return names.join(" ");
-  }
+  const labelledBy = getLabelledByText(el);
+  if (labelledBy) return labelledBy;
 
   // aria-label
   const ariaLabel = el.getAttribute("aria-label")?.trim();

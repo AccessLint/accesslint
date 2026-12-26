@@ -1,6 +1,6 @@
 import type { Rule } from "../types";
 import { getSelector, getHtmlSnippet } from "../utils/selector";
-import { isAriaHidden } from "../utils/aria";
+import { getLabelledByText, isAriaHidden } from "../utils/aria";
 import { NATIVE_LABELABLE_SELECTOR, findAssociatedLabel } from "./form-constants";
 
 export const labelTitleOnly: Rule = {
@@ -23,7 +23,7 @@ export const labelTitleOnly: Rule = {
       const hasTitle = input.hasAttribute("title") && input.getAttribute("title")?.trim();
       const hasAriaLabel =
         input.hasAttribute("aria-label") && input.getAttribute("aria-label")?.trim();
-      const hasAriaLabelledby = input.hasAttribute("aria-labelledby");
+      const hasAriaLabelledby = !!getLabelledByText(input);
 
       // Check for associated <label>
       const label = findAssociatedLabel(input);

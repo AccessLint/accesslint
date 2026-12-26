@@ -2,7 +2,7 @@ import type { Rule } from "../types";
 import { getSelector, getHtmlSnippet } from "../utils/selector";
 import {
   getAccessibleName,
-  getAccessibleTextContent,
+  getLabelledByText,
   isAriaHidden,
   isComputedHidden,
 } from "../utils/aria";
@@ -65,17 +65,8 @@ function getFormFieldName(el: Element): string {
 
   // "Name from author" roles and native <select>: compute without text content
   // 1. aria-labelledby
-  const labelledBy = el.getAttribute("aria-labelledby");
-  if (labelledBy) {
-    const names = labelledBy
-      .split(/\s+/)
-      .map((id) => {
-        const ref = el.ownerDocument.getElementById(id);
-        return ref ? getAccessibleTextContent(ref).trim() : "";
-      })
-      .filter(Boolean);
-    if (names.length) return names.join(" ");
-  }
+  const labelledBy = getLabelledByText(el);
+  if (labelledBy) return labelledBy;
 
   // 2. aria-label
   const ariaLabel = el.getAttribute("aria-label")?.trim();

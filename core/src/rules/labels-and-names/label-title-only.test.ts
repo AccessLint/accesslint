@@ -1,11 +1,6 @@
 import { describe, it } from "vitest";
 import { labelTitleOnly } from "./label-title-only";
-import {
-  expectViolations,
-  expectNoViolations,
-  expectViolationResults,
-  makeDoc,
-} from "../../test-helpers";
+import { expectViolations, expectNoViolations } from "../../test-helpers";
 
 const RULE_ID = "labels-and-names/label-title-only";
 
@@ -48,17 +43,27 @@ describe(RULE_ID, () => {
     );
   });
 
-  it("FIXME #71 labels-and-names/label-title-only reports a title-only input when aria-labelledby points to a missing label", ({
-    skip,
-  }) => {
-    const doc = makeDoc('<input title="Search" aria-labelledby="label">');
-    const violations = labelTitleOnly.run(doc);
-    skip(violations.length === 0, "The rule accepts aria-labelledby without a matching label");
-    expectViolationResults(doc, violations, {
+  it("reports a title-only input when aria-labelledby points to a missing label", () => {
+    expectViolations(labelTitleOnly, '<input title="Search" aria-labelledby="label">', {
       targets: ["input"],
       ruleId: RULE_ID,
       impact: "serious",
     });
+  });
+
+  it("reports a title-only input when it references itself", () => {
+    expectViolations(
+      labelTitleOnly,
+      '<input id="search" title="Search" aria-labelledby="search">',
+      { targets: ["input"] },
+    );
+  });
+
+  it("accepts a referenced image's text alternative as a label", () => {
+    expectNoViolations(
+      labelTitleOnly,
+      '<img id="label" alt="Find a book" src="search.svg"><input title="Search" aria-labelledby="label">',
+    );
   });
 
   it("ignores an input with no title", () => {
