@@ -43,7 +43,7 @@ jobs:
     # For workflow_run triggers, only run on a successful upstream publish —
     # a failed publish shouldn't kick off an hour of benchmark compute.
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false

@@ -76,11 +76,16 @@ export interface AggregateSummary {
   generatedAt: string;
 }
 
+function bothAuditsSucceeded(result: SiteResult): boolean {
+  return result.status === "ok" && result.axeStatus === "ok" && result.alStatus === "ok";
+}
+
 export function buildAggregateSummary(
   results: SiteResult[],
   concordance: CriterionConcordance[],
 ): AggregateSummary {
-  const ok = results.filter((r) => r.status === "ok");
+  const ok = results.filter(bothAuditsSucceeded);
+  if (!ok.length) throw new Error("No sites completed both audits");
   return {
     totalSites: results.length,
     okSites: ok.length,
@@ -99,8 +104,7 @@ export function printSummary(
   concordance: CriterionConcordance[],
   options: BenchOptions,
 ): void {
-  const ok = results.filter((r) => r.status === "ok");
-  const errors = results.filter((r) => r.status === "error");
+  const ok = results.filter(bothAuditsSucceeded);
 
   console.log("\n" + "=".repeat(70));
   console.log(`  Web Benchmark Summary`);
@@ -108,7 +112,7 @@ export function printSummary(
 
   console.log(`\n  Sites tested:    ${results.length}`);
   console.log(`    Successful:    ${ok.length}`);
-  console.log(`    Errors:        ${errors.length}`);
+  console.log(`    Errors:        ${results.length - ok.length}`);
 
   if (ok.length === 0) {
     console.log("\n  No successful audits to report.");
@@ -125,8 +129,8 @@ export function printSummary(
   console.log(`    Near-empty (<10): ${nearEmpty.length}`);
 
   // Audit-specific errors
-  const axeErrors = ok.filter((r) => r.axeStatus === "error");
-  const alErrors = ok.filter((r) => r.alStatus === "error");
+  const axeErrors = results.filter((r) => r.status === "ok" && r.axeStatus === "error");
+  const alErrors = results.filter((r) => r.status === "ok" && r.alStatus === "error");
   if (axeErrors.length > 0 || alErrors.length > 0) {
     console.log("\n  Audit Errors (on otherwise successful pages)");
     console.log(`    axe-core errors:   ${axeErrors.length}`);
