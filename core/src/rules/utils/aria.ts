@@ -1,3 +1,4 @@
+import { isVisuallyHidden } from "./visibility";
 import { getCachedComputedStyle } from "./color";
 import { composedChildren, getWindow } from "./dom";
 
@@ -544,22 +545,34 @@ function collectAccessibleText(el: Element, reference?: { includeHidden: boolean
  * their text as visible makes a control look like it says something twice.
  */
 function isStyleHidden(el: Element): boolean {
-  if (el instanceof HTMLElement && el.style.display === "none") return true;
-  if (!getWindow(el)) return false;
+  const style = getWindow(el) ? getCachedComputedStyle(el) : (el as HTMLElement).style;
+  return (
+    !!style &&
+    (style.display === "none" || style.visibility === "hidden" || isVisuallyHidden(style))
+  );
+}
+
+function isIconLigature(el: Element, node: Node): boolean {
+  if (!getWindow(el) || !/^[a-z0-9_]{3,}$/.test(node.textContent?.trim() ?? "")) return false;
   const style = getCachedComputedStyle(el);
-  return style.display === "none" || style.visibility === "hidden";
+  if (!/^["']?Material (Icons|Symbols)\b/i.test(style.fontFamily)) return false;
+  const range = el.ownerDocument.createRange();
+  if (!range.getBoundingClientRect) return false;
+  range.selectNodeContents(node);
+  const width = range.getBoundingClientRect().width;
+  return width > 0 && width <= parseFloat(style.fontSize) * 1.1;
 }
 
 function collectVisibleText(el: Element): string {
   let text = "";
   for (const node of el.childNodes) {
     if (node.nodeType === 3 /* TEXT_NODE */) {
-      text += node.textContent ?? "";
+      if (!isIconLigature(el, node)) text += node.textContent ?? "";
     } else if (node.nodeType === 1 /* ELEMENT_NODE */) {
       const child = node as Element;
       const tag = child.tagName.toLowerCase();
       // Skip non-rendered elements — their content is not visible text
-      if (tag === "style" || tag === "script" || tag === "svg") continue;
+      if (tag === "style" || tag === "script" || tag === "svg" || tag === "noscript") continue;
       // Skip elements removed from the accessibility tree
       if (child.getAttribute("aria-hidden") === "true") continue;
       if (isStyleHidden(child)) continue;
@@ -587,6 +600,7 @@ function collectVisibleText(el: Element): string {
  * result reads as the page does however the markup is indented.
  */
 export function getVisibleText(el: Element): string {
+  if (isStyleHidden(el)) return "";
   return collectVisibleText(el).replace(/\s+/g, " ").trim();
 }
 
