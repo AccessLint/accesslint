@@ -106,8 +106,11 @@ function buildPath(
   while (current && current !== docEl) {
     // Anchor to nearest ancestor with a stable ID
     if (current !== el && isStableId(current.id)) {
-      parts.unshift(`#${CSS.escape(current.id)}`);
-      break;
+      const anchor = `#${CSS.escape(current.id)}`;
+      if (!positional || resolvesTo(root, anchor, current)) {
+        parts.unshift(anchor);
+        break;
+      }
     }
 
     parts.unshift(buildSegment(current, positional));
@@ -127,9 +130,10 @@ function buildPath(
 
 /** Build a selector within a single root (document or shadow root). */
 function buildSelectorWithinRoot(el: Element): string {
-  if (isStableId(el.id)) return `#${CSS.escape(el.id)}`;
-
   const root = el.getRootNode() as Document | ShadowRoot;
+  if (isStableId(el.id) && (!root.getElementById || root.getElementById(el.id) === el)) {
+    return `#${CSS.escape(el.id)}`;
+  }
   const docEl = root instanceof ShadowRoot ? null : (root as Document).documentElement;
 
   // The document element itself — just use its tag name (unique by definition)

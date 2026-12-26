@@ -1,36 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { duplicateIdAria } from "./duplicate-id-aria";
-import type { Violation } from "../types";
-import { expectViolationResults, expectNoViolations, makeDoc } from "../../test-helpers";
+import { expectViolations, expectNoViolations } from "../../test-helpers";
 
 const RULE_ID = "labels-and-names/duplicate-id-aria";
 
 function expectDuplicates(html: string, targets: string[]) {
-  const doc = makeDoc(html);
-  return expectDuplicateResults(doc, duplicateIdAria.run(doc), targets);
-}
-
-function expectDuplicateResults(doc: Document, violations: Violation[], targets: string[]) {
-  expectViolationResults(doc, violations, {
-    count: targets.length,
-    ruleId: RULE_ID,
-    impact: "critical",
-  });
-  const reported = violations.map((violation) => {
-    const snippet = makeDoc(violation.html).body.firstElementChild;
-    const matches = Array.from(doc.querySelectorAll(violation.selector)).filter((element) =>
-      element.isEqualNode(snippet),
-    );
-    expect(matches, violation.html).toHaveLength(1);
-    if (violation.element !== undefined) expect(violation.element).toBe(matches[0]);
-    return matches[0];
-  });
-  for (const selector of targets) {
-    const expected = doc.querySelectorAll(selector);
-    expect(expected, selector).toHaveLength(1);
-    expect(reported.includes(expected[0]), selector).toBe(true);
-  }
-  return violations;
+  return expectViolations(duplicateIdAria, html, { targets, ruleId: RULE_ID, impact: "critical" });
 }
 
 describe(RULE_ID, () => {
@@ -94,19 +69,12 @@ describe(RULE_ID, () => {
     );
   });
 
-  it("FIXME #66 labels-and-names/duplicate-id-aria reports a duplicate label ID when the first label has display:none", ({
-    skip,
-  }) => {
-    const doc = makeDoc(
+  it("reports a duplicate label ID when the first label has display:none", () => {
+    expectDuplicates(
       `<span id="label" style="display:none">Old username</span><span id="label" class="current">Email address</span>
       <input aria-labelledby="label">`,
+      ["span.current"],
     );
-    const violations = duplicateIdAria.run(doc);
-    skip(
-      violations.length === 0,
-      "The rule ignores the first label even though it names the input",
-    );
-    expectDuplicateResults(doc, violations, ["span.current"]);
   });
 
   it("accepts a distinct ID for the first label with display:none", () => {
@@ -117,19 +85,21 @@ describe(RULE_ID, () => {
     );
   });
 
-  it("FIXME #67 labels-and-names/duplicate-id-aria reports a duplicate label ID when the first label has the hidden attribute", ({
-    skip,
-  }) => {
-    const doc = makeDoc(
+  it("reports a duplicate label ID when the first label has the hidden attribute", () => {
+    expectDuplicates(
       `<span id="label" hidden>Old username</span><span id="label" class="current">Email address</span>
       <input aria-labelledby="label">`,
+      ["span.current"],
     );
-    const violations = duplicateIdAria.run(doc);
-    skip(
-      violations.length === 0,
-      "The rule ignores the first label even though it names the input",
+  });
+
+  it("identifies the second of two identical labels in repeated containers", () => {
+    expectDuplicates(
+      `<div id="row"><span id="label">Name</span></div>
+      <div id="row"><span id="label">Name</span></div>
+      <input aria-labelledby="label">`,
+      ["div + div > span"],
     );
-    expectDuplicateResults(doc, violations, ["span.current"]);
   });
 
   it("accepts a distinct ID for the first label with the hidden attribute", () => {

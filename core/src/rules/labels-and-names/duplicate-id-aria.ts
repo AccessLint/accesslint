@@ -19,21 +19,22 @@ export const duplicateIdAria: Rule = {
     // Skip elements hidden via display:none or visibility:hidden — responsive
     // sites often duplicate components for mobile/desktop with matching IDs,
     // but only one is visible at a time.
-    const idCount = new Map<string, number>();
+    const firstById = new Map<string, Element>();
+    const duplicates = new Map<string, Element>();
     for (const el of doc.querySelectorAll("[id]")) {
-      if (!activeRefs.has(el.id)) continue;
+      if (!activeRefs.has(el.id) || duplicates.has(el.id)) continue;
+      if (!firstById.has(el.id)) {
+        firstById.set(el.id, el);
+        continue;
+      }
       if (el instanceof HTMLElement) {
         if (el.style.display === "none" || el.style.visibility === "hidden") continue;
         if (el.hidden) continue;
       }
-      idCount.set(el.id, (idCount.get(el.id) ?? 0) + 1);
+      duplicates.set(el.id, el);
     }
 
-    for (const [id, count] of idCount) {
-      if (count <= 1) continue;
-
-      const els = doc.querySelectorAll(`#${CSS.escape(id)}`);
-
+    for (const [id, duplicate] of duplicates) {
       // Find which element references this ID
       const ariaRef = doc.querySelector(
         ARIA_ID_ATTRS.map((a) => `[${a}~="${CSS.escape(id)}"]`).join(", "),
@@ -50,11 +51,12 @@ export const duplicateIdAria: Rule = {
 
       violations.push({
         ruleId: "labels-and-names/duplicate-id-aria",
-        selector: getSelector(els[1]),
-        html: getHtmlSnippet(els[1]),
+        element: duplicate,
+        selector: getSelector(duplicate),
+        html: getHtmlSnippet(duplicate),
         impact: "critical" as const,
         message: `Duplicate ID "${id}" referenced by ${refDesc ?? "an accessibility attribute"}.`,
-        context: `First element: ${getHtmlSnippet(els[0])}${refDesc ? `\nReferenced by: ${refDesc}` : ""}`,
+        context: `First element: ${getHtmlSnippet(firstById.get(id)!)}${refDesc ? `\nReferenced by: ${refDesc}` : ""}`,
         fix: {
           type: "suggest",
           suggestion:
