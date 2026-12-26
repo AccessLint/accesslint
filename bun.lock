@@ -19,7 +19,7 @@
       "name": "@accesslint/bench",
       "version": "0.0.0",
       "dependencies": {
-        "@accesslint/core": ">=0.21.0 <1.0.0",
+        "@accesslint/core": "workspace:*",
         "axe-core": "^4.14.1",
       },
       "devDependencies": {
@@ -55,7 +55,7 @@
       },
       "dependencies": {
         "@accesslint/chrome": "workspace:*",
-        "@accesslint/core": ">=0.21.0 <1.0.0",
+        "@accesslint/core": "workspace:*",
         "chrome-remote-interface": "^0.34.0",
       },
       "devDependencies": {
@@ -149,7 +149,7 @@
       "name": "@accesslint/jest",
       "version": "0.1.3",
       "dependencies": {
-        "@accesslint/core": ">=0.21.0 <1.0.0",
+        "@accesslint/core": "workspace:*",
       },
       "devDependencies": {
         "@accesslint/matchers-internal": "workspace:*",
@@ -170,7 +170,7 @@
       "name": "@accesslint/matchers-internal",
       "version": "0.1.0",
       "dependencies": {
-        "@accesslint/core": ">=0.21.0 <1.0.0",
+        "@accesslint/core": "workspace:*",
         "@accesslint/heal-diff": "workspace:*",
       },
       "devDependencies": {
@@ -189,7 +189,7 @@
       "dependencies": {
         "@accesslint/chrome": "workspace:*",
         "@accesslint/cli": "workspace:*",
-        "@accesslint/core": ">=0.21.0 <1.0.0",
+        "@accesslint/core": "workspace:*",
         "@modelcontextprotocol/sdk": "^1.12.1",
         "zod": "^3.24.0",
       },
@@ -208,7 +208,7 @@
       "name": "@accesslint/playwright",
       "version": "0.8.0",
       "dependencies": {
-        "@accesslint/core": ">=0.21.0 <1.0.0",
+        "@accesslint/core": "workspace:*",
       },
       "devDependencies": {
         "@accesslint/heal-diff": "workspace:*",
@@ -233,7 +233,7 @@
         "accesslint-report": "dist/cli.js",
       },
       "dependencies": {
-        "@accesslint/core": ">=0.21.0 <1.0.0",
+        "@accesslint/core": "workspace:*",
       },
       "devDependencies": {
         "@types/node": "^25.3.0",
@@ -247,7 +247,7 @@
       "name": "@accesslint/source",
       "version": "0.1.1",
       "dependencies": {
-        "@accesslint/core": ">=0.21.0 <1.0.0",
+        "@accesslint/core": "workspace:*",
         "@babel/parser": "^7.26.0",
       },
       "devDependencies": {
@@ -262,7 +262,7 @@
       "name": "@accesslint/storybook-addon",
       "version": "0.8.13",
       "dependencies": {
-        "@accesslint/core": ">=0.21.0 <1.0.0",
+        "@accesslint/core": "workspace:*",
         "@accesslint/vitest": "workspace:*",
       },
       "devDependencies": {
@@ -284,7 +284,7 @@
       "name": "@accesslint/vitest",
       "version": "0.3.2",
       "dependencies": {
-        "@accesslint/core": ">=0.21.0 <1.0.0",
+        "@accesslint/core": "workspace:*",
       },
       "devDependencies": {
         "@accesslint/matchers-internal": "workspace:*",

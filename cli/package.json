@@ -29,7 +29,7 @@
   },
   "dependencies": {
     "@accesslint/chrome": "workspace:*",
-    "@accesslint/core": ">=0.21.0 <1.0.0",
+    "@accesslint/core": "workspace:*",
     "chrome-remote-interface": "^0.34.0"
   },
   "devDependencies": {

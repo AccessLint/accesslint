@@ -26,7 +26,6 @@ import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const CORE = "@accesslint/core";
-const CORE_RANGE = /^>=(0\.\d+\.\d+) <1\.0\.0$/;
 const SECTIONS = ["dependencies", "devDependencies", "peerDependencies"];
 /** Sections a consumer actually installs, and so the ones the invariants cover. */
 const PUBLISHED_SECTIONS = ["dependencies", "peerDependencies"];
@@ -54,9 +53,16 @@ function localVersion(depName) {
   return sibling.version;
 }
 
+function publishedVersion(name) {
+  const version = localVersion(name);
+  if (name !== CORE) return version;
+  const major = Number(version.split(".")[0]);
+  return `>=${version} <${major + 1}.0.0`;
+}
+
 for (const section of SECTIONS) {
   for (const [name, range] of Object.entries(pkg[section] ?? {})) {
-    if (range === "workspace:*") pkg[section][name] = localVersion(name);
+    if (range === "workspace:*") pkg[section][name] = publishedVersion(name);
   }
 }
 
@@ -69,8 +75,8 @@ for (const section of PUBLISHED_SECTIONS) {
   for (const [name, range] of Object.entries(pkg[section] ?? {})) {
     if (!name.startsWith("@accesslint/")) continue;
     if (name === CORE) {
-      if (!CORE_RANGE.test(range))
-        failures.push(`${section}.${name} must allow patch and minor updates, got "${range}".`);
+      if (range !== publishedVersion(CORE))
+        failures.push(`${section}.${name} must use workspace:* before publishing.`);
     } else if (!EXACT_VERSION.test(range)) {
       failures.push(
         `${section}.${name} is "${range}", not an exact version. ` +
@@ -95,11 +101,11 @@ function publishedDependencies(name, version) {
 
 if (skipRegistryCheck) {
   console.log("Skipping registry diamond check (--skip-registry-check)");
-} else if (failures.length === 0) {
+} else {
   const ours = pkg.dependencies ?? {};
   for (const [name, range] of Object.entries(ours)) {
     if (!name.startsWith("@accesslint/")) continue;
-    const version = name === CORE ? CORE_RANGE.exec(range)[1] : range;
+    const version = name === CORE ? localVersion(name) : range;
     const theirs = publishedDependencies(name, version);
     if (theirs === null) {
       failures.push(
@@ -111,16 +117,10 @@ if (skipRegistryCheck) {
     for (const [shared, theirVersion] of Object.entries(theirs)) {
       if (!shared.startsWith("@accesslint/")) continue;
       const ourVersion = ours[shared];
-      if (!ourVersion || ourVersion === theirVersion) continue;
-      if (shared === CORE) {
+      if (ourVersion && ourVersion !== theirVersion) {
         failures.push(
-          `${pkg.name} requires ${CORE}@${ourVersion} but ${name}@${version} requires ${theirVersion}. ` +
-            `Release ${name} with the same Core range first.`,
-        );
-      } else {
-        failures.push(
-          `${pkg.name} pins ${shared}@${ourVersion} but ${name}@${version} pins ` +
-            `${shared}@${theirVersion}. npm would install both copies. ` +
+          `${pkg.name} requires ${shared}@${ourVersion} but ${name}@${version} requires ` +
+            `${shared}@${theirVersion}. ` +
             `Release ${name} against ${shared}@${ourVersion} first.`,
         );
       }

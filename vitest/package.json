@@ -61,7 +61,7 @@
     "prepublishOnly": "bun run build"
   },
   "dependencies": {
-    "@accesslint/core": ">=0.21.0 <1.0.0"
+    "@accesslint/core": "workspace:*"
   },
   "devDependencies": {
     "@accesslint/matchers-internal": "workspace:*",

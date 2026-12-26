@@ -14,7 +14,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@accesslint/core": ">=0.21.0 <1.0.0",
+    "@accesslint/core": "workspace:*",
     "axe-core": "^4.14.1"
   },
   "devDependencies": {

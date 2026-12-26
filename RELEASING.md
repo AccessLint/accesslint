@@ -6,18 +6,15 @@ and publishes to npm.
 
 ## Dependency versions and release order
 
-Declare `"@accesslint/core": ">=0.21.0 <1.0.0"` directly in each consumer's
-`package.json`. Bun links the local Core workspace when its version satisfies
-this range. npm users can take patch and minor updates up to the next major.
-A caret on a `0.x` version would exclude the next minor.
+Use `workspace:*` for local AccessLint dependencies. At publish time,
+`scripts/prepare-publish.mjs` converts `@accesslint/core` to a range from
+the workspace version up to the next major. Core `0.21.0` becomes
+`>=0.21.0 <1.0.0`, allowing both patch and minor updates. Other AccessLint
+dependencies stay pinned to exact versions.
 
-Keep `workspace:*` for other AccessLint dependencies. The release script
-pins those to exact versions. It checks that the minimum Core version is
-published and that packages sharing Core declare the same range.
-
-Publish CLI before MCP and Vitest before the Storybook addon. For the first
-release with ranges, publish CLI and Vitest with the new range before
-publishing their consumers. Existing npm releases retain their original pins.
+Publish CLI before MCP and Vitest before the Storybook addon. The publish
+check requires matching Core ranges when two packages share Core.
+Existing npm releases retain their original pins.
 
 Run the publish check locally before tagging to see what the workflow will see:
 
