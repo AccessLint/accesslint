@@ -1,5 +1,5 @@
-import type { Rule, Violation } from "../types";
-import { getSelector, getHtmlSnippet } from "../utils/selector";
+import type { Rule } from "../types";
+import { createViolation } from "../define-rule";
 import { isAriaHidden } from "../utils/aria";
 
 // Elements that are natively interactive (for nesting checks).
@@ -57,9 +57,7 @@ const COMPOSITE_OWNED_ROLES: Record<string, Set<string>> = {
 };
 
 export function isInteractiveRole(role: string): boolean {
-  return (
-    INTERACTIVE_ROLES.has(role) || Object.prototype.hasOwnProperty.call(COMPOSITE_OWNED_ROLES, role)
-  );
+  return INTERACTIVE_ROLES.has(role) || Object.hasOwn(COMPOSITE_OWNED_ROLES, role);
 }
 
 /** True when child's explicit role is expected inside parent's composite widget role. */
@@ -82,8 +80,7 @@ function isInteractive(el: Element): boolean {
     }
     if (tagName === "img" && !el.hasAttribute("usemap")) return false;
     if (tagName === "input" && (el as HTMLInputElement).type === "hidden") return false;
-    if ((el as HTMLButtonElement | HTMLInputElement).disabled) return false;
-    return true;
+    return !(el as HTMLButtonElement | HTMLInputElement).disabled;
   }
 
   // Check for explicit interactive role
@@ -95,9 +92,7 @@ function isInteractive(el: Element): boolean {
   if (tabindex !== null && tabindex !== "-1") return true;
 
   // Check for contenteditable
-  if (el.getAttribute("contenteditable") === "true") return true;
-
-  return false;
+  return el.getAttribute("contenteditable") === "true";
 }
 
 /**
@@ -114,6 +109,29 @@ function isInteractiveContainer(el: Element): boolean {
   return false;
 }
 
+function* nestedControls(doc: Document) {
+  const root = doc.body ?? (doc as unknown as ShadowRoot);
+  const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+  const containers: Element[] = [];
+
+  // Process body itself, then walk
+  for (let node: Node | null = walker.currentNode; node; node = walker.nextNode()) {
+    const child = node as Element;
+    if (isAriaHidden(child) || !isInteractive(child)) continue;
+
+    // Pop ancestors that no longer contain the current node
+    let parent = containers.at(-1);
+    while (parent && !parent.contains(child)) {
+      containers.pop();
+      parent = containers.at(-1);
+    }
+    if (parent && !isAllowedNesting(parent, child)) yield { parent, child };
+
+    // Only push as ancestor if it's a container where nesting is problematic
+    if (isInteractiveContainer(child)) containers.push(child);
+  }
+}
+
 export const nestedInteractive: Rule = {
   id: "keyboard-accessible/nested-interactive",
   category: "keyboard-accessible",
@@ -124,52 +142,20 @@ export const nestedInteractive: Rule = {
   guidance:
     "Nesting interactive elements (like a button inside a link, or a link inside a button) creates unpredictable behavior and confuses assistive technologies. The browser may remove the inner element from the accessibility tree. Restructure the HTML so interactive elements are siblings, not nested. If you need a clickable card, use CSS and JavaScript rather than nesting.",
   run(doc) {
-    const violations: Violation[] = [];
-    const root = doc.body ?? (doc as unknown as ShadowRoot);
-    if (!root) return violations;
-
-    const ownerDoc = doc.body ? doc : (doc as unknown as ShadowRoot).ownerDocument;
-    const walker = ownerDoc.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
-    const interactiveAncestors: Element[] = [];
-
-    let node: Element | null = walker.currentNode as Element;
-    // Process body itself, then walk
-    while (node) {
-      // Pop ancestors that no longer contain the current node
-      while (
-        interactiveAncestors.length > 0 &&
-        !interactiveAncestors[interactiveAncestors.length - 1].contains(node)
-      ) {
-        interactiveAncestors.pop();
-      }
-
-      if (!isAriaHidden(node) && isInteractive(node)) {
-        if (interactiveAncestors.length > 0) {
-          const parent = interactiveAncestors[interactiveAncestors.length - 1];
-          if (!isAllowedNesting(parent, node)) {
-            violations.push({
-              ruleId: "keyboard-accessible/nested-interactive",
-              selector: getSelector(node),
-              html: getHtmlSnippet(node),
-              impact: "serious" as const,
-              message: `Interactive element <${node.tagName.toLowerCase()}> is nested inside <${parent.tagName.toLowerCase()}>.`,
-              fix: {
-                type: "suggest",
-                suggestion:
-                  "Move the nested interactive element outside its interactive parent so they are siblings instead of nested",
-              } as const,
-            });
-          }
-        }
-        // Only push as ancestor if it's a container where nesting is problematic
-        if (isInteractiveContainer(node)) {
-          interactiveAncestors.push(node);
-        }
-      }
-
-      node = walker.nextNode() as Element | null;
+    const violations = [];
+    for (const { parent, child } of nestedControls(doc)) {
+      violations.push(
+        createViolation(nestedInteractive.id, child, {
+          impact: "serious",
+          message: `Interactive element <${child.tagName.toLowerCase()}> is nested inside <${parent.tagName.toLowerCase()}>.`,
+          fix: {
+            type: "suggest",
+            suggestion:
+              "Move the nested interactive element outside its interactive parent so they are siblings instead of nested",
+          },
+        }),
+      );
     }
-
     return violations;
   },
 };

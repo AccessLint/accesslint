@@ -1,10 +1,8 @@
-import type { Rule } from "../types";
-import { getSelector, getHtmlSnippet } from "../utils/selector";
-import { getAccessibleName, isAriaHidden, isComputedHidden, isInShadowDOM } from "../utils/aria";
+import { defineElementRule } from "../define-rule";
+import { getAccessibleName, isComputedHidden, isInShadowDOM } from "../utils/aria";
 
-export const ariaCommandName: Rule = {
+export const ariaCommandName = defineElementRule({
   id: "labels-and-names/aria-command-name",
-  category: "labels-and-names",
   actRuleIds: ["m6b1q3"],
   wcag: ["4.1.2"],
   level: "A",
@@ -15,43 +13,30 @@ export const ariaCommandName: Rule = {
   applicable: (doc) =>
     doc.querySelector('[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]') !==
     null,
-  run(doc) {
-    const violations = [];
+  // Check elements with command roles
+  selector: '[role="button"], [role="link"], [role="menuitem"]',
+  check(el) {
+    if (isComputedHidden(el)) return;
+    // Skip shadow DOM elements — name resolution can't reliably cross shadow boundaries
+    if (isInShadowDOM(el)) return;
 
-    // Check elements with command roles
-    for (const el of doc.querySelectorAll('[role="button"], [role="link"], [role="menuitem"]')) {
-      if (isAriaHidden(el)) continue;
-      if (isComputedHidden(el)) continue;
-      // Skip shadow DOM elements — name resolution can't reliably cross shadow boundaries
-      if (isInShadowDOM(el)) continue;
+    // Skip native elements handled by other rules, UNLESS the explicit
+    // role is menuitem (ACT m6b1q3 — a <button role="menuitem"> is a
+    // command that this rule must check).
+    const tagName = el.tagName.toLowerCase();
+    const isNativeCommand = tagName === "button" || tagName === "a";
+    if (isNativeCommand && el.getAttribute("role") !== "menuitem") return;
 
-      // Skip native elements handled by other rules, UNLESS the explicit
-      // role is menuitem (ACT m6b1q3 — a <button role="menuitem"> is a
-      // command that this rule must check).
-      const explicitRole = el.getAttribute("role");
-      if (
-        (el.tagName.toLowerCase() === "button" || el.tagName.toLowerCase() === "a") &&
-        explicitRole !== "menuitem"
-      )
-        continue;
+    if (getAccessibleName(el)) return;
 
-      const name = getAccessibleName(el);
-      if (!name) {
-        // Check for img alt inside
-        const img = el.querySelector("img[alt]");
-        if (img?.getAttribute("alt")?.trim()) continue;
+    // Check for img alt inside
+    const img = el.querySelector("img[alt]");
+    if (img?.getAttribute("alt")?.trim()) return;
 
-        violations.push({
-          ruleId: "labels-and-names/aria-command-name",
-          selector: getSelector(el),
-          html: getHtmlSnippet(el),
-          impact: "serious" as const,
-          message: "ARIA command has no accessible name.",
-          fix: { type: "add-attribute", attribute: "aria-label", value: "" } as const,
-        });
-      }
-    }
-
-    return violations;
+    return {
+      impact: "serious",
+      message: "ARIA command has no accessible name.",
+      fix: { type: "add-attribute", attribute: "aria-label", value: "" },
+    };
   },
-};
+});

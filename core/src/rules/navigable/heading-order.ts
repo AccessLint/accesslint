@@ -1,6 +1,11 @@
-import type { Rule } from "../types";
-import { getSelector, getHtmlSnippet } from "../utils/selector";
+import { createViolation } from "../define-rule";
+import type { Rule, Violation } from "../types";
+import { getHtmlSnippet } from "../utils/selector";
 import { isComputedHidden } from "../utils/aria";
+
+function headingLevel(heading: Element): number {
+  return parseInt(heading.getAttribute("aria-level") ?? heading.tagName[1], 10);
+}
 
 export const headingOrder: Rule = {
   id: "navigable/heading-order",
@@ -16,34 +21,27 @@ export const headingOrder: Rule = {
   guidance:
     "Screen reader users navigate by headings to understand page structure. Skipping levels (h2 to h4) suggests missing content and creates confusion. Start with h1 for the page title, then use h2 for main sections, h3 for subsections, etc. You can go back up (h3 to h2) when starting a new section.",
   run(doc) {
-    const violations = [];
-    const headings = doc.querySelectorAll("h1, h2, h3, h4, h5, h6, [role='heading']");
-    let lastLevel = 0;
-    let lastHeading: Element | null = null;
+    const violations: Violation[] = [];
+    const headings = doc.querySelectorAll('h1, h2, h3, h4, h5, h6, [role="heading"]');
+    let previous: { element: Element; level: number } | undefined;
     for (const heading of headings) {
       if (isComputedHidden(heading)) continue;
-      let level: number;
-      if (heading.hasAttribute("aria-level")) {
-        level = parseInt(heading.getAttribute("aria-level")!, 10);
-      } else {
-        level = parseInt(heading.tagName[1], 10);
+      const level = headingLevel(heading);
+      if (previous && previous.level > 0 && level > previous.level + 1) {
+        const expected = previous.level + 1;
+        violations.push(
+          createViolation(headingOrder.id, heading, {
+            impact: "moderate",
+            message: `Heading level ${level} skipped from level ${previous.level}. Use h${expected} instead.`,
+            context: `Previous heading: ${getHtmlSnippet(previous.element)}`,
+            fix: {
+              type: "suggest",
+              suggestion: `Change this heading to an h${expected} element to maintain proper heading hierarchy`,
+            },
+          }),
+        );
       }
-      if (lastLevel > 0 && level > lastLevel + 1) {
-        violations.push({
-          ruleId: "navigable/heading-order",
-          selector: getSelector(heading),
-          html: getHtmlSnippet(heading),
-          impact: "moderate" as const,
-          message: `Heading level ${level} skipped from level ${lastLevel}. Use h${lastLevel + 1} instead.`,
-          context: lastHeading ? `Previous heading: ${getHtmlSnippet(lastHeading)}` : undefined,
-          fix: {
-            type: "suggest" as const,
-            suggestion: `Change this heading to an h${lastLevel + 1} element to maintain proper heading hierarchy`,
-          },
-        });
-      }
-      lastLevel = level;
-      lastHeading = heading;
+      previous = { element: heading, level };
     }
     return violations;
   },

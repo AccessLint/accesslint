@@ -1,10 +1,8 @@
-import type { Rule } from "../types";
-import { getSelector, getHtmlSnippet } from "../utils/selector";
-import { isAriaHidden, isVisibilityHidden, getExplicitAccessibleName } from "../utils/aria";
+import { defineElementRule } from "../define-rule";
+import { isVisibilityHidden, getExplicitAccessibleName } from "../utils/aria";
 
-export const objectAlt: Rule = {
+export const objectAlt = defineElementRule({
   id: "text-alternatives/object-alt",
-  category: "text-alternatives",
   actRuleIds: ["8fc3b6"],
   wcag: ["1.1.1"],
   level: "A",
@@ -18,43 +16,29 @@ export const objectAlt: Rule = {
     doc.querySelector(
       'object:not([aria-hidden="true"]):not([role="presentation"]):not([role="none"])',
     ) !== null,
-  run(doc) {
-    const violations = [];
+  selector: "object",
+  check(obj) {
+    if (isVisibilityHidden(obj)) return;
 
-    for (const obj of doc.querySelectorAll("object")) {
-      if (isAriaHidden(obj)) continue;
+    // Skip objects that are purely decorative
+    const role = obj.getAttribute("role");
+    if (role === "presentation" || role === "none") return;
 
-      if (isVisibilityHidden(obj)) continue;
+    if (getExplicitAccessibleName(obj)) return;
 
-      // Skip objects that are purely decorative
-      if (obj.getAttribute("role") === "presentation" || obj.getAttribute("role") === "none") {
-        continue;
-      }
+    // Skip objects loading HTML documents with accessible fallback content.
+    // When a non-image object fails to load, the fallback is shown instead.
+    const data = obj.getAttribute("data") || "";
+    const type = obj.getAttribute("type") || "";
+    const isImage =
+      type.startsWith("image/") || /\.(png|jpg|jpeg|gif|svg|webp|bmp|ico)$/i.test(data);
+    if (!isImage && obj.querySelector("img[alt]")?.getAttribute("alt")?.trim()) return;
 
-      if (getExplicitAccessibleName(obj)) continue;
-
-      // Skip objects loading HTML documents with accessible fallback content.
-      // When a non-image object fails to load, the fallback is shown instead.
-      const data = obj.getAttribute("data") || "";
-      const type = obj.getAttribute("type") || "";
-      const isImage =
-        type.startsWith("image/") || /\.(png|jpg|jpeg|gif|svg|webp|bmp|ico)$/i.test(data);
-      if (!isImage) {
-        const fallbackImg = obj.querySelector("img[alt]");
-        if (fallbackImg && fallbackImg.getAttribute("alt")?.trim()) continue;
-      }
-
-      violations.push({
-        ruleId: "text-alternatives/object-alt",
-        selector: getSelector(obj),
-        html: getHtmlSnippet(obj),
-        impact: "serious" as const,
-        message:
-          "<object> element is missing alternative text. Add aria-label, aria-labelledby, or a title attribute.",
-        fix: { type: "add-attribute", attribute: "aria-label", value: "" } as const,
-      });
-    }
-
-    return violations;
+    return {
+      impact: "serious",
+      message:
+        "<object> element is missing alternative text. Add aria-label, aria-labelledby, or a title attribute.",
+      fix: { type: "add-attribute", attribute: "aria-label", value: "" },
+    };
   },
-};
+});

@@ -1,7 +1,6 @@
-import type { DeclarativeRule } from "../types";
 import { compileDeclarativeRule } from "../engine";
 
-const tabindexSpec: DeclarativeRule = {
+export const tabindex = compileDeclarativeRule({
   id: "keyboard-accessible/tabindex",
   selector: "[tabindex]",
   check: { type: "attribute-value", attribute: "tabindex", operator: ">", value: 0 },
@@ -16,6 +15,4 @@ const tabindexSpec: DeclarativeRule = {
   guidance:
     "Positive tabindex values force elements to the front of the tab order regardless of DOM position, creating unpredictable navigation for keyboard users. Use tabindex='0' to add elements to the natural tab order, or tabindex='-1' to make elements programmatically focusable but not in tab order. Rely on DOM order for tab sequence.",
   fix: { type: "set-attribute", attribute: "tabindex", value: "0" },
-};
-
-export const tabindex = compileDeclarativeRule(tabindexSpec);
+});

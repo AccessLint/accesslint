@@ -1,6 +1,5 @@
-import type { Rule } from "../types";
-import { getSelector, getHtmlSnippet } from "../utils/selector";
-import { isAriaHidden, getImplicitRole } from "../utils/aria";
+import { defineElementRule } from "../define-rule";
+import { getImplicitRole } from "../utils/aria";
 
 // Elements that cannot have any role override
 const NO_ROLE_ALLOWED = new Set([
@@ -20,8 +19,27 @@ const NO_ROLE_ALLOWED = new Set([
   "track",
 ]);
 
+const PRESENTATION_ROLES = new Set(["none", "presentation"]);
+const EMBEDDED_CONTENT_ROLES = new Set(["application", "document", "img", "none", "presentation"]);
+const HEADING_ROLES = new Set(["doc-subtitle", "none", "presentation", "tab"]);
+const LIST_ROLES = new Set([
+  "directory",
+  "group",
+  "listbox",
+  "menu",
+  "menubar",
+  "none",
+  "presentation",
+  "radiogroup",
+  "tablist",
+  "toolbar",
+  "tree",
+]);
+
+type AllowedRoles = ReadonlySet<string> | "any" | "none";
+
 // Map of elements to allowed roles (beyond implicit role)
-const ELEMENT_ALLOWED_ROLES: Record<string, Set<string> | "any" | "none"> = {
+const ELEMENT_ALLOWED_ROLES: Record<string, AllowedRoles> = {
   a: new Set([
     "button",
     "checkbox",
@@ -70,7 +88,7 @@ const ELEMENT_ALLOWED_ROLES: Record<string, Set<string> | "any" | "none"> = {
   bdo: "any",
   blockquote: "any",
   body: "none",
-  br: new Set(["none", "presentation"]),
+  br: PRESENTATION_ROLES,
   button: new Set([
     "checkbox",
     "combobox",
@@ -99,25 +117,25 @@ const ELEMENT_ALLOWED_ROLES: Record<string, Set<string> | "any" | "none"> = {
   dl: new Set(["group", "list", "none", "presentation"]),
   dt: new Set(["listitem"]),
   em: "any",
-  embed: new Set(["application", "document", "img", "none", "presentation"]),
+  embed: EMBEDDED_CONTENT_ROLES,
   fieldset: new Set(["group", "none", "presentation", "radiogroup"]),
   figcaption: new Set(["group", "none", "presentation"]),
   figure: new Set(["doc-example", "none", "presentation"]),
   footer: new Set(["doc-footnote", "group", "none", "presentation"]),
   form: new Set(["none", "presentation", "search"]),
-  h1: new Set(["doc-subtitle", "none", "presentation", "tab"]),
-  h2: new Set(["doc-subtitle", "none", "presentation", "tab"]),
-  h3: new Set(["doc-subtitle", "none", "presentation", "tab"]),
-  h4: new Set(["doc-subtitle", "none", "presentation", "tab"]),
-  h5: new Set(["doc-subtitle", "none", "presentation", "tab"]),
-  h6: new Set(["doc-subtitle", "none", "presentation", "tab"]),
+  h1: HEADING_ROLES,
+  h2: HEADING_ROLES,
+  h3: HEADING_ROLES,
+  h4: HEADING_ROLES,
+  h5: HEADING_ROLES,
+  h6: HEADING_ROLES,
   header: new Set(["group", "none", "presentation"]),
   hgroup: "any",
   hr: new Set(["doc-pagebreak", "none", "presentation"]),
   i: "any",
-  iframe: new Set(["application", "document", "img", "none", "presentation"]),
+  iframe: EMBEDDED_CONTENT_ROLES,
   img: "any", // Special handling needed for alt=""
-  "img[alt='']": new Set(["none", "presentation"]),
+  "img[alt='']": PRESENTATION_ROLES,
   input: "none", // Special handling for type
   "input[type=button]": new Set([
     "checkbox",
@@ -166,19 +184,7 @@ const ELEMENT_ALLOWED_ROLES: Record<string, Set<string> | "any" | "none"> = {
   main: "none",
   map: "none",
   mark: "any",
-  menu: new Set([
-    "directory",
-    "group",
-    "listbox",
-    "menu",
-    "menubar",
-    "none",
-    "presentation",
-    "radiogroup",
-    "tablist",
-    "toolbar",
-    "tree",
-  ]),
+  menu: LIST_ROLES,
   meter: "none",
   nav: new Set([
     "doc-index",
@@ -192,19 +198,7 @@ const ELEMENT_ALLOWED_ROLES: Record<string, Set<string> | "any" | "none"> = {
   ]),
   noscript: "none",
   object: new Set(["application", "document", "img"]),
-  ol: new Set([
-    "directory",
-    "group",
-    "listbox",
-    "menu",
-    "menubar",
-    "none",
-    "presentation",
-    "radiogroup",
-    "tablist",
-    "toolbar",
-    "tree",
-  ]),
+  ol: LIST_ROLES,
   optgroup: new Set(["group"]),
   option: "none",
   output: new Set(["status"]),
@@ -276,7 +270,7 @@ const ELEMENT_ALLOWED_ROLES: Record<string, Set<string> | "any" | "none"> = {
   sub: "any",
   summary: "none",
   sup: "any",
-  svg: new Set(["application", "document", "img", "none", "presentation"]),
+  svg: EMBEDDED_CONTENT_ROLES,
   table: "any",
   tbody: "any",
   td: "any",
@@ -286,25 +280,13 @@ const ELEMENT_ALLOWED_ROLES: Record<string, Set<string> | "any" | "none"> = {
   time: "any",
   tr: "any",
   u: "any",
-  ul: new Set([
-    "directory",
-    "group",
-    "listbox",
-    "menu",
-    "menubar",
-    "none",
-    "presentation",
-    "radiogroup",
-    "tablist",
-    "toolbar",
-    "tree",
-  ]),
+  ul: LIST_ROLES,
   var: "any",
   video: new Set(["application"]),
-  wbr: new Set(["none", "presentation"]),
+  wbr: PRESENTATION_ROLES,
 };
 
-function getAllowedRoles(el: Element): Set<string> | "any" | "none" {
+function getAllowedRoles(el: Element): AllowedRoles {
   const tagName = el.tagName.toLowerCase();
 
   if (NO_ROLE_ALLOWED.has(tagName)) {
@@ -313,68 +295,50 @@ function getAllowedRoles(el: Element): Set<string> | "any" | "none" {
 
   // Check specific element+attribute combinations first
   if (tagName === "a" && el.hasAttribute("href")) {
-    return ELEMENT_ALLOWED_ROLES["a[href]"] as Set<string>;
+    return ELEMENT_ALLOWED_ROLES["a[href]"];
   }
   if (tagName === "img" && el.getAttribute("alt") === "") {
-    return ELEMENT_ALLOWED_ROLES["img[alt='']"] as Set<string>;
+    return ELEMENT_ALLOWED_ROLES["img[alt='']"];
   }
   if (tagName === "input") {
     const type = el.getAttribute("type")?.toLowerCase() || "text";
-    const key = `input[type=${type}]`;
-    if (key in ELEMENT_ALLOWED_ROLES) {
-      return ELEMENT_ALLOWED_ROLES[key] as Set<string>;
-    }
-    return "none";
+    return ELEMENT_ALLOWED_ROLES[`input[type=${type}]`] ?? "none";
   }
 
-  return ELEMENT_ALLOWED_ROLES[tagName] || "any";
+  return ELEMENT_ALLOWED_ROLES[tagName] ?? "any";
 }
 
-export const ariaAllowedRole: Rule = {
+export const ariaAllowedRole = defineElementRule({
   id: "aria/aria-allowed-role",
-  category: "aria",
   wcag: ["4.1.2"],
   level: "A",
   fixability: "contextual",
   description: "ARIA role must be appropriate for the element.",
   guidance:
     "Not all ARIA roles can be applied to all HTML elements. Many elements have implicit roles (e.g., <header> is implicitly banner, <nav> is navigation, <main> is main). Adding an explicit role that matches the implicit role is redundant. Adding a conflicting role breaks semantics. Either remove the role attribute or use a different element.",
-  run(doc) {
-    const violations = [];
+  selector: "[role]",
+  check(el) {
+    const role = el.getAttribute("role")?.trim().toLowerCase();
+    if (!role) return;
 
-    for (const el of doc.querySelectorAll("[role]")) {
-      if (isAriaHidden(el)) continue;
+    // Redundant roles (explicit role matches implicit) are valid per
+    // ARIA-in-HTML spec — skip them.  E.g. <button role="button">,
+    // <nav role="navigation">, <a href role="link">.
+    if (role === getImplicitRole(el)) return;
 
-      const role = el.getAttribute("role")?.trim().toLowerCase();
-      if (!role) continue;
-
-      // Redundant roles (explicit role matches implicit) are valid per
-      // ARIA-in-HTML spec — skip them.  E.g. <button role="button">,
-      // <nav role="navigation">, <a href role="link">.
-      const implicitRole = getImplicitRole(el);
-      if (implicitRole && role === implicitRole) continue;
-
-      const allowed = getAllowedRoles(el);
-
-      if (allowed === "none") {
-        violations.push({
-          ruleId: "aria/aria-allowed-role",
-          selector: getSelector(el),
-          html: getHtmlSnippet(el),
-          impact: "minor" as const,
-          message: `Element <${el.tagName.toLowerCase()}> should not have an explicit role.`,
-        });
-      } else if (allowed !== "any" && !allowed.has(role)) {
-        violations.push({
-          ruleId: "aria/aria-allowed-role",
-          selector: getSelector(el),
-          html: getHtmlSnippet(el),
-          impact: "minor" as const,
-          message: `Role "${role}" is not allowed on element <${el.tagName.toLowerCase()}>.`,
-        });
-      }
+    const allowed = getAllowedRoles(el);
+    if (allowed === "any") return;
+    if (allowed === "none") {
+      return {
+        impact: "minor",
+        message: `Element <${el.tagName.toLowerCase()}> should not have an explicit role.`,
+      };
     }
 
-    return violations;
+    if (allowed.has(role)) return;
+    return {
+      impact: "minor",
+      message: `Role "${role}" is not allowed on element <${el.tagName.toLowerCase()}>.`,
+    };
   },
-};
+});

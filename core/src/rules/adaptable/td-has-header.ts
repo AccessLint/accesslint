@@ -1,7 +1,67 @@
 import type { Rule } from "../types";
-import { getSelector, getHtmlSnippet } from "../utils/selector";
+import { createViolation } from "../define-rule";
 import { isAriaHidden } from "../utils/aria";
-import { isDataTable, getColIndex } from "./table-utils";
+import { isDataTable, getColIndex, getColumnSpan } from "./table-utils";
+
+// Count rows and columns
+function isSmallTable(table: Element): boolean {
+  const rows = table.querySelectorAll("tr");
+  if (rows.length > 3) return false;
+
+  let maxColumns = 0;
+  for (const row of rows) {
+    let columns = 0;
+    for (const cell of row.querySelectorAll("td, th")) {
+      columns += getColumnSpan(cell);
+    }
+    maxColumns = Math.max(maxColumns, columns);
+  }
+  return maxColumns <= 3;
+}
+
+function headerColumns(table: Element) {
+  // Look for th in thead or first row at the same column position
+  const headerRow =
+    table.querySelector("thead")?.querySelector("tr") ?? table.querySelector("tbody > tr, tr");
+  if (!headerRow) return [];
+
+  return Array.from(headerRow.querySelectorAll("th"), (header) => {
+    const start = getColIndex(header);
+    return { start, end: start + getColumnSpan(header) };
+  });
+}
+
+function firstCellWithoutHeader(table: Element): Element | undefined {
+  if (isAriaHidden(table) || !isDataTable(table)) return;
+
+  // Skip small tables (3x3 or smaller)
+  if (isSmallTable(table)) return;
+  // If cell has headers attribute, it's associated
+  if (table.querySelector("th[scope], td[headers]")) return;
+
+  const columns = headerColumns(table);
+  // Check each data cell
+  for (const td of table.querySelectorAll("td")) {
+    if (isAriaHidden(td)) continue;
+
+    // Skip empty cells — no content to associate
+    if (!td.textContent?.trim() && !td.querySelector("img, svg, input, select, textarea")) continue;
+
+    // Skip cells with their own accessible name
+    if (td.hasAttribute("aria-label") || td.hasAttribute("aria-labelledby")) continue;
+
+    // Check if there's a th in same row or column
+    const row = td.closest("tr");
+    if (!row) continue;
+
+    // Check for row header in same row
+    if (row.querySelector("th")) continue;
+
+    // Check for column header (colspan-aware)
+    const index = getColIndex(td);
+    if (!columns.some(({ start, end }) => start <= index && index < end)) return td;
+  }
+}
 
 export const tdHasHeader: Rule = {
   id: "adaptable/td-has-header",
@@ -16,84 +76,19 @@ export const tdHasHeader: Rule = {
     "In complex tables, screen reader users need header associations to understand data cells. Use th elements with scope attribute, or the headers attribute on td elements. For simple tables (≤3x3), this is less critical as context is usually clear.",
   run(doc) {
     const violations = [];
-
     for (const table of doc.querySelectorAll("table")) {
-      if (isAriaHidden(table)) continue;
-      if (!isDataTable(table)) continue;
+      // Only report first cell per table to avoid noise
+      const cell = firstCellWithoutHeader(table);
+      if (!cell) continue;
 
-      // Count rows and columns
-      const rows = table.querySelectorAll("tr");
-      const rowCount = rows.length;
-      let maxCols = 0;
-      for (const row of rows) {
-        const cells = row.querySelectorAll("td, th");
-        let colCount = 0;
-        for (const cell of cells) {
-          colCount += parseInt(cell.getAttribute("colspan") || "1", 10);
-        }
-        maxCols = Math.max(maxCols, colCount);
-      }
-
-      // Skip small tables (3x3 or smaller)
-      if (rowCount <= 3 && maxCols <= 3) continue;
-
-      const hasScope = table.querySelector("th[scope]") !== null;
-      const hasHeadersAttr = table.querySelector("td[headers]") !== null;
-
-      // Check each data cell
-      for (const td of table.querySelectorAll("td")) {
-        if (isAriaHidden(td)) continue;
-
-        // Skip empty cells — no content to associate
-        if (!td.textContent?.trim() && !td.querySelector("img, svg, input, select, textarea"))
-          continue;
-
-        // Skip cells with their own accessible name
-        if (td.hasAttribute("aria-label") || td.hasAttribute("aria-labelledby")) continue;
-
-        // If cell has headers attribute, it's associated
-        if (td.hasAttribute("headers")) continue;
-
-        // Check if there's a th in same row or column
-        const row = td.closest("tr");
-        if (!row) continue;
-
-        // Check for row header in same row
-        const rowHasHeader = row.querySelector("th") !== null;
-
-        // Check for column header (colspan-aware)
-        const colIdx = getColIndex(td);
-        let colHasHeader = false;
-
-        // Look for th in thead or first row at the same column position
-        const thead = table.querySelector("thead");
-        const headerRow = thead?.querySelector("tr") ?? table.querySelector("tbody > tr, tr");
-        if (headerRow) {
-          for (const cell of headerRow.querySelectorAll("th, td")) {
-            const ci = getColIndex(cell);
-            const span = parseInt(cell.getAttribute("colspan") || "1", 10);
-            if (cell.tagName.toLowerCase() === "th" && colIdx >= ci && colIdx < ci + span) {
-              colHasHeader = true;
-              break;
-            }
-          }
-        }
-
-        if (!rowHasHeader && !colHasHeader && !hasScope && !hasHeadersAttr) {
-          violations.push({
-            ruleId: "adaptable/td-has-header",
-            selector: getSelector(td),
-            html: getHtmlSnippet(td),
-            impact: "serious" as const,
-            message:
-              "Data cell has no associated header. Add th elements with scope, or headers attribute.",
-          });
-          // Only report first cell per table to avoid noise
-          break;
-        }
-      }
+      violations.push(
+        createViolation(tdHasHeader.id, cell, {
+          impact: "serious",
+          message:
+            "Data cell has no associated header. Add th elements with scope, or headers attribute.",
+        }),
+      );
     }
-
     return violations;
   },
 };

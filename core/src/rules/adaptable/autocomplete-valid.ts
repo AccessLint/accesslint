@@ -1,6 +1,5 @@
-import type { Rule } from "../types";
-import { getSelector, getHtmlSnippet } from "../utils/selector";
-import { isAriaHidden, isComputedHidden } from "../utils/aria";
+import { defineElementRule } from "../define-rule";
+import { isComputedHidden } from "../utils/aria";
 
 const VALID_AUTOCOMPLETE = new Set([
   "off",
@@ -82,44 +81,35 @@ const CREDENTIAL_HINTS = new Set(["webauthn"]);
  * [section-*] [shipping|billing] [home|work|mobile|fax|pager] field-name [webauthn]
  */
 function isValidAutocomplete(value: string): boolean {
-  const tokens = value.toLowerCase().split(/\s+/).filter(Boolean);
-  if (tokens.length === 0) return true; // empty is skipped
-
-  let i = 0;
+  if (!value) return true; // empty is skipped
+  const tokens = value.toLowerCase().split(/\s+/);
 
   // Optional section-* token
-  if (tokens[i].startsWith("section-")) i++;
+  if (tokens[0].startsWith("section-")) tokens.shift();
 
   // Optional hint mode (shipping/billing)
-  if (i < tokens.length && HINT_MODES.has(tokens[i])) i++;
+  if (HINT_MODES.has(tokens[0])) tokens.shift();
 
   // Optional contact type
-  let hasContactType = false;
-  if (i < tokens.length && CONTACT_TYPES.has(tokens[i])) {
-    hasContactType = true;
-    i++;
-  }
+  const hasContactType = CONTACT_TYPES.has(tokens[0]);
+  if (hasContactType) tokens.shift();
 
   // Required: exactly one field name
-  if (i >= tokens.length) return false;
-  const fieldToken = tokens[i];
-  if (!VALID_AUTOCOMPLETE.has(fieldToken)) return false;
+  const field = tokens.shift();
+  if (!field || !VALID_AUTOCOMPLETE.has(field)) return false;
 
   // If a contact type was used, the field must be contact-related
-  if (hasContactType && !CONTACT_FIELDS.has(fieldToken)) return false;
-
-  i++;
+  if (hasContactType && !CONTACT_FIELDS.has(field)) return false;
 
   // Optional credential hint (e.g. "webauthn") after field name
-  if (i < tokens.length && CREDENTIAL_HINTS.has(tokens[i])) i++;
+  if (CREDENTIAL_HINTS.has(tokens[0])) tokens.shift();
 
   // Must have consumed all tokens
-  return i === tokens.length;
+  return tokens.length === 0;
 }
 
-export const autocompleteValid: Rule = {
+export const autocompleteValid = defineElementRule({
   id: "adaptable/autocomplete-valid",
-  category: "adaptable",
   actRuleIds: ["73f2c2"],
   wcag: ["1.3.5"],
   level: "AA",
@@ -131,28 +121,19 @@ export const autocompleteValid: Rule = {
     doc.querySelector(
       'input[autocomplete]:not([autocomplete=""]), select[autocomplete]:not([autocomplete=""]), textarea[autocomplete]:not([autocomplete=""])',
     ) !== null,
-  run(doc) {
-    const violations = [];
-    for (const el of doc.querySelectorAll("[autocomplete]")) {
-      // Skip hidden, disabled, and aria-disabled elements
-      if (isAriaHidden(el)) continue;
-      if (isComputedHidden(el)) continue;
-      if ((el as HTMLInputElement).disabled) continue;
-      if (el.getAttribute("aria-disabled") === "true") continue;
+  selector: "[autocomplete]",
+  check(el) {
+    // Skip hidden, disabled, and aria-disabled elements
+    if (isComputedHidden(el)) return;
+    if ("disabled" in el && el.disabled) return;
+    if (el.getAttribute("aria-disabled") === "true") return;
 
-      const value = el.getAttribute("autocomplete")!.trim();
-      if (!value) continue;
+    const value = el.getAttribute("autocomplete")!.trim();
+    if (isValidAutocomplete(value)) return;
 
-      if (!isValidAutocomplete(value)) {
-        violations.push({
-          ruleId: "adaptable/autocomplete-valid",
-          selector: getSelector(el),
-          html: getHtmlSnippet(el),
-          impact: "serious" as const,
-          message: `Invalid autocomplete value "${value}".`,
-        });
-      }
-    }
-    return violations;
+    return {
+      impact: "serious",
+      message: `Invalid autocomplete value "${value}".`,
+    };
   },
-};
+});

@@ -1,6 +1,7 @@
 import type { Rule } from "../types";
-import { getSelector, getHtmlSnippet } from "../utils/selector";
+import { checkElements } from "../define-rule";
 import { getAccessibleName, isAriaHidden, isComputedHidden, getVisibleText } from "../utils/aria";
+import { findExplicitLabel } from "./form-constants";
 
 // ACT rule 2ee8b8's label-in-name algorithm: case fold, apply compatibility
 // normalization, then replace every character that is not a letter or a digit
@@ -55,6 +56,63 @@ function getLabelHeadingText(el: Element): string {
   return getVisibleText(heading);
 }
 
+function mismatch(accessibleName: string, visibleText: string, source: "text" | "label") {
+  const suggestion =
+    source === "text"
+      ? "Update aria-label to include the visible text content so voice control users can activate this element by speaking its label"
+      : "Update aria-label to include the visible label text so voice control users can activate this element by speaking its label";
+  return {
+    impact: "serious" as const,
+    message: `Accessible name "${collapseWhitespace(accessibleName)}" does not contain visible ${source} "${collapseWhitespace(visibleText)}".`,
+    fix: { type: "suggest" as const, suggestion },
+  };
+}
+
+function checkControlText(el: Element) {
+  if (isComputedHidden(el)) return;
+
+  // Only check if there's an explicit aria-label or aria-labelledby
+  // that might differ from the visible text
+  if (!el.hasAttribute("aria-label") && !el.hasAttribute("aria-labelledby")) return;
+
+  const accessibleName = getAccessibleName(el);
+  if (!accessibleName) return; // No name - different violation
+
+  // Get visible text (excludes SVG icons, aria-hidden, role=img)
+  const visibleText = el instanceof HTMLInputElement ? el.value || "" : getVisibleText(el);
+  const trimmedVisible = visibleText.trim();
+  if (!trimmedVisible) return; // No visible text to compare
+  // Skip very short visible text (1-2 chars) — likely icons/symbols (×, ✓, ☰)
+  if (trimmedVisible.length <= 2) return;
+  if (visibleTextMatches(accessibleName, visibleText)) return;
+
+  // A control that holds a heading passes on the heading alone, so the
+  // metadata printed next to it cannot swing the verdict.
+  const headingText = getLabelHeadingText(el).trim();
+  if (headingText && visibleTextMatches(accessibleName, headingText)) return;
+
+  return mismatch(accessibleName, visibleText, "text");
+}
+
+function checkFieldLabel(el: Element) {
+  if (isComputedHidden(el)) return;
+  if (el instanceof HTMLInputElement && ["hidden", "submit", "button", "image"].includes(el.type))
+    return;
+
+  // Check for aria-label overriding visible label
+  if (!el.hasAttribute("aria-label")) return;
+  const accessibleName = getAccessibleName(el);
+  if (!accessibleName) return;
+
+  // Find visible label text
+  const label = findExplicitLabel(el);
+  if (!label) return;
+  const visibleLabel = getVisibleText(label);
+  if (!visibleLabel.trim() || visibleTextMatches(accessibleName, visibleLabel)) return;
+
+  return mismatch(accessibleName, visibleLabel, "label");
+}
+
 export const labelContentMismatch: Rule = {
   id: "labels-and-names/label-content-mismatch",
   category: "labels-and-names",
@@ -70,106 +128,17 @@ export const labelContentMismatch: Rule = {
   guidance:
     "For voice control users who activate controls by speaking their visible label, the accessible name must include the visible text. If aria-label is 'Submit form' but the button shows 'Send', voice users saying 'click Send' won't activate it. Ensure aria-label/aria-labelledby contains or matches the visible text.",
   run(doc) {
-    const violations = [];
-
     // Check buttons
-    for (const el of doc.querySelectorAll(
-      'button, [role="button"], a[href], input[type="submit"], input[type="button"]',
-    )) {
-      if (isAriaHidden(el)) continue;
-      if (isComputedHidden(el)) continue;
-
-      const accessibleName = getAccessibleName(el);
-      if (!accessibleName) continue; // No name - different violation
-
-      // Get visible text (excludes SVG icons, aria-hidden, role=img)
-      let visibleText = "";
-      if (el instanceof HTMLInputElement) {
-        visibleText = el.value || "";
-      } else {
-        visibleText = getVisibleText(el);
-      }
-
-      const trimmedVisible = visibleText.trim();
-      if (!trimmedVisible) continue; // No visible text to compare
-      // Skip very short visible text (1-2 chars) — likely icons/symbols (×, ✓, ☰)
-      if (trimmedVisible.length <= 2) continue;
-
-      // Only check if there's an explicit aria-label or aria-labelledby
-      // that might differ from the visible text
-      const hasAriaLabel = el.hasAttribute("aria-label");
-      const hasAriaLabelledby = el.hasAttribute("aria-labelledby");
-
-      if (!hasAriaLabel && !hasAriaLabelledby) continue;
-
-      if (visibleTextMatches(accessibleName, visibleText)) continue;
-
-      // A control that holds a heading passes on the heading alone, so the
-      // metadata printed next to it cannot swing the verdict.
-      const headingText = getLabelHeadingText(el).trim();
-      if (headingText && visibleTextMatches(accessibleName, headingText)) {
-        continue;
-      }
-
-      violations.push({
-        ruleId: "labels-and-names/label-content-mismatch",
-        selector: getSelector(el),
-        html: getHtmlSnippet(el),
-        impact: "serious" as const,
-        message: `Accessible name "${collapseWhitespace(accessibleName)}" does not contain visible text "${collapseWhitespace(visibleText)}".`,
-        fix: {
-          type: "suggest",
-          suggestion:
-            "Update aria-label to include the visible text content so voice control users can activate this element by speaking its label",
-        } as const,
-      });
-    }
+    const controls = checkElements(doc, labelContentMismatch.id, {
+      selector: 'button, [role="button"], a[href], input[type="submit"], input[type="button"]',
+      check: checkControlText,
+    });
 
     // Check labeled form fields
-    for (const el of doc.querySelectorAll("input, select, textarea")) {
-      if (isAriaHidden(el)) continue;
-      if (isComputedHidden(el)) continue;
-      if (
-        el instanceof HTMLInputElement &&
-        ["hidden", "submit", "button", "image"].includes(el.type)
-      )
-        continue;
-
-      const accessibleName = getAccessibleName(el);
-      if (!accessibleName) continue;
-
-      // Check for aria-label overriding visible label
-      const hasAriaLabel = el.hasAttribute("aria-label");
-      if (!hasAriaLabel) continue;
-
-      // Find visible label text
-      const id = el.id;
-      let visibleLabel = "";
-      if (id) {
-        const label = doc.querySelector(`label[for="${CSS.escape(id)}"]`);
-        if (label) {
-          visibleLabel = getVisibleText(label);
-        }
-      }
-
-      if (!visibleLabel.trim()) continue;
-
-      if (!visibleTextMatches(accessibleName, visibleLabel)) {
-        violations.push({
-          ruleId: "labels-and-names/label-content-mismatch",
-          selector: getSelector(el),
-          html: getHtmlSnippet(el),
-          impact: "serious" as const,
-          message: `Accessible name "${collapseWhitespace(accessibleName)}" does not contain visible label "${collapseWhitespace(visibleLabel)}".`,
-          fix: {
-            type: "suggest",
-            suggestion:
-              "Update aria-label to include the visible label text so voice control users can activate this element by speaking its label",
-          } as const,
-        });
-      }
-    }
-
-    return violations;
+    const fields = checkElements(doc, labelContentMismatch.id, {
+      selector: "input, select, textarea",
+      check: checkFieldLabel,
+    });
+    return controls.concat(fields);
   },
 };

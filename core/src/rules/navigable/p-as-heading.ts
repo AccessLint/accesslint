@@ -1,6 +1,4 @@
-import type { Rule } from "../types";
-import { getSelector, getHtmlSnippet } from "../utils/selector";
-import { isAriaHidden } from "../utils/aria";
+import { defineElementRule } from "../define-rule";
 import { getCachedComputedStyle } from "../utils/color";
 
 function fontSize(el: HTMLElement) {
@@ -18,9 +16,23 @@ function isLargerThanFollowingText(p: HTMLParagraphElement): boolean {
   );
 }
 
-export const pAsHeading: Rule = {
+function hasHeadingStyle(paragraph: HTMLParagraphElement): boolean {
+  // Check for inline styles suggesting heading use
+  const weight = paragraph.style.fontWeight;
+  const isBold = weight === "bold" || Number(weight) >= 600;
+  if (!isBold) return false;
+
+  // Check for classes suggesting heading — require word-boundary matches
+  // to avoid false positives on "subtitle", "content-header-wrapper", etc.
+  const hasHeadingClass = /\bh[1-6]\b|\bheading\b/.test(paragraph.className.toLowerCase());
+
+  // Require strong evidence: bold+large inline style, or bold+heading class
+  if (hasHeadingClass) return true;
+  return Boolean(paragraph.style.fontSize) && isLargerThanFollowingText(paragraph);
+}
+
+export const pAsHeading = defineElementRule({
   id: "navigable/p-as-heading",
-  category: "navigable",
   wcag: ["1.3.1"],
   level: "A",
   tags: ["best-practice"],
@@ -30,56 +42,25 @@ export const pAsHeading: Rule = {
   description: "Paragraphs should not be styled to look like headings.",
   guidance:
     "When paragraphs are styled with bold, large fonts to look like headings, screen reader users miss the semantic structure. Use proper heading elements (h1-h6) instead of styled paragraphs. If you need specific styling, apply CSS to the heading elements while maintaining proper heading hierarchy.",
-  run(doc) {
-    const violations = [];
+  selector: "p",
+  check(paragraph) {
+    // Check for very short text that might be a heading
+    const text = paragraph.textContent?.trim();
+    if (!text || text.length >= 50 || /[.!?,;:]$/.test(text)) return;
 
-    for (const p of doc.querySelectorAll("p")) {
-      if (isAriaHidden(p)) continue;
+    // Check if there's substantial content following this paragraph
+    const next = paragraph.nextElementSibling;
+    if (!next || !["P", "DIV", "UL"].includes(next.tagName)) return;
+    if (!hasHeadingStyle(paragraph)) return;
 
-      // Check for inline styles suggesting heading use
-      const weight = p.style.fontWeight;
-      const hasBoldStyle = weight === "bold" || Number(weight) >= 600;
-
-      // Check for classes suggesting heading — require word-boundary matches
-      // to avoid false positives on "subtitle", "content-header-wrapper", etc.
-      const className = p.className?.toLowerCase() || "";
-      const hasHeadingClass = /\bh[1-6]\b|\bheading\b/.test(className);
-
-      // Check for very short text that might be a heading
-      const text = p.textContent?.trim() || "";
-      const isShort = text.length > 0 && text.length < 50;
-      const hasNoPunctuation = !text.match(/[.!?,;:]$/);
-
-      // Require strong evidence: bold+large inline style, or bold+heading class
-      const hasStrongStyleSignal =
-        hasBoldStyle && !!p.style.fontSize && isLargerThanFollowingText(p);
-      const hasStrongClassSignal = hasBoldStyle && hasHeadingClass;
-
-      if ((hasStrongStyleSignal || hasStrongClassSignal) && isShort && hasNoPunctuation) {
-        // Check if there's substantial content following this paragraph
-        const nextSibling = p.nextElementSibling;
-        if (
-          nextSibling &&
-          (nextSibling.tagName === "P" ||
-            nextSibling.tagName === "DIV" ||
-            nextSibling.tagName === "UL")
-        ) {
-          violations.push({
-            ruleId: "navigable/p-as-heading",
-            selector: getSelector(p),
-            html: getHtmlSnippet(p),
-            impact: "serious" as const,
-            message: "Paragraph appears to be styled as a heading. Use an h1-h6 element instead.",
-            fix: {
-              type: "suggest",
-              suggestion:
-                "Replace the <p> element with the appropriate heading level (h1-h6) based on the document outline. Preserve the text content and move any inline styles to a CSS class on the new heading element.",
-            } as const,
-          });
-        }
-      }
-    }
-
-    return violations;
+    return {
+      impact: "serious",
+      message: "Paragraph appears to be styled as a heading. Use an h1-h6 element instead.",
+      fix: {
+        type: "suggest",
+        suggestion:
+          "Replace the <p> element with the appropriate heading level (h1-h6) based on the document outline. Preserve the text content and move any inline styles to a CSS class on the new heading element.",
+      },
+    };
   },
-};
+});
