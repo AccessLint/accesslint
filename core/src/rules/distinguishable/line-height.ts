@@ -38,6 +38,8 @@ export const lineHeight: Rule = {
       if (isAriaHidden(el)) continue;
       if (!isHtmlElement(el)) continue;
       if (isOffscreen(el)) continue;
+      const result = getImportantValue(el, "line-height");
+      if (!result) continue;
       if (!hasAffectedText(el, "line-height")) continue;
       // Line-height is only relevant when text wraps vertically
       if (hasHorizontalOnlyScroll(el)) continue;
@@ -48,9 +50,6 @@ export const lineHeight: Rule = {
         const lh = parseFloat(getCachedComputedStyle(el).lineHeight);
         if (lh > 0 && el.scrollHeight <= lh * 1.5) continue;
       }
-
-      const result = getImportantValue(el, "line-height");
-      if (!result) continue;
 
       let violates = false;
       if (result.em !== null) {
