@@ -103,6 +103,7 @@ export const ariaRequiredChildren: Rule = {
         // <input role="combobox"> implicitly satisfies the textbox requirement
         const tag = el.tagName.toLowerCase();
         if (tag === "input" || tag === "textarea") continue;
+        if (el.hasAttribute("aria-controls") || !el.hasAttribute("aria-owns")) continue;
       }
 
       const required = REQUIRED_CHILDREN[role];

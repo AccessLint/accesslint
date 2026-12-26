@@ -32,6 +32,15 @@ export const ariaRequiredParent: Rule = {
     "Some ARIA roles represent items that must exist within specific container roles. For example, a listitem must be within a list, a tab must be within a tablist. Wrap the element in the appropriate parent, or use native HTML elements that provide this structure (e.g., <li> inside <ul>).",
   run(doc) {
     const violations: Violation[] = [];
+    const ownerRoles = new Map<Element, string>();
+    for (const owner of doc.querySelectorAll("[aria-owns]")) {
+      const role = getComputedRole(owner);
+      if (!role || isAriaHidden(owner)) continue;
+      for (const id of owner.getAttribute("aria-owns")!.split(/\s+/)) {
+        const owned = doc.getElementById(id);
+        if (owned && !owned.contains(owner)) ownerRoles.set(owned, role);
+      }
+    }
 
     for (const el of doc.querySelectorAll("[role]")) {
       if (isAriaHidden(el)) continue;
@@ -40,6 +49,8 @@ export const ariaRequiredParent: Rule = {
       if (!role || !(role in REQUIRED_PARENT)) continue;
 
       const required = REQUIRED_PARENT[role];
+      const ownerRole = ownerRoles.get(el);
+      if (ownerRole && required.includes(ownerRole)) continue;
 
       // Walk up the DOM to find a required parent
       let current = el.parentElement;

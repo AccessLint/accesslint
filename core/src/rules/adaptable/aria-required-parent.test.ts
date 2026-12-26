@@ -1,10 +1,5 @@
-import { describe, expect, it } from "vitest";
-import {
-  expectNoViolations,
-  expectViolationResults,
-  expectViolations,
-  makeDoc,
-} from "../../test-helpers";
+import { describe, it } from "vitest";
+import { expectNoViolations, expectViolations } from "../../test-helpers";
 import { ariaRequiredParent } from "./aria-required-parent";
 
 const RULE_ID = "adaptable/aria-required-parent";
@@ -66,22 +61,44 @@ describe(RULE_ID, () => {
     );
   });
 
-  it("FIXME #55 adaptable/aria-required-parent accepts a menu item linked to its menu by aria-owns", ({
-    skip,
-  }) => {
-    const doc = makeDoc(
+  it("accepts a menu item linked to its menu by aria-owns", () => {
+    expectNoViolations(
+      ariaRequiredParent,
       '<div role="menu" aria-owns="save"></div><button id="save" role="menuitem">Save</button>',
     );
-    const violations = ariaRequiredParent.run(doc);
-    if (violations.length === 1) {
-      expectViolationResults(doc, violations, {
-        targets: ["#save"],
-        ruleId: RULE_ID,
-        impact: "critical",
-      });
-      skip("The rule misses the menu item's parent established by aria-owns");
-    }
-    expect(violations).toHaveLength(0);
+  });
+
+  it("accepts each menu item in a space-separated list of owned IDs", () => {
+    expectNoViolations(
+      ariaRequiredParent,
+      `<div role="menu" aria-owns="open save"></div>
+      <button id="open" role="menuitem">Open</button>
+      <button id="save" role="menuitem">Save</button>`,
+    );
+  });
+
+  it("reports a menu item linked by aria-controls instead of aria-owns", () => {
+    expectViolations(
+      ariaRequiredParent,
+      '<div role="menu" aria-controls="save"></div><button id="save" role="menuitem">Save</button>',
+      { targets: ["#save"], impact: "critical" },
+    );
+  });
+
+  it("reports a menu item whose owner lacks a required parent role", () => {
+    expectViolations(
+      ariaRequiredParent,
+      '<div role="list" aria-owns="save"></div><button id="save" role="menuitem">Save</button>',
+      { targets: ["#save"], impact: "critical" },
+    );
+  });
+
+  it("reports a menu item whose owning menu is hidden", () => {
+    expectViolations(
+      ariaRequiredParent,
+      '<div role="menu" hidden aria-owns="save"></div><button id="save" role="menuitem">Save</button>',
+      { targets: ["#save"], impact: "critical" },
+    );
   });
 
   it("accepts an option in a listbox", () => {
