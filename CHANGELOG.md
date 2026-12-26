@@ -4,23 +4,19 @@
 
 Install with `npm install @accesslint/core@1.0.0-rc.2`.
 
-RC.2 checks more of the text people see in forms and reduces false positives on hidden or unreachable controls. If you keep audit snapshots, review changes around forms, dialogs, and keyboard navigation.
+RC.2 catches more hard-to-read text and cuts down on warnings for controls people can’t reach.
 
-### Additions
+### What’s new
 
-- **Text contrast.** AA and AAA checks now cover numeric text, live input and textarea values, visible placeholders, and selected options. Contrast findings omit field values from their HTML snippets. [#129](https://github.com/AccessLint/accesslint/pull/129)
+- **Contrast in forms and numbers.** AccessLint now checks text you type, placeholders, selected options, and numbers like `$19.99`. It leaves field values out of the HTML shown in contrast reports.
 
 ### Fixes
 
-- **Contrast calculations.** The audit accounts for nested opacity, the position and transparency of text shadows, and disabled fieldsets. Quotation marks in label IDs no longer interrupt contrast checks. [#129](https://github.com/AccessLint/accesslint/pull/129)
-- **ARIA and visibility.** Checks account for CSS visibility, closed disclosures, and inert content. The active modal remains eligible even when its ancestors are inert. [#113](https://github.com/AccessLint/accesslint/pull/113)
-- **Keyboard access.** Focus and frame checks distinguish controls reachable by Tab from disabled, hidden, and negative-tabindex controls. A button marked `aria-disabled` still gets checked if Tab reaches it. [#131](https://github.com/AccessLint/accesslint/pull/131)
-- **Labels and navigation.** Image alternatives can supply a form label. A broken fragment link or empty heading no longer masks a later working skip link or named `h1`. Hidden images no longer trigger redundant alt text warnings. [#131](https://github.com/AccessLint/accesslint/pull/131)
-- **Rule matching.** Role checks use the first recognized role. Spacing and zoom checks ignore similarly named CSS custom properties and viewport directives. Custom regular expressions start fresh for each element. [#131](https://github.com/AccessLint/accesslint/pull/131)
-
-### Maintenance
-
-Rules now share traversal and reporting logic. The Vitest memory suite can run garbage collection in its workers again. [#128](https://github.com/AccessLint/accesslint/pull/128) and [#132](https://github.com/AccessLint/accesslint/pull/132)
+- **Faded text.** AccessLint now accounts for text shadows and transparency, such as gray prices inside a faded card.
+- **Dialogs and expandable sections.** When a modal opens, AccessLint checks the active dialog and skips inactive controls behind it. In a closed `<details>` section, it still checks the visible summary.
+- **Keyboard navigation.** Focus checks skip disabled buttons. They still check a button marked `aria-disabled="true"` if you can Tab to it.
+- **Labels and links.** An image with `alt="Search"` can label a search field. A broken link earlier on the page no longer hides a working “Skip to content” link.
+- **Fewer false alarms.** An unused CSS variable like `--letter-spacing` no longer triggers a spacing warning. Custom rules that use regular expressions now check each element from the start.
 
 ## @accesslint/core v1.0.0-rc.1 (Prerelease)
 
