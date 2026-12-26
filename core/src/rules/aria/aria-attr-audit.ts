@@ -1,6 +1,6 @@
-import type { Violation, FixSuggestion } from "../types";
+import type { Violation } from "../types";
 import { getSelector, getHtmlSnippet } from "../utils/selector";
-import { isAriaHidden } from "../utils/aria";
+import { isAriaHidden, isComputedHidden } from "../utils/aria";
 
 export const VALID_ARIA_ATTRS = new Set([
   "aria-activedescendant",
@@ -135,6 +135,7 @@ const NO_NAME_ELEMENTS: Record<string, boolean> = {
   data: true,
   del: true,
   dfn: true,
+  div: true,
   em: true,
   ins: true,
   kbd: true,
@@ -316,6 +317,24 @@ export function runAriaAttrAudit(doc: Document): AriaAttrAuditResult {
             },
           });
         }
+      } else if (
+        attr.name === "aria-controls" &&
+        el.matches('[aria-expanded="true" i], [role="tab" i][aria-selected="true" i]') &&
+        !isComputedHidden(el)
+      ) {
+        const missing = val.split(/\s+/).filter((id) => !doc.getElementById(id));
+        if (missing.length) {
+          validAttrValue.push({
+            ruleId: "aria/aria-valid-attr-value",
+            ...lazy(),
+            impact: "critical",
+            message: `aria-controls has unresolved ID references (${missing.join(", ")}).`,
+            fix: {
+              type: "suggest",
+              suggestion: "Reference the IDs of the elements controlled by this widget.",
+            },
+          });
+        }
       } else if (TOKEN_ATTRS[attr.name]) {
         const tokens = val.split(/\s+/);
         for (const token of tokens) {
@@ -347,7 +366,7 @@ export function runAriaAttrAudit(doc: Document): AriaAttrAuditResult {
         const hasAriaLabel = el.hasAttribute("aria-label");
         const hasAriaLabelledby = el.hasAttribute("aria-labelledby");
 
-        if (hasAriaLabel || hasAriaLabelledby) {
+        if ((hasAriaLabel || hasAriaLabelledby) && !isComputedHidden(el)) {
           const v = lazy();
           const prohibitedName = hasAriaLabel ? "aria-label" : "aria-labelledby";
           prohibitedAttr.push({
