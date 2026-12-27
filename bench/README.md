@@ -6,7 +6,7 @@ The standard run audits 5,000 origins with seed 42, concurrency 5 and a 15,000 m
 
 Run `bun run test` and `bun run typecheck` here to check the runner and exporter. To reproduce the export at the tested commit, download `web-bench-results` and `web-bench-sample` into `bench/results/`, set `GITHUB_RUN_ID` and `GITHUB_RUN_ATTEMPT` to the source run and attempt, and run `node scripts/export-bench-data.mjs`.
 
-## Comparing audit time
+## Comparing the async browser APIs
 
 The web benchmark resolves `axe-core@latest` from npm once per run. All shards receive the same minified script and package manifest with the sample. Each result records both versions and the sizes of the browser scripts, uncompressed and gzipped at level 9. To reproduce the runner with a saved sample artifact, extract it to `bench/results` and run this from `bench` after building the tested commit and installing Chromium.
 
@@ -14,11 +14,33 @@ The web benchmark resolves `axe-core@latest` from npm once per run. All shards r
 BENCH_AXE_DIR=results/node_modules/axe-core bun run bench:web -- --sample=results/sample.json --size=5000 --concurrency=5 --timeout=15000
 ```
 
-Both engines run their own default rules on the same top-level document. Coverage differs. We call `runAudit(document)` and `axe.run(document, { resultTypes: ["violations"], elementRef: true, iframes: false })`. Both can check iframe elements. We skip traversing their child documents. Each pair runs in random order, recorded as `axeFirst`. The runner records the number of frame elements in the initial document as `frameCount`.
+Both engines run their own default rules on the same top-level document. Coverage differs. The runner awaits `axe.run(document, { resultTypes: ["violations"], elementRef: true, iframes: false })` and `runAuditAsync(document, { budgetMs: 12, signal })` one at a time in random order, recorded as `axeFirst`. Both can check iframe elements. The runner skips child documents and records the initial frame count as `frameCount`. AccessLint aims to yield every 12 ms. Individual operations can take longer.
 
-We measure elapsed time with `performance.now()` inside Chromium until each call completes. Navigation, script injection and comparing findings fall outside the timer. For each page where both tools finish, we divide axe-core time by AccessLint time. The median of those ratios describes the typical page. We also report the median of the paired differences, each engine’s median and 95th percentile, and results grouped by the initial element count in the main document. The legacy `axeSpeedup` field remains the ratio of the two medians for older website builds.
+The standard run allows 15 seconds for navigation, 12 seconds per audit and 30 seconds overall per page. The runner records page failures, including hard timeouts and unstable documents, separately. Each engine’s completion rate divides successful audits by the number of pages that returned both engine statuses, including engine errors. Timing, responsiveness and coverage use only pages where both engines succeeded.
 
-Live pages and runner load vary. For repeated trials on fixed pages, setup costs and estimates of main-thread blocking, use the [controlled benchmark](CONTROLLED.md).
+## Timing and responsiveness
+
+Both engines use the [same browser instrumentation](src/measure-audit.ts). The raw records contain `axeTiming`, `alTiming` and the settings in `asyncProtocol`. The aggregate summary includes `performance.asyncAudits`. Older runs used synchronous AccessLint and lack these measurements. Keep those results separate.
+
+| Measure                   | How Chromium measures one audit                                                                                                                                         | Summary across paired pages      |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| Elapsed time              | `performance.now()` from invocation until the result is ready, including yields. Navigation, injection and comparing findings are outside this interval.                | Mean, median and 95th percentile |
+| Total blocking time       | Clip each observed long task to the audit interval and sum the time beyond 50 ms per task.                                                                              | Median                           |
+| Longest long task         | Longest clipped task lasting at least 50 ms, or zero if none qualifies.                                                                                                 | 95th percentile                  |
+| Audits without long tasks | No observed task occupied at least 50 ms of the audit.                                                                                                                  | Count divided by paired pages    |
+| Peak timer delay          | Largest gap between ticks of a 4 ms timer, minus 4 ms, floored at zero. Include the intervals from audit start to the first tick and from the final tick to completion. | 95th percentile                  |
+
+The timer also captures a blocked audit that finishes before its first tick. Several short tasks can delay one tick. The timer and Chromium’s long task observer can pick up unrelated page activity and runner load. These measurements estimate responsiveness. Measuring a specific user interaction requires a separate test.
+
+For each paired page, divide axe-core time by AccessLint time. The median of those ratios describes the typical page. The report also gives the median paired difference and groups results by the initial element count in the main document. Each group includes the median ratio, mean durations and counts of audits without long tasks. The legacy `axeSpeedup` field remains the ratio of the two medians for older website builds.
+
+Use the [controlled benchmark](CONTROLLED.md) for repeated trials on fixed pages and separate setup timings.
+
+## Estimating test suite costs
+
+For a browser suite that calls these APIs directly, multiply each engine’s mean elapsed time by the number of audits to estimate total audit work. Count each audited state in an end-to-end test. For a browser integration test, choose pages of similar size or measure your own fixture. The default AccessLint Playwright and Jest matchers call the synchronous engine. Use timings from your own tests for those matchers and for simulated DOM environments.
+
+For each CI job, add that job’s audit work to the time spent on setup and other tests. For jobs running in parallel, the slowest job determines when the group finishes. Apply your provider’s billing increments to each job before adding the cost across jobs and runs. Faster audits can leave the bill unchanged if both durations round to the same increment or included usage covers the work.
 
 ## Investigating disagreements
 

@@ -1,14 +1,12 @@
 import assert from "node:assert/strict";
 
-interface Audit {
-  elapsedMs: number;
-  blockingMs: number;
-}
+import type { AuditTiming } from "../measure-audit.js";
+import { p95, summarizeResponsiveness } from "../web-bench/performance.js";
 
 interface Measurement {
   setupMs: number;
-  first: Audit;
-  repeat: Audit;
+  first: AuditTiming;
+  repeat: AuditTiming;
 }
 
 export interface Pair {
@@ -39,12 +37,24 @@ export function summarize(pairs: Pair[]) {
         return axe[phase].elapsedMs / accesslint[phase].elapsedMs;
       })
       .sort((a, b) => a - b);
+    const axe = pairs.map((pair) => pair.axe[phase]);
+    const al = pairs.map((pair) => pair.accesslint[phase]);
+    const axeStats = summarizeResponsiveness(axe);
+    const alStats = summarizeResponsiveness(al);
     return {
       phase,
       axeMs: median(pairs.map((p) => p.axe[phase].elapsedMs)),
       accesslintMs: median(pairs.map((p) => p.accesslint[phase].elapsedMs)),
-      axeBlockingMs: median(pairs.map((p) => p.axe[phase].blockingMs)),
-      accesslintBlockingMs: median(pairs.map((p) => p.accesslint[phase].blockingMs)),
+      axeP95Ms: rounded(p95(axe.map((t) => t.elapsedMs))),
+      accesslintP95Ms: rounded(p95(al.map((t) => t.elapsedMs))),
+      axeBlockingMs: axeStats.medianBlockingMs,
+      accesslintBlockingMs: alStats.medianBlockingMs,
+      axeP95LongestTaskMs: axeStats.p95LongestTaskMs,
+      accesslintP95LongestTaskMs: alStats.p95LongestTaskMs,
+      axeNoLongTaskPages: axeStats.noLongTaskPages,
+      accesslintNoLongTaskPages: alStats.noLongTaskPages,
+      axeP95EventLoopDelayMs: axeStats.p95EventLoopDelayMs,
+      accesslintP95EventLoopDelayMs: alStats.p95EventLoopDelayMs,
       pairedRatio: median(ratios),
       lower: rounded(ratios[1]),
       upper: rounded(ratios[ratios.length - 2]),

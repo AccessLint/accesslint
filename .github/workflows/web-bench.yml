@@ -223,7 +223,9 @@ jobs:
         working-directory: bench
         run: |
           jq -r '
-            "## Web Benchmark results",
+            def pct($n; $total): (($n * 10000 / $total | round) / 100 | tostring) + "%";
+            .performance.asyncAudits as $a |
+            "## Async browser audits",
             "",
             "Sites tested: \(.totalSites) (\(.okSites) ok, \(.errorSites) errors)",
             "Generated at: \(.generatedAt)",
@@ -234,12 +236,26 @@ jobs:
             "",
             "Median per-page ratio (axe-core / AccessLint) **\(.performance.medianSpeedup)×**. AccessLint took less time on \(.performance.fasterPages) of \(.okSites) pages. Median difference (axe-core minus AccessLint) \(.performance.medianSavedMs) ms.",
             "",
-            "Both tools ran their default rules on the top document. We disabled axe-core iframe traversal. Timings in milliseconds exclude navigation and script injection.",
+            "Both tools ran their default rules on the top document. The axe-core configuration disables iframe traversal. Timings in milliseconds exclude navigation and script injection.",
             "",
             "| Tool | Mean | Median | P95 | Min | Max |",
             "|---|---|---|---|---|---|",
             "| axe-core \(.versions.axe) | \(.axeStats.mean) | \(.axeStats.median) | \(.axeStats.p95) | \(.axeStats.min) | \(.axeStats.max) |",
             "| @accesslint/core \(.versions.accesslint) | \(.alStats.mean) | \(.alStats.median) | \(.alStats.p95) | \(.alStats.min) | \(.alStats.max) |",
+            "",
+            "### Browser responsiveness and completion",
+            "",
+            "Both calls include time spent yielding. AccessLint uses a \($a.budgetMs) ms budget. The runner measures peak delay with a \($a.probeIntervalMs) ms timer. A long task occupies at least 50 ms of an audit. Pages without a long task count as zero.",
+            "",
+            "| Measure | axe-core | @accesslint/core |",
+            "|---|---:|---:|",
+            "| Median total blocking time | \($a.axe.medianBlockingMs) ms | \($a.al.medianBlockingMs) ms |",
+            "| P95 longest task | \($a.axe.p95LongestTaskMs) ms | \($a.al.p95LongestTaskMs) ms |",
+            "| No long tasks | \(pct($a.axe.noLongTaskPages; .okSites)) | \(pct($a.al.noLongTaskPages; .okSites)) |",
+            "| P95 peak timer delay | \($a.axe.p95EventLoopDelayMs) ms | \($a.al.p95EventLoopDelayMs) ms |",
+            "| Completed on \($a.attemptedPages) attempted pages | \($a.axe.completedPages) (\(pct($a.axe.completedPages; $a.attemptedPages))) | \($a.al.completedPages) (\(pct($a.al.completedPages; $a.attemptedPages))) |",
+            "",
+            "Paired metrics exclude \(.performance.failures.page) page failures and any pair with an engine error. Completion counts include engine errors in the denominator.",
             "",
             "### Browser bundles",
             "",

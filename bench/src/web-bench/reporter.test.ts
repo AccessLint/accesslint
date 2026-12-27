@@ -136,3 +136,68 @@ test("rejects inconsistent benchmark inputs and undefined ratios", () => {
     assert.throws(() => buildAggregateSummary([site, { ...site, ...change }], []));
   }
 });
+
+const asyncPage = {
+  ...completed,
+  bundles,
+  axeIframes: false,
+  asyncProtocol: { budgetMs: 12, probeIntervalMs: 4 } as const,
+  axeTiming: { elapsedMs: 250, longestTaskMs: 100, blockingMs: 70, eventLoopDelayMs: 98 },
+  alTiming: { elapsedMs: 30, longestTaskMs: 0, blockingMs: 0, eventLoopDelayMs: 8 },
+};
+
+test("separates paired responsiveness from completion rates on attempted pages", () => {
+  const results = [
+    ...Array(19).fill(asyncPage),
+    {
+      ...asyncPage,
+      axeTiming: { ...asyncPage.axeTiming, longestTaskMs: 120, eventLoopDelayMs: 150 },
+      alTimeMs: 55,
+      alTiming: { elapsedMs: 55, longestTaskMs: 50, blockingMs: 0, eventLoopDelayMs: 48 },
+    },
+    { ...asyncPage, axeStatus: "error", axeTiming: undefined },
+    { ...asyncPage, alStatus: "error", alTiming: undefined },
+    { ...asyncPage, alStatus: "error", axeStatus: "error" },
+    { ...asyncPage, status: "error" },
+  ];
+  const perf = buildAggregateSummary(results, []).performance;
+  assert.deepEqual(perf?.asyncAudits, {
+    budgetMs: 12,
+    probeIntervalMs: 4,
+    attemptedPages: 23,
+    axe: {
+      completedPages: 21,
+      meanElapsedMs: 250,
+      medianBlockingMs: 70,
+      p95LongestTaskMs: 100,
+      noLongTaskPages: 0,
+      p95EventLoopDelayMs: 98,
+    },
+    al: {
+      completedPages: 21,
+      meanElapsedMs: 31.25,
+      medianBlockingMs: 0,
+      p95LongestTaskMs: 0,
+      noLongTaskPages: 19,
+      p95EventLoopDelayMs: 8,
+    },
+  });
+  assert.equal(perf?.byDomSize[0].alNoLongTaskPages, 19);
+  assert.equal(perf?.byDomSize[0].axeNoLongTaskPages, 0);
+});
+
+test("rejects incomplete, mixed and physically impossible async measurements", () => {
+  for (const change of [
+    { asyncProtocol: undefined },
+    { axeTiming: undefined },
+    { alTiming: { ...asyncPage.alTiming, elapsedMs: 10 } },
+    { alTiming: { ...asyncPage.alTiming, longestTaskMs: 30 } },
+    { alTiming: { ...asyncPage.alTiming, blockingMs: 1 } },
+    { axeTiming: { ...asyncPage.axeTiming, blockingMs: 10 } },
+    { axeTiming: { ...asyncPage.axeTiming, eventLoopDelayMs: Infinity } },
+    { axeTiming: { ...asyncPage.axeTiming, eventLoopDelayMs: -1 } },
+  ]) {
+    assert.throws(() => buildAggregateSummary([asyncPage, { ...asyncPage, ...change }], []));
+  }
+  assert.throws(() => buildAggregateSummary([asyncPage, completed], []), /protocol/);
+});

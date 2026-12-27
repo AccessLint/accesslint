@@ -4,11 +4,13 @@ import { chromium, type Page } from "playwright";
 import playwright from "playwright/package.json" with { type: "json" };
 import core from "../../core/package.json" with { type: "json" };
 import { AXE_PATH, AL_PATH, axeVersion } from "./web-bench/bundles.js";
+import { measureAudit, type AuditTiming } from "./measure-audit.js";
+import { asyncProtocol } from "./web-bench/performance.js";
 import { fixtures, viewport } from "./controlled/fixtures.js";
 import { repeats, summarize, type Pair } from "./controlled/summary.js";
 
 declare const axe: typeof import("axe-core");
-declare const AccessLintCore: { version: string; runAudit(document: Document): unknown };
+declare const AccessLintCore: { version: string };
 
 const bundles = {
   axe: readFileSync(AXE_PATH, "utf8"),
@@ -17,31 +19,9 @@ const bundles = {
 type Tool = keyof typeof bundles;
 
 function audit(page: Page, tool: Tool) {
-  return page.evaluate(async (engine) => {
-    if (!PerformanceObserver.supportedEntryTypes.includes("longtask")) {
-      throw new Error("The controlled benchmark requires long task reporting");
-    }
-    const tasks: PerformanceEntry[] = [];
-    const observer = new PerformanceObserver((list) => tasks.push(...list.getEntries()));
-    observer.observe({ type: "longtask" });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    const start = performance.now();
-    if (engine === "axe") {
-      await axe.run(document, { resultTypes: ["violations"], elementRef: true, iframes: false });
-    } else {
-      AccessLintCore.runAudit(document);
-    }
-    const end = performance.now();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    tasks.push(...observer.takeRecords());
-    observer.disconnect();
-    const blockingMs = tasks.reduce((total, task) => {
-      const overlap =
-        Math.min(end, task.startTime + task.duration) - Math.max(start, task.startTime);
-      return total + Math.max(0, overlap - 50);
-    }, 0);
-    return { elapsedMs: end - start, blockingMs };
-  }, tool);
+  return page.evaluate<AuditTiming>(
+    `(${measureAudit.toString()})("${tool}", ${JSON.stringify(asyncProtocol)}, 12000).then(({ timing }) => timing)`,
+  );
 }
 
 const browser = await chromium.launch();
@@ -103,7 +83,7 @@ try {
   mkdirSync("results", { recursive: true });
   writeFileSync(
     "results/controlled.json",
-    JSON.stringify({ versions, viewport, results }, null, 2) + "\n",
+    JSON.stringify({ versions, asyncProtocol, viewport, results }, null, 2) + "\n",
   );
 } finally {
   await browser.close();

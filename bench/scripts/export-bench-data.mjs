@@ -14,6 +14,7 @@ const data = buildBenchData({
   runId: process.env.GITHUB_RUN_ID,
   commit: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(),
 });
+assert.ok(data.summary.performance?.asyncAudits, "Expected paired async audit measurements");
 data.summary.runAttempt = Number(process.env.GITHUB_RUN_ATTEMPT);
 assert.ok(Number.isSafeInteger(data.summary.runAttempt) && data.summary.runAttempt > 0);
 writeFileSync("results/bench-data.json", JSON.stringify(data, null, 2) + "\n");

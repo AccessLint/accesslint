@@ -220,6 +220,22 @@ export function printSummary(
     console.log(
       `  Median time saved  ${medianSavedMs} ms, AccessLint faster on ${fasterPages} of ${ok.length} pages`,
     );
+    const asyncAudits = performance.asyncAudits;
+    if (asyncAudits) {
+      console.log("  Async audit responsiveness");
+      for (const tool of ["axe", "al"] as const) {
+        const metrics = asyncAudits[tool];
+        console.log(
+          `  ${tool === "axe" ? "axe-core" : "@accesslint/core"} completed ${metrics.completedPages}/${asyncAudits.attemptedPages} audits`,
+        );
+        console.log(
+          `    Median blocking ${metrics.medianBlockingMs} ms, p95 longest task ${metrics.p95LongestTaskMs} ms`,
+        );
+        console.log(
+          `    ${metrics.noLongTaskPages}/${ok.length} without long tasks, p95 peak timer delay ${metrics.p95EventLoopDelayMs} ms`,
+        );
+      }
+    }
     for (const [tool, size] of Object.entries(bundles)) {
       console.log(`  ${tool} browser bundle  ${size.bytes} bytes, ${size.gzipBytes} bytes gzipped`);
     }
