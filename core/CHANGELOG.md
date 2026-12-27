@@ -6,18 +6,20 @@
 
 Like [axe-core](https://github.com/dequelabs/axe-core), AccessLint checks the DOM for accessibility issues. axe-core runs audits asynchronously. In tests, AccessLint’s synchronous `runAudit()` lets you assert the results before changing the page. In a browser extension, `runAuditAsync()` gives the browser time to handle clicks and keystrokes between batches. Use `createChunkedAudit()` to schedule the batches yourself.
 
-### Audit speed and browser bundle size
+### Audit speed and browser responsiveness
 
-Both tools finished auditing 3,569 of the 5,000 pages sampled in the [RC.2 benchmark](https://github.com/AccessLint/accesslint/actions/runs/52009361439). AccessLint finished sooner on 3,559 pages. Comparing times page by page, axe-core took a median of **5.48 times as long** as AccessLint.
+In the [December 27 benchmark](https://www.accesslint.com/core/benches/), both tools finished auditing 3,571 of 5,000 pages. The median audit took **53 ms with AccessLint** and **333 ms with axe-core**. AccessLint finished sooner on 3,541 pages. Comparing times page by page, axe-core took a median of **5.46 times as long** as AccessLint.
 
-| Measure                    | AccessLint 1.0.0-rc.2 | axe-core 4.14.1 |
-| -------------------------- | --------------------: | --------------: |
-| Median audit time          |                 50 ms |          301 ms |
-| 95th percentile audit time |                356 ms |        1,491 ms |
-| Browser bundle             |              170.7 kB |        653.8 kB |
-| Browser bundle with gzip   |               51.5 kB |        182.6 kB |
+During the audits, Chromium recorded a long task on **4.59% of pages with AccessLint** and **91.91% with axe-core**. A long task keeps the browser’s main thread busy for at least 50 ms, which can delay clicks and keystrokes. Other scripts on the page can contribute to these delays.
 
-Each tool used its default rules on the main document, with iframe traversal disabled in axe-core. Timings exclude page loads and script injection.
+| Measure                    | AccessLint 1.0.0 | axe-core 4.14.1 |
+| -------------------------- | ---------------: | --------------: |
+| 95th percentile audit time |           468 ms |        1,554 ms |
+| Median total blocking time |             0 ms |        232.9 ms |
+| Browser bundle             |        172.88 kB |       653.78 kB |
+| Browser bundle with gzip   |         52.52 kB |       182.61 kB |
+
+The [benchmark](https://github.com/AccessLint/accesslint/actions/runs/52034465255) timed `runAuditAsync()` and `axe.run()` on the same main document using each tool’s default rules. Times include pauses between batches and exclude page loads and script injection.
 
 Across eight WCAG criteria, the tools overlapped on 83% of the cases AccessLint flagged and 95% of those axe-core flagged. Each page counts once per criterion. For example, both tools can flag low contrast on a page while pointing to different text. Overlap alone can’t establish which findings are correct. See the [AccessLint benchmarks](https://www.accesslint.com/core/benches/) for results by page size and examples by criterion.
 
