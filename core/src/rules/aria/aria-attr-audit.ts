@@ -1,5 +1,6 @@
-import { auditCache, clearAuditCache } from "../utils/audit-cache";
+import { resumable } from "../define-rule";
 import type { Violation } from "../types";
+import { auditCache, clearAuditCache } from "../utils/audit-cache";
 import { getSelector, getHtmlSnippet } from "../utils/selector";
 import { isHiddenForAria } from "../utils/aria";
 
@@ -298,7 +299,17 @@ function* prohibitedAttributes(el: Element, attributes: Attr[]): Generator<Attri
   }
 }
 
-export function runAriaAttrAudit(doc: Document): AriaAttrAuditResult {
+export function ariaAttrCheck(group: keyof AriaAttrAuditResult) {
+  return resumable(function* (doc, shouldPause) {
+    const result = yield* runAriaAttrAudit(doc, shouldPause);
+    return result[group];
+  });
+}
+
+function* runAriaAttrAudit(
+  doc: Document,
+  shouldPause: () => boolean,
+): Generator<void, AriaAttrAuditResult> {
   const cache = ariaAttrCache();
   const cached = cache.get(doc);
   if (cached) return cached;
@@ -306,8 +317,10 @@ export function runAriaAttrAudit(doc: Document): AriaAttrAuditResult {
   const validAttr: Violation[] = [];
   const validAttrValue: Violation[] = [];
   const prohibitedAttr: Violation[] = [];
+  let visited = 0;
 
   for (const el of doc.querySelectorAll("*")) {
+    if (++visited % 16 === 0 && shouldPause()) yield;
     const attributes: Attr[] = [];
     for (const attr of el.attributes) {
       if (attr.name.startsWith("aria-")) attributes.push(attr);
@@ -354,6 +367,7 @@ export function runAriaAttrAudit(doc: Document): AriaAttrAuditResult {
         ...issue,
       });
     }
+    if (target && shouldPause()) yield;
   }
 
   const result = { validAttr, validAttrValue, prohibitedAttr };

@@ -13,10 +13,22 @@ assert.ok(
 );
 const repeats = Number(process.env.REPEATS ?? 10);
 const budget = Number(process.env.BUDGET ?? 12);
+const baseBudget = Number(process.env.BASE_BUDGET ?? budget);
 const balanced = process.env.BALANCED === "1";
-const control = process.env.BASE_ASYNC === "1" ? "base-async" + budget : "base-chunk";
+const control = process.env.BASE_ASYNC === "1" ? "base-async" + baseBudget : "base-chunk";
+const ariaButtons = Array.from({ length: 1200 }, (_, i) => {
+  const pressed = i % 75 === 0 ? "wrong" : "mixed";
+  const invalid = i % 150 === 0 ? ' aria-bad="1" aria-controls="missing"' : "";
+  const labels =
+    i % 100 === 0
+      ? '<div aria-label="Unnecessary">Entry</div><div hidden aria-label="Skipped"></div>'
+      : "";
+  return `<button aria-current="page" aria-busy="false" aria-pressed="${pressed}" aria-expanded="true" aria-haspopup="dialog"${invalid}>Choose ${i}</button>${labels}`;
+}).join("");
 const cases = {
   ...fixtures,
+  aria: ariaButtons.repeat(5),
+  ariaSmall: ariaButtons,
   wide: "<i></i>".repeat(10000),
   nested: '<a href="#action"><span role="button" tabindex="0">Details</span></a>'.repeat(600),
   labels: Array.from(
@@ -34,6 +46,7 @@ const cases = {
 const modes = (process.env.MODES ?? "sync,chunk,async4,async8,async12,timer12").split(",");
 assert.ok(Number.isInteger(repeats) && repeats > 0);
 assert.ok(Number.isInteger(budget) && budget > 0);
+assert.ok(Number.isInteger(baseBudget) && baseBudget > 0);
 for (const mode of modes) {
   assert.match(mode, /^(sync|chunk|(async|public|timer)[1-9]\d*)$/);
 }
