@@ -12,6 +12,7 @@ import type { SnapshotMatcherOptions } from "./matchers";
 expect.extend(accesslintMatchers);
 
 export { accesslintAudit, formatViolation } from "./audit";
+export * from "./observe";
 export type { AccessibleMatcherOptions, AuditResult, AuditViolation } from "./audit";
 export { accesslintMatchers, toBeAccessible } from "./matchers";
 export type { SnapshotMatcherOptions } from "./matchers";
