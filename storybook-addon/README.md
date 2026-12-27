@@ -289,6 +289,7 @@ Returns AccessLint's preview annotations for use with `setProjectAnnotations` in
 
 | Addon version | Storybook version |
 | ------------- | ----------------- |
+| 1.0.0         | 9.x, 10.x, 11.x   |
 | 0.8.14        | 9.x, 10.x, 11.x   |
 | 0.7.x         | 10.x              |
 | 0.6.x         | 10.x              |

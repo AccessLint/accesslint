@@ -1,6 +1,6 @@
 {
   "name": "@accesslint/storybook-addon",
-  "version": "0.8.14",
+  "version": "1.0.0",
   "description": "Catch accessibility violations in your Storybook stories as you develop",
   "license": "MIT",
   "publishConfig": {
@@ -120,8 +120,8 @@
     "prepublishOnly": "bun run build"
   },
   "dependencies": {
-    "@accesslint/core": "0.16.0",
-    "@accesslint/vitest": "0.3.2"
+    "@accesslint/core": "workspace:*",
+    "@accesslint/vitest": "workspace:*"
   },
   "devDependencies": {
     "@types/react": "^19.2.14",
