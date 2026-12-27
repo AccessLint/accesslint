@@ -1,107 +1,107 @@
 {
   "summary": {
     "totalSites": 5000,
-    "okSites": 3602,
+    "okSites": 3571,
     "axeVersion": "4.14.1",
-    "alVersion": "1.0.0-rc.2",
+    "alVersion": "1.0.0",
     "playwrightVersion": "1.66.1",
     "chromiumVersion": "161.0.8219.4",
     "ubuntuVersion": "26.04",
     "nodeVersion": "26.15.0",
     "bunVersion": "1.5.0",
-    "commit": "a9024225d54b503838fcd15e930b0affe9482934",
-    "runId": "52033927718",
+    "commit": "c55fb68cbf464149d8eda792398296c1295cb74f",
+    "runId": "52034465255",
     "performance": {
       "asyncAudits": {
         "budgetMs": 12,
         "probeIntervalMs": 4,
-        "attemptedPages": 3613,
+        "attemptedPages": 3581,
         "axe": {
-          "completedPages": 3605,
-          "meanElapsedMs": 472.55,
-          "medianBlockingMs": 196.9,
-          "p95LongestTaskMs": 1223.9,
-          "noLongTaskPages": 326,
-          "p95EventLoopDelayMs": 1233.2
+          "completedPages": 3573,
+          "meanElapsedMs": 526.25,
+          "medianBlockingMs": 232.9,
+          "p95LongestTaskMs": 1342,
+          "noLongTaskPages": 289,
+          "p95EventLoopDelayMs": 1358.7
         },
         "al": {
-          "completedPages": 3609,
-          "meanElapsedMs": 120.52,
+          "completedPages": 3578,
+          "meanElapsedMs": 140.93,
           "medianBlockingMs": 0,
           "p95LongestTaskMs": 0,
-          "noLongTaskPages": 3469,
-          "p95EventLoopDelayMs": 61.1
+          "noLongTaskPages": 3407,
+          "p95EventLoopDelayMs": 68.2
         }
       },
-      "medianSpeedup": 5.48,
-      "medianSavedMs": 235,
-      "fasterPages": 3578,
+      "medianSpeedup": 5.46,
+      "medianSavedMs": 255,
+      "fasterPages": 3541,
       "byDomSize": [
         {
           "min": 0,
           "max": 99,
-          "pages": 559,
-          "medianSpeedup": 5.18,
-          "axeMeanMs": 93.05,
-          "alMeanMs": 18.77,
-          "axeNoLongTaskPages": 288,
-          "alNoLongTaskPages": 558
+          "pages": 561,
+          "medianSpeedup": 5.26,
+          "axeMeanMs": 103.25,
+          "alMeanMs": 17.63,
+          "axeNoLongTaskPages": 251,
+          "alNoLongTaskPages": 561
         },
         {
           "min": 100,
           "max": 499,
-          "pages": 921,
-          "medianSpeedup": 6.51,
-          "axeMeanMs": 250.84,
-          "alMeanMs": 35.12,
+          "pages": 925,
+          "medianSpeedup": 6.42,
+          "axeMeanMs": 277.11,
+          "alMeanMs": 39.57,
           "axeNoLongTaskPages": 38,
-          "alNoLongTaskPages": 913
+          "alNoLongTaskPages": 914
         },
         {
           "min": 500,
           "max": 999,
-          "pages": 685,
-          "medianSpeedup": 5.95,
-          "axeMeanMs": 358.02,
-          "alMeanMs": 70.54,
+          "pages": 684,
+          "medianSpeedup": 5.89,
+          "axeMeanMs": 425.31,
+          "alMeanMs": 87.39,
           "axeNoLongTaskPages": 0,
-          "alNoLongTaskPages": 675
+          "alNoLongTaskPages": 664
         },
         {
           "min": 1000,
           "max": 2999,
-          "pages": 1039,
-          "medianSpeedup": 5.17,
-          "axeMeanMs": 613.62,
-          "alMeanMs": 138.14,
+          "pages": 1022,
+          "medianSpeedup": 4.95,
+          "axeMeanMs": 674.47,
+          "alMeanMs": 188.57,
           "axeNoLongTaskPages": 0,
-          "alNoLongTaskPages": 997
+          "alNoLongTaskPages": 966
         },
         {
           "min": 3000,
           "max": 9999,
-          "pages": 368,
-          "medianSpeedup": 4.12,
-          "axeMeanMs": 1219.52,
-          "alMeanMs": 409.26,
+          "pages": 353,
+          "medianSpeedup": 4.13,
+          "axeMeanMs": 1373.35,
+          "alMeanMs": 435.24,
           "axeNoLongTaskPages": 0,
-          "alNoLongTaskPages": 315
+          "alNoLongTaskPages": 292
         },
         {
           "min": 10000,
           "max": null,
-          "pages": 30,
-          "medianSpeedup": 2.63,
-          "axeMeanMs": 2916.93,
-          "alMeanMs": 1627.1,
+          "pages": 26,
+          "medianSpeedup": 3.21,
+          "axeMeanMs": 3845.52,
+          "alMeanMs": 1947.97,
           "axeNoLongTaskPages": 0,
-          "alNoLongTaskPages": 11
+          "alNoLongTaskPages": 10
         }
       ],
       "failures": {
-        "page": 1387,
+        "page": 1419,
         "axeOnly": 7,
-        "alOnly": 3,
+        "alOnly": 2,
         "both": 1
       },
       "bundles": {
@@ -110,73 +110,73 @@
           "gzipBytes": 182614
         },
         "al": {
-          "bytes": 172880,
-          "gzipBytes": 52528
+          "bytes": 172875,
+          "gzipBytes": 52524
         }
       }
     },
-    "axeMedian": 298,
-    "alMedian": 49,
-    "axeP95": 1415,
-    "alP95": 383,
-    "axeSpeedup": 6.1,
+    "axeMedian": 333,
+    "alMedian": 53,
+    "axeP95": 1554,
+    "alP95": 468,
+    "axeSpeedup": 6.2,
     "confirmationPct": 83,
     "dateIso": "2026-12-27",
     "coverage": [
       {
         "criterion": "1.4.3",
         "name": "Contrast (Minimum)",
-        "alDetects": 2592,
-        "confirmedByAxe": 2080,
-        "alUnique": 512
+        "alDetects": 2559,
+        "confirmedByAxe": 2057,
+        "alUnique": 502
       },
       {
         "criterion": "4.1.2",
         "name": "Name, Role, Value",
-        "alDetects": 2467,
-        "confirmedByAxe": 2025,
-        "alUnique": 442
+        "alDetects": 2428,
+        "confirmedByAxe": 1988,
+        "alUnique": 440
       },
       {
         "criterion": "1.1.1",
         "name": "Non-text Content",
-        "alDetects": 1485,
-        "confirmedByAxe": 1128,
-        "alUnique": 357
+        "alDetects": 1468,
+        "confirmedByAxe": 1116,
+        "alUnique": 352
       },
       {
         "criterion": "2.4.4",
         "name": "Link Purpose (In Context)",
-        "alDetects": 1401,
-        "confirmedByAxe": 1383,
-        "alUnique": 18
+        "alDetects": 1383,
+        "confirmedByAxe": 1364,
+        "alUnique": 19
       },
       {
         "criterion": "1.4.4",
         "name": "Resize Text",
-        "alDetects": 693,
-        "confirmedByAxe": 690,
+        "alDetects": 682,
+        "confirmedByAxe": 679,
         "alUnique": 3
       },
       {
         "criterion": "1.3.1",
         "name": "Info and Relationships",
-        "alDetects": 669,
-        "confirmedByAxe": 410,
-        "alUnique": 259
+        "alDetects": 666,
+        "confirmedByAxe": 406,
+        "alUnique": 260
       },
       {
         "criterion": "3.1.1",
         "name": "Language of Page",
-        "alDetects": 550,
-        "confirmedByAxe": 548,
+        "alDetects": 551,
+        "confirmedByAxe": 549,
         "alUnique": 2
       },
       {
         "criterion": "2.1.1",
         "name": "Keyboard",
-        "alDetects": 295,
-        "confirmedByAxe": 126,
+        "alDetects": 292,
+        "confirmedByAxe": 123,
         "alUnique": 169
       }
     ],
@@ -186,8 +186,8 @@
         "@accesslint/core"
       ],
       "values": [
-        298,
-        49
+        333,
+        53
       ],
       "colors": [
         "#555555",
@@ -206,22 +206,22 @@
         "2.1.1 Keyboard"
       ],
       "axeConfirms": [
-        2080,
-        2025,
-        1128,
-        1383,
-        690,
-        410,
-        548,
-        126
+        2057,
+        1988,
+        1116,
+        1364,
+        679,
+        406,
+        549,
+        123
       ],
       "alUnique": [
-        512,
-        442,
-        357,
-        18,
+        502,
+        440,
+        352,
+        19,
         3,
-        259,
+        260,
         2,
         169
       ]
@@ -233,99 +233,99 @@
       "criterion": "4.1.2",
       "name": "Name, Role, Value",
       "concordance": {
-        "both": 2025,
-        "axeOnly": 28,
-        "alOnly": 442
+        "both": 1988,
+        "axeOnly": 25,
+        "alOnly": 440
       },
       "rules": {
         "axe": [
           {
             "ruleId": "link-name",
-            "count": 1384
+            "count": 1367
           },
           {
             "ruleId": "button-name",
-            "count": 480
+            "count": 485
           },
           {
             "ruleId": "label",
-            "count": 401
+            "count": 394
           },
           {
             "ruleId": "frame-title",
-            "count": 234
+            "count": 228
           },
           {
             "ruleId": "nested-interactive",
-            "count": 152
-          },
-          {
-            "ruleId": "select-name",
             "count": 144
           },
           {
-            "ruleId": "aria-allowed-attr",
-            "count": 138
+            "ruleId": "select-name",
+            "count": 135
           },
           {
             "ruleId": "aria-hidden-focus",
-            "count": 136
+            "count": 134
+          },
+          {
+            "ruleId": "aria-allowed-attr",
+            "count": 131
           },
           {
             "ruleId": "aria-prohibited-attr",
-            "count": 99
+            "count": 94
           },
           {
             "ruleId": "aria-input-field-name",
-            "count": 95
+            "count": 92
           }
         ],
         "al": [
           {
             "ruleId": "navigable/link-name",
-            "count": 1401
+            "count": 1383
           },
           {
             "ruleId": "labels-and-names/form-label",
-            "count": 603
+            "count": 587
           },
           {
             "ruleId": "labels-and-names/button-name",
-            "count": 536
+            "count": 541
           },
           {
             "ruleId": "aria/presentational-children-focusable",
-            "count": 373
-          },
-          {
-            "ruleId": "aria/aria-prohibited-attr",
-            "count": 319
+            "count": 356
           },
           {
             "ruleId": "keyboard-accessible/nested-interactive",
-            "count": 319
+            "count": 314
           },
           {
             "ruleId": "aria/aria-allowed-role",
-            "count": 310
+            "count": 308
+          },
+          {
+            "ruleId": "aria/aria-prohibited-attr",
+            "count": 300
           },
           {
             "ruleId": "labels-and-names/frame-title",
-            "count": 282
+            "count": 283
           },
           {
             "ruleId": "aria/aria-hidden-focus",
-            "count": 262
+            "count": 259
           },
           {
             "ruleId": "labels-and-names/multiple-labels",
-            "count": 200
+            "count": 197
           }
         ]
       },
       "examples": {
         "both": {
-          "total": 2025,
+          "total": 1988,
           "items": [
             {
               "origin": "https://aryion.com",
@@ -340,36 +340,31 @@
               "alNodeCount": 71
             },
             {
-              "origin": "https://ddnavi.com",
+              "origin": "https://id.pinterest.com",
               "axeRuleIds": [
-                "aria-prohibited-attr",
-                "input-image-alt",
-                "link-name"
+                "nested-interactive"
               ],
-              "axeNodeCount": 9,
+              "axeNodeCount": 4,
               "alRuleIds": [
-                "text-alternatives/input-image-alt",
-                "navigable/link-name",
-                "labels-and-names/frame-title-unique"
+                "labels-and-names/multiple-labels",
+                "aria/aria-required-attr",
+                "aria/aria-prohibited-attr",
+                "aria/presentational-children-focusable"
               ],
-              "alNodeCount": 12
+              "alNodeCount": 10
             },
             {
-              "origin": "https://ndmais.com.br",
+              "origin": "https://namemc.com",
               "axeRuleIds": [
                 "button-name",
-                "frame-title",
                 "link-name"
               ],
-              "axeNodeCount": 7,
+              "axeNodeCount": 11,
               "alRuleIds": [
                 "navigable/link-name",
-                "labels-and-names/frame-title",
-                "labels-and-names/label-title-only",
-                "labels-and-names/button-name",
-                "aria/aria-allowed-role"
+                "labels-and-names/button-name"
               ],
-              "alNodeCount": 68
+              "alNodeCount": 11
             },
             {
               "origin": "https://tuoitre.vn",
@@ -377,14 +372,27 @@
                 "frame-title",
                 "link-name"
               ],
-              "axeNodeCount": 3,
+              "axeNodeCount": 4,
               "alRuleIds": [
                 "navigable/link-name",
                 "aria/aria-allowed-role",
                 "aria/aria-prohibited-attr",
                 "aria/presentation-role-conflict"
               ],
-              "alNodeCount": 5
+              "alNodeCount": 4
+            },
+            {
+              "origin": "https://www.asus.com",
+              "axeRuleIds": [
+                "aria-prohibited-attr",
+                "link-name"
+              ],
+              "axeNodeCount": 4,
+              "alRuleIds": [
+                "navigable/link-name",
+                "aria/aria-prohibited-attr"
+              ],
+              "alNodeCount": 7
             },
             {
               "origin": "https://www.midilibre.fr",
@@ -458,22 +466,11 @@
                 "aria/aria-prohibited-attr"
               ],
               "alNodeCount": 3
-            },
-            {
-              "origin": "https://retp.kptevta.gov.pk",
-              "axeRuleIds": [
-                "label"
-              ],
-              "axeNodeCount": 8,
-              "alRuleIds": [
-                "labels-and-names/form-label"
-              ],
-              "alNodeCount": 8
             }
           ]
         },
         "axeOnly": {
-          "total": 28,
+          "total": 25,
           "items": [
             {
               "origin": "https://empresas.bncenlinea.com",
@@ -503,6 +500,15 @@
               "alNodeCount": 0
             },
             {
+              "origin": "https://mozisarok.hu",
+              "axeRuleIds": [
+                "link-name"
+              ],
+              "axeNodeCount": 1,
+              "alRuleIds": [],
+              "alNodeCount": 0
+            },
+            {
               "origin": "https://www.gomuddy.com",
               "axeRuleIds": [
                 "frame-title"
@@ -515,15 +521,6 @@
               "origin": "https://eprints.tarc.edu.my",
               "axeRuleIds": [
                 "label"
-              ],
-              "axeNodeCount": 1,
-              "alRuleIds": [],
-              "alNodeCount": 0
-            },
-            {
-              "origin": "https://idiomasblendex.edu.co",
-              "axeRuleIds": [
-                "aria-command-name"
               ],
               "axeNodeCount": 1,
               "alRuleIds": [],
@@ -568,7 +565,7 @@
           ]
         },
         "alOnly": {
-          "total": 442,
+          "total": 440,
           "items": [
             {
               "origin": "https://search.naver.com",
@@ -610,15 +607,6 @@
               "alNodeCount": 2
             },
             {
-              "origin": "https://dandysworld.gg",
-              "axeRuleIds": [],
-              "axeNodeCount": 0,
-              "alRuleIds": [
-                "aria/aria-hidden-focus"
-              ],
-              "alNodeCount": 56
-            },
-            {
               "origin": "https://desk.zoho.com",
               "axeRuleIds": [],
               "axeNodeCount": 0,
@@ -656,15 +644,24 @@
               "alNodeCount": 1
             },
             {
-              "origin": "https://www.farrow-ball.com",
+              "origin": "https://www.jdsports.es",
               "axeRuleIds": [],
               "axeNodeCount": 0,
               "alRuleIds": [
-                "labels-and-names/duplicate-id-aria",
-                "aria/aria-roles",
+                "labels-and-names/aria-dialog-name",
                 "aria/aria-hidden-focus"
               ],
-              "alNodeCount": 84
+              "alNodeCount": 80
+            },
+            {
+              "origin": "https://www.receitasnestle.com.br",
+              "axeRuleIds": [],
+              "axeNodeCount": 0,
+              "alRuleIds": [
+                "labels-and-names/frame-title",
+                "labels-and-names/duplicate-id-aria"
+              ],
+              "alNodeCount": 2
             }
           ]
         }
@@ -674,38 +671,38 @@
       "criterion": "1.4.3",
       "name": "Contrast (Minimum)",
       "concordance": {
-        "both": 2080,
-        "axeOnly": 46,
-        "alOnly": 512
+        "both": 2057,
+        "axeOnly": 49,
+        "alOnly": 502
       },
       "rules": {
         "axe": [
           {
             "ruleId": "color-contrast",
-            "count": 2126
+            "count": 2106
           }
         ],
         "al": [
           {
             "ruleId": "distinguishable/color-contrast",
-            "count": 2592
+            "count": 2559
           }
         ]
       },
       "examples": {
         "both": {
-          "total": 2080,
+          "total": 2057,
           "items": [
             {
               "origin": "https://search.naver.com",
               "axeRuleIds": [
                 "color-contrast"
               ],
-              "axeNodeCount": 33,
+              "axeNodeCount": 30,
               "alRuleIds": [
                 "distinguishable/color-contrast"
               ],
-              "alNodeCount": 28
+              "alNodeCount": 25
             },
             {
               "origin": "https://aryion.com",
@@ -719,15 +716,15 @@
               "alNodeCount": 2
             },
             {
-              "origin": "https://ddnavi.com",
+              "origin": "https://namemc.com",
               "axeRuleIds": [
                 "color-contrast"
               ],
-              "axeNodeCount": 34,
+              "axeNodeCount": 3,
               "alRuleIds": [
                 "distinguishable/color-contrast"
               ],
-              "alNodeCount": 38
+              "alNodeCount": 3
             },
             {
               "origin": "https://ndmais.com.br",
@@ -745,11 +742,11 @@
               "axeRuleIds": [
                 "color-contrast"
               ],
-              "axeNodeCount": 25,
+              "axeNodeCount": 24,
               "alRuleIds": [
                 "distinguishable/color-contrast"
               ],
-              "alNodeCount": 61
+              "alNodeCount": 60
             },
             {
               "origin": "https://www.midilibre.fr",
@@ -809,7 +806,7 @@
           ]
         },
         "axeOnly": {
-          "total": 46,
+          "total": 49,
           "items": [
             {
               "origin": "https://digitalamhara.et",
@@ -840,6 +837,15 @@
             },
             {
               "origin": "https://kageki.hankyu.co.jp",
+              "axeRuleIds": [
+                "color-contrast"
+              ],
+              "axeNodeCount": 1,
+              "alRuleIds": [],
+              "alNodeCount": 0
+            },
+            {
+              "origin": "https://vlipsy.com",
               "axeRuleIds": [
                 "color-contrast"
               ],
@@ -891,20 +897,11 @@
               "axeNodeCount": 64,
               "alRuleIds": [],
               "alNodeCount": 0
-            },
-            {
-              "origin": "https://coca-cola-arena.com",
-              "axeRuleIds": [
-                "color-contrast"
-              ],
-              "axeNodeCount": 1,
-              "alRuleIds": [],
-              "alNodeCount": 0
             }
           ]
         },
         "alOnly": {
-          "total": 512,
+          "total": 502,
           "items": [
             {
               "origin": "https://store.supercell.com",
@@ -979,16 +976,16 @@
               "alNodeCount": 3
             },
             {
-              "origin": "https://dandysworld.gg",
+              "origin": "https://espace-client.orange.ma",
               "axeRuleIds": [],
               "axeNodeCount": 0,
               "alRuleIds": [
                 "distinguishable/color-contrast"
               ],
-              "alNodeCount": 3
+              "alNodeCount": 1
             },
             {
-              "origin": "https://espace-client.orange.ma",
+              "origin": "https://gold.razer.com",
               "axeRuleIds": [],
               "axeNodeCount": 0,
               "alRuleIds": [
@@ -1004,15 +1001,15 @@
       "criterion": "2.4.4",
       "name": "Link Purpose (In Context)",
       "concordance": {
-        "both": 1383,
-        "axeOnly": 1,
-        "alOnly": 18
+        "both": 1364,
+        "axeOnly": 3,
+        "alOnly": 19
       },
       "rules": {
         "axe": [
           {
             "ruleId": "link-name",
-            "count": 1384
+            "count": 1367
           },
           {
             "ruleId": "area-alt",
@@ -1022,13 +1019,13 @@
         "al": [
           {
             "ruleId": "navigable/link-name",
-            "count": 1401
+            "count": 1383
           }
         ]
       },
       "examples": {
         "both": {
-          "total": 1383,
+          "total": 1364,
           "items": [
             {
               "origin": "https://aryion.com",
@@ -1054,15 +1051,15 @@
               "alNodeCount": 7
             },
             {
-              "origin": "https://ddnavi.com",
+              "origin": "https://namemc.com",
               "axeRuleIds": [
                 "link-name"
               ],
-              "axeNodeCount": 7,
+              "axeNodeCount": 10,
               "alRuleIds": [
                 "navigable/link-name"
               ],
-              "alNodeCount": 7
+              "alNodeCount": 10
             },
             {
               "origin": "https://bbs.mountblade.com.cn",
@@ -1104,11 +1101,11 @@
               "axeRuleIds": [
                 "link-name"
               ],
-              "axeNodeCount": 2,
+              "axeNodeCount": 1,
               "alRuleIds": [
                 "navigable/link-name"
               ],
-              "alNodeCount": 2
+              "alNodeCount": 1
             },
             {
               "origin": "https://ictis.kica.or.kr",
@@ -1148,10 +1145,28 @@
           ]
         },
         "axeOnly": {
-          "total": 1,
+          "total": 3,
           "items": [
             {
+              "origin": "https://mozisarok.hu",
+              "axeRuleIds": [
+                "link-name"
+              ],
+              "axeNodeCount": 1,
+              "alRuleIds": [],
+              "alNodeCount": 0
+            },
+            {
               "origin": "https://tickets.mirvish.com",
+              "axeRuleIds": [
+                "link-name"
+              ],
+              "axeNodeCount": 1,
+              "alRuleIds": [],
+              "alNodeCount": 0
+            },
+            {
+              "origin": "https://careers.aspendental.com",
               "axeRuleIds": [
                 "link-name"
               ],
@@ -1162,8 +1177,17 @@
           ]
         },
         "alOnly": {
-          "total": 18,
+          "total": 19,
           "items": [
+            {
+              "origin": "https://www.farrow-ball.com",
+              "axeRuleIds": [],
+              "axeNodeCount": 0,
+              "alRuleIds": [
+                "navigable/link-name"
+              ],
+              "alNodeCount": 1
+            },
             {
               "origin": "https://www.m3aarf.com",
               "axeRuleIds": [],
@@ -1181,15 +1205,6 @@
                 "navigable/link-name"
               ],
               "alNodeCount": 18
-            },
-            {
-              "origin": "https://grazer.at",
-              "axeRuleIds": [],
-              "axeNodeCount": 0,
-              "alRuleIds": [
-                "navigable/link-name"
-              ],
-              "alNodeCount": 1
             },
             {
               "origin": "https://holfuy.com",
@@ -1228,15 +1243,6 @@
               "alNodeCount": 1
             },
             {
-              "origin": "https://careers.aspendental.com",
-              "axeRuleIds": [],
-              "axeNodeCount": 0,
-              "alRuleIds": [
-                "navigable/link-name"
-              ],
-              "alNodeCount": 1
-            },
-            {
               "origin": "https://gerbangakademik.site",
               "axeRuleIds": [],
               "axeNodeCount": 0,
@@ -1253,6 +1259,15 @@
                 "navigable/link-name"
               ],
               "alNodeCount": 1
+            },
+            {
+              "origin": "https://peakstore.pl",
+              "axeRuleIds": [],
+              "axeNodeCount": 0,
+              "alRuleIds": [
+                "navigable/link-name"
+              ],
+              "alNodeCount": 4
             }
           ]
         }
@@ -1262,23 +1277,23 @@
       "criterion": "1.1.1",
       "name": "Non-text Content",
       "concordance": {
-        "both": 1128,
+        "both": 1116,
         "axeOnly": 9,
-        "alOnly": 357
+        "alOnly": 352
       },
       "rules": {
         "axe": [
           {
             "ruleId": "image-alt",
-            "count": 994
+            "count": 984
           },
           {
             "ruleId": "role-img-alt",
-            "count": 120
+            "count": 118
           },
           {
             "ruleId": "svg-img-alt",
-            "count": 22
+            "count": 21
           },
           {
             "ruleId": "aria-progressbar-name",
@@ -1286,41 +1301,41 @@
           },
           {
             "ruleId": "input-image-alt",
-            "count": 11
+            "count": 10
           },
           {
             "ruleId": "object-alt",
-            "count": 5
+            "count": 6
           }
         ],
         "al": [
           {
             "ruleId": "text-alternatives/img-alt",
-            "count": 1061
+            "count": 1046
           },
           {
             "ruleId": "text-alternatives/image-redundant-alt",
-            "count": 371
+            "count": 370
           },
           {
             "ruleId": "text-alternatives/role-img-alt",
-            "count": 121
+            "count": 119
           },
           {
             "ruleId": "text-alternatives/image-alt-words",
-            "count": 95
+            "count": 90
           },
           {
             "ruleId": "text-alternatives/svg-img-alt",
-            "count": 26
+            "count": 25
           },
           {
             "ruleId": "text-alternatives/input-image-alt",
-            "count": 13
+            "count": 12
           },
           {
             "ruleId": "text-alternatives/object-alt",
-            "count": 7
+            "count": 9
           },
           {
             "ruleId": "text-alternatives/area-alt",
@@ -1330,7 +1345,7 @@
       },
       "examples": {
         "both": {
-          "total": 1128,
+          "total": 1116,
           "items": [
             {
               "origin": "https://aryion.com",
@@ -1355,6 +1370,17 @@
               "alNodeCount": 32
             },
             {
+              "origin": "https://russrybalka.ru",
+              "axeRuleIds": [
+                "svg-img-alt"
+              ],
+              "axeNodeCount": 4,
+              "alRuleIds": [
+                "text-alternatives/svg-img-alt"
+              ],
+              "alNodeCount": 4
+            },
+            {
               "origin": "https://www.108sode.com",
               "axeRuleIds": [
                 "object-alt"
@@ -1364,17 +1390,6 @@
                 "text-alternatives/object-alt"
               ],
               "alNodeCount": 2
-            },
-            {
-              "origin": "https://www.curso-objetivo.br",
-              "axeRuleIds": [
-                "svg-img-alt"
-              ],
-              "axeNodeCount": 8,
-              "alRuleIds": [
-                "text-alternatives/svg-img-alt"
-              ],
-              "alNodeCount": 8
             },
             {
               "origin": "https://www.m3aarf.com",
@@ -1399,17 +1414,15 @@
               "alNodeCount": 3
             },
             {
-              "origin": "https://ddnavi.com",
+              "origin": "https://namemc.com",
               "axeRuleIds": [
-                "image-alt",
-                "input-image-alt"
+                "image-alt"
               ],
-              "axeNodeCount": 30,
+              "axeNodeCount": 23,
               "alRuleIds": [
-                "text-alternatives/img-alt",
-                "text-alternatives/input-image-alt"
+                "text-alternatives/img-alt"
               ],
-              "alNodeCount": 30
+              "alNodeCount": 25
             },
             {
               "origin": "https://inter.co",
@@ -1423,6 +1436,17 @@
               "alNodeCount": 4
             },
             {
+              "origin": "https://www.curso-objetivo.br",
+              "axeRuleIds": [
+                "svg-img-alt"
+              ],
+              "axeNodeCount": 8,
+              "alRuleIds": [
+                "text-alternatives/svg-img-alt"
+              ],
+              "alNodeCount": 8
+            },
+            {
               "origin": "https://nip.tuik.gov.tr",
               "axeRuleIds": [
                 "object-alt"
@@ -1432,18 +1456,6 @@
                 "text-alternatives/object-alt"
               ],
               "alNodeCount": 1
-            },
-            {
-              "origin": "https://fund.cnyes.com",
-              "axeRuleIds": [
-                "svg-img-alt"
-              ],
-              "axeNodeCount": 1,
-              "alRuleIds": [
-                "text-alternatives/svg-img-alt",
-                "text-alternatives/image-redundant-alt"
-              ],
-              "alNodeCount": 6
             }
           ]
         },
@@ -1496,6 +1508,15 @@
               "alNodeCount": 0
             },
             {
+              "origin": "https://simulador.mycon.com.br",
+              "axeRuleIds": [
+                "aria-progressbar-name"
+              ],
+              "axeNodeCount": 1,
+              "alRuleIds": [],
+              "alNodeCount": 0
+            },
+            {
               "origin": "https://unipoldome.it",
               "axeRuleIds": [
                 "aria-progressbar-name"
@@ -1512,20 +1533,11 @@
               "axeNodeCount": 1,
               "alRuleIds": [],
               "alNodeCount": 0
-            },
-            {
-              "origin": "https://www.fbajee2.vip",
-              "axeRuleIds": [
-                "image-alt"
-              ],
-              "axeNodeCount": 1,
-              "alRuleIds": [],
-              "alNodeCount": 0
             }
           ]
         },
         "alOnly": {
-          "total": 357,
+          "total": 352,
           "items": [
             {
               "origin": "https://id.pinterest.com",
@@ -1543,7 +1555,7 @@
               "alRuleIds": [
                 "text-alternatives/image-redundant-alt"
               ],
-              "alNodeCount": 1
+              "alNodeCount": 2
             },
             {
               "origin": "https://arkansasstateuniversity.instructure.com",
@@ -1564,7 +1576,7 @@
               "alNodeCount": 1
             },
             {
-              "origin": "https://barnard.edu",
+              "origin": "https://www.vanta.com",
               "axeRuleIds": [],
               "axeNodeCount": 0,
               "alRuleIds": [
@@ -1609,7 +1621,7 @@
               "alNodeCount": 2
             },
             {
-              "origin": "https://bluemoon-shop.ru",
+              "origin": "https://barnard.edu",
               "axeRuleIds": [],
               "axeNodeCount": 0,
               "alRuleIds": [
@@ -1625,15 +1637,15 @@
       "criterion": "1.3.1",
       "name": "Info and Relationships",
       "concordance": {
-        "both": 410,
-        "axeOnly": 97,
-        "alOnly": 259
+        "both": 406,
+        "axeOnly": 94,
+        "alOnly": 260
       },
       "rules": {
         "axe": [
           {
             "ruleId": "list",
-            "count": 299
+            "count": 296
           },
           {
             "ruleId": "aria-required-children",
@@ -1641,49 +1653,49 @@
           },
           {
             "ruleId": "listitem",
-            "count": 159
+            "count": 158
           },
           {
             "ruleId": "aria-required-parent",
-            "count": 64
+            "count": 63
           },
           {
             "ruleId": "definition-list",
-            "count": 20
+            "count": 18
           },
           {
             "ruleId": "dlitem",
-            "count": 7
+            "count": 6
           }
         ],
         "al": [
           {
             "ruleId": "adaptable/list-children",
-            "count": 387
+            "count": 383
           },
           {
             "ruleId": "adaptable/listitem-parent",
-            "count": 199
+            "count": 192
           },
           {
             "ruleId": "adaptable/aria-required-children",
-            "count": 187
+            "count": 186
           },
           {
             "ruleId": "adaptable/aria-required-parent",
-            "count": 58
+            "count": 52
           },
           {
             "ruleId": "adaptable/td-has-header",
-            "count": 22
-          },
-          {
-            "ruleId": "adaptable/th-has-data-cells",
-            "count": 14
+            "count": 21
           },
           {
             "ruleId": "adaptable/empty-table-header",
-            "count": 13
+            "count": 15
+          },
+          {
+            "ruleId": "adaptable/th-has-data-cells",
+            "count": 15
           },
           {
             "ruleId": "navigable/p-as-heading",
@@ -1691,7 +1703,7 @@
           },
           {
             "ruleId": "adaptable/dl-children",
-            "count": 10
+            "count": 8
           },
           {
             "ruleId": "adaptable/definition-list",
@@ -1701,19 +1713,8 @@
       },
       "examples": {
         "both": {
-          "total": 410,
+          "total": 406,
           "items": [
-            {
-              "origin": "https://ddnavi.com",
-              "axeRuleIds": [
-                "listitem"
-              ],
-              "axeNodeCount": 6,
-              "alRuleIds": [
-                "adaptable/listitem-parent"
-              ],
-              "alNodeCount": 6
-            },
             {
               "origin": "https://www.asus.com",
               "axeRuleIds": [
@@ -1722,6 +1723,17 @@
               "axeNodeCount": 2,
               "alRuleIds": [
                 "adaptable/aria-required-children"
+              ],
+              "alNodeCount": 1
+            },
+            {
+              "origin": "https://www.xn--72c6a7a3agk2dyg5a.com",
+              "axeRuleIds": [
+                "listitem"
+              ],
+              "axeNodeCount": 1,
+              "alRuleIds": [
+                "adaptable/listitem-parent"
               ],
               "alNodeCount": 1
             },
@@ -1771,17 +1783,6 @@
               "alNodeCount": 1
             },
             {
-              "origin": "https://www.xn--72c6a7a3agk2dyg5a.com",
-              "axeRuleIds": [
-                "listitem"
-              ],
-              "axeNodeCount": 1,
-              "alRuleIds": [
-                "adaptable/listitem-parent"
-              ],
-              "alNodeCount": 1
-            },
-            {
               "origin": "https://streetkitchen.hu",
               "axeRuleIds": [
                 "aria-required-children",
@@ -1793,6 +1794,17 @@
                 "adaptable/list-children"
               ],
               "alNodeCount": 2
+            },
+            {
+              "origin": "https://centerpiece.ekyros.com",
+              "axeRuleIds": [
+                "listitem"
+              ],
+              "axeNodeCount": 1,
+              "alRuleIds": [
+                "adaptable/listitem-parent"
+              ],
+              "alNodeCount": 1
             },
             {
               "origin": "https://diecutsmart.com",
@@ -1820,7 +1832,7 @@
           ]
         },
         "axeOnly": {
-          "total": 97,
+          "total": 94,
           "items": [
             {
               "origin": "https://aseanutdfc.com",
@@ -1843,29 +1855,29 @@
               "alNodeCount": 0
             },
             {
-              "origin": "https://olekacanvas.com",
-              "axeRuleIds": [
-                "definition-list"
-              ],
-              "axeNodeCount": 9,
-              "alRuleIds": [],
-              "alNodeCount": 0
-            },
-            {
-              "origin": "https://www.bownbee.com",
+              "origin": "https://achate.com",
               "axeRuleIds": [
                 "listitem"
               ],
-              "axeNodeCount": 11,
+              "axeNodeCount": 4,
               "alRuleIds": [],
               "alNodeCount": 0
             },
             {
-              "origin": "https://electrorjd.com",
+              "origin": "https://fiqueemdia.prefeitura.sp.gov.br",
               "axeRuleIds": [
                 "aria-required-parent"
               ],
-              "axeNodeCount": 5,
+              "axeNodeCount": 4,
+              "alRuleIds": [],
+              "alNodeCount": 0
+            },
+            {
+              "origin": "https://oxygenactiveplay.co.uk",
+              "axeRuleIds": [
+                "definition-list"
+              ],
+              "axeNodeCount": 12,
               "alRuleIds": [],
               "alNodeCount": 0
             },
@@ -1888,20 +1900,11 @@
               "alNodeCount": 0
             },
             {
-              "origin": "https://oxygenactiveplay.co.uk",
-              "axeRuleIds": [
-                "definition-list"
-              ],
-              "axeNodeCount": 12,
-              "alRuleIds": [],
-              "alNodeCount": 0
-            },
-            {
-              "origin": "https://www.truckstyler-shop.de",
+              "origin": "https://seal-miriel.my.id",
               "axeRuleIds": [
                 "listitem"
               ],
-              "axeNodeCount": 3,
+              "axeNodeCount": 6,
               "alRuleIds": [],
               "alNodeCount": 0
             },
@@ -1913,12 +1916,31 @@
               "axeNodeCount": 1,
               "alRuleIds": [],
               "alNodeCount": 0
+            },
+            {
+              "origin": "https://ws-tcg.com",
+              "axeRuleIds": [
+                "definition-list",
+                "dlitem"
+              ],
+              "axeNodeCount": 22,
+              "alRuleIds": [],
+              "alNodeCount": 0
             }
           ]
         },
         "alOnly": {
-          "total": 259,
+          "total": 260,
           "items": [
+            {
+              "origin": "https://id.pinterest.com",
+              "axeRuleIds": [],
+              "axeNodeCount": 0,
+              "alRuleIds": [
+                "navigable/p-as-heading"
+              ],
+              "alNodeCount": 1
+            },
             {
               "origin": "https://www.halokijangwin.com",
               "axeRuleIds": [],
@@ -1985,15 +2007,6 @@
               "alNodeCount": 1
             },
             {
-              "origin": "https://shopping99.in",
-              "axeRuleIds": [],
-              "axeNodeCount": 0,
-              "alRuleIds": [
-                "navigable/p-as-heading"
-              ],
-              "alNodeCount": 1
-            },
-            {
               "origin": "https://www.doc88.com",
               "axeRuleIds": [],
               "axeNodeCount": 0,
@@ -2019,27 +2032,27 @@
       "criterion": "1.4.4",
       "name": "Resize Text",
       "concordance": {
-        "both": 690,
-        "axeOnly": 117,
+        "both": 679,
+        "axeOnly": 121,
         "alOnly": 3
       },
       "rules": {
         "axe": [
           {
             "ruleId": "meta-viewport",
-            "count": 807
+            "count": 800
           }
         ],
         "al": [
           {
             "ruleId": "distinguishable/meta-viewport",
-            "count": 693
+            "count": 682
           }
         ]
       },
       "examples": {
         "both": {
-          "total": 690,
+          "total": 679,
           "items": [
             {
               "origin": "https://store.supercell.com",
@@ -2051,17 +2064,6 @@
                 "distinguishable/meta-viewport"
               ],
               "alNodeCount": 1
-            },
-            {
-              "origin": "https://esia.gosuslugi.ru",
-              "axeRuleIds": [
-                "meta-viewport"
-              ],
-              "axeNodeCount": 1,
-              "alRuleIds": [
-                "distinguishable/meta-viewport"
-              ],
-              "alNodeCount": 2
             },
             {
               "origin": "https://app.pgpkecjaya.org",
@@ -2150,11 +2152,22 @@
                 "distinguishable/meta-viewport"
               ],
               "alNodeCount": 2
+            },
+            {
+              "origin": "https://espace-client.orange.ma",
+              "axeRuleIds": [
+                "meta-viewport"
+              ],
+              "axeNodeCount": 1,
+              "alRuleIds": [
+                "distinguishable/meta-viewport"
+              ],
+              "alNodeCount": 1
             }
           ]
         },
         "axeOnly": {
-          "total": 117,
+          "total": 121,
           "items": [
             {
               "origin": "https://5hhh.co",
@@ -2286,7 +2299,7 @@
       "criterion": "3.1.1",
       "name": "Language of Page",
       "concordance": {
-        "both": 548,
+        "both": 549,
         "axeOnly": 0,
         "alOnly": 2
       },
@@ -2294,27 +2307,27 @@
         "axe": [
           {
             "ruleId": "html-has-lang",
-            "count": 529
+            "count": 527
           },
           {
             "ruleId": "html-lang-valid",
-            "count": 20
+            "count": 23
           }
         ],
         "al": [
           {
             "ruleId": "readable/html-has-lang",
-            "count": 529
+            "count": 527
           },
           {
             "ruleId": "readable/html-lang-valid",
-            "count": 21
+            "count": 24
           }
         ]
       },
       "examples": {
         "both": {
-          "total": 548,
+          "total": 549,
           "items": [
             {
               "origin": "https://ee.kobotoolbox.org",
@@ -2442,27 +2455,27 @@
       "criterion": "2.1.1",
       "name": "Keyboard",
       "concordance": {
-        "both": 126,
-        "axeOnly": 98,
+        "both": 123,
+        "axeOnly": 97,
         "alOnly": 169
       },
       "rules": {
         "axe": [
           {
             "ruleId": "scrollable-region-focusable",
-            "count": 224
+            "count": 220
           }
         ],
         "al": [
           {
             "ruleId": "keyboard-accessible/scrollable-region",
-            "count": 295
+            "count": 292
           }
         ]
       },
       "examples": {
         "both": {
-          "total": 126,
+          "total": 123,
           "items": [
             {
               "origin": "https://1.librebook.me",
@@ -2564,20 +2577,20 @@
               "alNodeCount": 1
             },
             {
-              "origin": "https://88fun4uj0m4k.com",
+              "origin": "https://13brauewnf.com",
               "axeRuleIds": [
                 "scrollable-region-focusable"
               ],
-              "axeNodeCount": 1,
+              "axeNodeCount": 2,
               "alRuleIds": [
                 "keyboard-accessible/scrollable-region"
               ],
-              "alNodeCount": 1
+              "alNodeCount": 2
             }
           ]
         },
         "axeOnly": {
-          "total": 98,
+          "total": 97,
           "items": [
             {
               "origin": "https://5hhh.co",
@@ -2702,7 +2715,7 @@
               "alNodeCount": 1
             },
             {
-              "origin": "https://www.tangerine.ca",
+              "origin": "https://www.vesti.bg",
               "axeRuleIds": [],
               "axeNodeCount": 0,
               "alRuleIds": [
@@ -2711,7 +2724,7 @@
               "alNodeCount": 1
             },
             {
-              "origin": "https://www.vesti.bg",
+              "origin": "https://contatos.ind.dataprev.gov.br",
               "axeRuleIds": [],
               "axeNodeCount": 0,
               "alRuleIds": [
