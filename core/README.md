@@ -1,6 +1,6 @@
 # @accesslint/core
 
-[![npm version](https://img.shields.io/npm/v/@accesslint/core)](https://www.npmjs.com/package/@accesslint/core)
+[![npm version](https://badgen.net/npm/v/@accesslint/core)](https://www.npmjs.com/package/@accesslint/core)
 [![license](https://img.shields.io/npm/l/@accesslint/core)](https://github.com/AccessLint/accesslint/blob/main/core/LICENSE)
 
 `@accesslint/core` checks web pages and components for accessibility issues such as unnamed buttons, missing image descriptions, and hard-to-read text. Each finding tells you which element to inspect and what went wrong. Many also include a suggested fix.

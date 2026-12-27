@@ -1,5 +1,7 @@
 # @accesslint/cli
 
+[![npm version](https://badgen.net/npm/v/@accesslint/cli)](https://www.npmjs.com/package/@accesslint/cli)
+
 CLI tool for auditing HTML accessibility using [@accesslint/core](https://github.com/AccessLint/accesslint/tree/main/core).
 
 ```sh

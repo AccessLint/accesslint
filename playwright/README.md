@@ -1,5 +1,7 @@
 # @accesslint/playwright
 
+[![npm version](https://badgen.net/npm/v/@accesslint/playwright)](https://www.npmjs.com/package/@accesslint/playwright)
+
 Accessibility assertions for Playwright. Adds a `toBeAccessible()` matcher powered by [AccessLint](https://www.accesslint.com?ref=readme_playwright) that checks for WCAG 2.2 Level A and AA violations.
 
 ## Installation
