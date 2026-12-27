@@ -59,15 +59,17 @@ jobs:
           # commit tests as empty rather than as a one-byte file.
           NOTES="$(git log -1 --format=%b "$GITHUB_SHA")"
           title="@accesslint/core ${GITHUB_REF_NAME#core/}"
+          heading="## $title"
           flags=()
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then
             flags+=(--prerelease)
-            entry="$(awk -v title="## $title (Prerelease)" '
-              /^## / { active = ($0 == title); next }
-              active { print }
-            ' core/CHANGELOG.md)"
-            NOTES="${entry:-$NOTES}"
+            heading+=" (Prerelease)"
           fi
+          entry="$(awk -v heading="$heading" '
+            /^## / { active = ($0 == heading); next }
+            active { print }
+          ' core/CHANGELOG.md)"
+          NOTES="${entry:-$NOTES}"
           if [ -n "$NOTES" ]; then
             printf '%s\n' "$NOTES" > /tmp/release-notes.md
             flags+=(--notes-file /tmp/release-notes.md)

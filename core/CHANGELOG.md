@@ -1,5 +1,72 @@
 # Changelog
 
+## @accesslint/core v1.0.0
+
+`@accesslint/core` helps you catch accessibility issues in web pages and components as you build them. One call to `runAudit(document)` checks for problems like unnamed buttons and hard-to-read text, points you to the affected elements, and suggests fixes where possible. The JavaScript library includes 95 rules and has no runtime dependencies.
+
+Like [axe-core](https://github.com/dequelabs/axe-core), AccessLint checks the DOM for accessibility issues. axe-core runs audits asynchronously. In tests, AccessLint’s synchronous `runAudit()` lets you assert the results before changing the page. In a browser extension, `runAuditAsync()` gives the browser time to handle clicks and keystrokes between batches. Use `createChunkedAudit()` to schedule the batches yourself.
+
+### Audit speed and browser bundle size
+
+Both tools finished auditing 3,569 of the 5,000 pages sampled in the [RC.2 benchmark](https://github.com/AccessLint/accesslint/actions/runs/52009361439). AccessLint finished sooner on 3,559 pages. Comparing times page by page, axe-core took a median of **5.48 times as long** as AccessLint.
+
+| Measure                    | AccessLint 1.0.0-rc.2 | axe-core 4.14.1 |
+| -------------------------- | --------------------: | --------------: |
+| Median audit time          |                 50 ms |          301 ms |
+| 95th percentile audit time |                356 ms |        1,491 ms |
+| Browser bundle             |              170.7 kB |        653.8 kB |
+| Browser bundle with gzip   |               51.5 kB |        182.6 kB |
+
+Each tool used its default rules on the main document, with iframe traversal disabled in axe-core. Timings exclude page loads and script injection.
+
+Across eight WCAG criteria, the tools overlapped on 83% of the cases AccessLint flagged and 95% of those axe-core flagged. Each page counts once per criterion. For example, both tools can flag low contrast on a page while pointing to different text. Overlap alone can’t establish which findings are correct. See the [AccessLint benchmarks](https://www.accesslint.com/core/benches/) for results by page size and examples by criterion.
+
+### Getting started
+
+Install with `npm install @accesslint/core@1.0.0`. To check the current page and see which elements need attention, run this in your browser app.
+
+```js
+import { runAudit } from "@accesslint/core";
+
+const { violations, skippedRules } = runAudit(document);
+console.table(violations.map(({ selector, message }) => ({ selector, message })));
+if (skippedRules.length) console.warn(skippedRules);
+```
+
+These packages use AccessLint under the hood. Each pins its own version of Core, so look for a separate update to get the 1.0 checks in your integration.
+
+- Add accessibility checks to [Jest](https://www.npmjs.com/package/@accesslint/jest), [Vitest](https://www.npmjs.com/package/@accesslint/vitest), or [Playwright](https://www.npmjs.com/package/@accesslint/playwright) tests.
+- Check components in [Storybook](https://www.npmjs.com/package/@accesslint/storybook-addon) or scan [JSX and TSX source](https://www.npmjs.com/package/@accesslint/source) without running the component.
+- Audit a URL or HTML file with the [CLI](https://www.npmjs.com/package/@accesslint/cli), or connect a coding assistant through the [MCP server](https://www.npmjs.com/package/@accesslint/mcp).
+
+### What’s new since [v0.21.0](https://github.com/AccessLint/accesslint/releases/tag/core/v0.21.0)
+
+- **Cancellable audits.** Use `await runAuditAsync(document, { signal: controller.signal })` with an `AbortController`. If a live preview changes, call `controller.abort()` and check the new page once it settles. Long checks such as contrast can now pause partway through a rule.
+- **Web components.** Link name and text contrast checks now look inside open shadow roots by default. They follow content assigned to slots, so a link can get its name from the text you put inside a component.
+- **Contrast in forms and numbers.** AccessLint checks prices like `$19.99`, text you type, visible placeholders, and selected options. It leaves field values out of the HTML snippets in contrast reports.
+- **ARIA references and labels.** An expanded button pointing to a missing panel now reports the broken `aria-controls` reference. A collapsed button can still load its panel on demand. AccessLint also flags labels on generic `<div>` elements that can’t be named.
+
+### Fixes
+
+This release resolves [37 regressions](https://github.com/AccessLint/accesslint/pull/88) and improves how the following checks work.
+
+- **Visible labels.** A button that says “Submit now” but has `aria-label="Submit"` now fails the label check. Remove the redundant attribute so people can use the words they see to activate the button by voice.
+- **Accessible names.** A search icon with `alt="Search"` can supply a form label. An open dialog needs an explicit name. For example, use `aria-labelledby="settings"` to connect it to `<h2 id="settings">Settings</h2>`.
+- **Widgets.** A combobox can point to a popup elsewhere on the page with `aria-controls`. Menu items can belong to a menu through `aria-owns`. Empty spinbuttons can omit `aria-valuenow`.
+- **Text and layout.** Contrast checks account for transparency, text shadows, and visible text marked `aria-hidden="true"`. Link colors are compared with nearby words in the same block. Spacing checks respect styles on child elements and recognize wrapped text in horizontal scrollers.
+- **Keyboard access.** A permanent border no longer counts as a focus indicator when an inline style removes the outline. Focus checks skip disabled controls and still check buttons marked `aria-disabled="true"` that you can reach with Tab. For a scrollable panel, try Tab and the arrow keys before adding `tabindex`.
+- **Hidden content.** ARIA checks account for closed disclosures and inactive content behind a modal. A closed `<details>` element’s visible summary and the active dialog still get checked.
+- **Page structure and navigation.** Hidden main landmarks no longer count toward the page total. An SVG title can’t stand in for the page title. A broken link earlier on the page no longer masks a working “Skip to content” link.
+- **Frames, images, and audio.** A loading frame no longer stops checks on later frames. AccessLint catches unnamed image-map links in Chromium and rejects empty or broken transcript references.
+- **Custom rules.** Regular expressions now start fresh for each element, so identical values produce consistent results.
+
+### Upgrading from v0.21.0
+
+All 95 rule IDs and public exports remain available. Existing audit calls and one-argument custom rules still work. **Run both sides of any baseline comparison with 1.0.0** so changes in the audit engine don’t look like changes in your app.
+
+- **Shadow DOM.** To skip targets inside shadow roots, pass `{ includeShadowDom: false }` to any of the three audit functions. Slotted light DOM content can still be checked. Custom rules can read the setting through the new optional second argument to `Rule.run(doc, options)`. Update tests that check the exact argument list.
+- **Stored results.** Review snapshots and selector-based suppressions. For `<button title="Details">Order</button>`, `getAccessibleName()` now returns `Order`. When two elements share an ID, the selector and HTML now point to the affected element. Because `diffAudit()` matches by rule ID and selector, a corrected selector can put the same issue in both `fixed` and `added`.
+
 ## @accesslint/core v1.0.0-rc.2 (Prerelease)
 
 Install with `npm install @accesslint/core@1.0.0-rc.2`.

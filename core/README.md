@@ -3,15 +3,17 @@
 [![npm version](https://img.shields.io/npm/v/@accesslint/core)](https://www.npmjs.com/package/@accesslint/core)
 [![license](https://img.shields.io/npm/l/@accesslint/core)](https://github.com/AccessLint/accesslint/blob/main/core/LICENSE)
 
-Pure accessibility rule engine with zero browser dependencies. Covers WCAG 2.2 Level A and AA with best-practice rules included.
+`@accesslint/core` checks web pages and components for accessibility issues such as unnamed buttons, missing image descriptions, and hard-to-read text. Each finding tells you which element to inspect and what went wrong. Many also include a suggested fix.
 
-> Building with AI coding agents? [`@accesslint/mcp`](https://github.com/AccessLint/accesslint/tree/main/mcp) wraps this engine as a Model Context Protocol server. The [Claude Code plugin](https://github.com/AccessLint/claude-marketplace) installs it in one step.
+The library includes 95 rules and has no runtime dependencies. Run a check in a single call during a test, or split it into batches to keep an interactive page responsive.
+
+See the [package guide](https://github.com/AccessLint/accesslint#packages) for ready-made test matchers, command-line tools, and tools for coding assistants.
 
 > Looking for CI? [AccessLint](https://www.accesslint.com?ref=readme_core) runs accessibility checks on every pull request and posts review comments directly on your GitHub PRs.
 
 ## Contents
 
-- [Why @accesslint/core](#why-accesslintcore)
+- [When to use Core](#when-to-use-core)
 - [Install](#install)
 - [Quick start](#quick-start)
 - [API](#api)
@@ -20,14 +22,13 @@ Pure accessibility rule engine with zero browser dependencies. Covers WCAG 2.2 L
 - [Compatibility](#compatibility)
 - [Development](#development)
 
-## Why @accesslint/core
+## When to use Core
 
-- **Synchronous API** — `runAudit()` returns results immediately, no async/await needed
-- **Works with happy-dom** — full support for happy-dom, jsdom, and real browsers with no polyfills or workarounds, including color contrast checks in virtual DOMs
-- **Lightweight** — 46 KB gzipped (IIFE), zero runtime dependencies
-- **Chunked audits** — time-budgeted processing via [`createChunkedAudit`](#createchunkedauditdoc-document-chunkedaudit) to avoid long tasks on the main thread
-- **Source mapping (React)** — opt-in [`attachReactFiberSource`](#attachreactfibersourceviolations-promisevoid) walks React DevTools fibers and resolves bundled-chunk URLs through their sourcemaps so violations point at real source files (`src/Card.tsx:42:7`) instead of opaque selectors
-- **ESM, CJS, and IIFE** — tree-shakable ES modules, CommonJS for Node, and a single-file IIFE for script injection into any page
+- **Component tests.** Open a dialog, run [a synchronous audit](#check-a-component), and check the results before closing it. In React development builds, [source mapping](#attachreactfibersourceviolations-promisevoid) can also point you to the component file and line.
+- **Browser tests and CI.** Use [Playwright](#inject-core-with-playwright) or [Cypress](#load-core-in-cypress) to check a page after signing in or submitting a form. A real browser can measure layout, colors, and scrolling that a simulated DOM may miss.
+- **Browser extensions and live previews.** [Run checks in batches](#browser-extension) so the browser has time to handle clicks and keystrokes between batches.
+
+Like [axe-core](https://github.com/dequelabs/axe-core), AccessLint checks the page’s DOM. Both `axe.run()` and Core’s `runAuditAsync()` can return a promise. Core also supports synchronous checks with `runAudit()` and manual scheduling with `createChunkedAudit()`. The [AccessLint benchmarks](https://www.accesslint.com/core/benches/) compare audit times and show where the two tools flag the same WCAG criteria.
 
 ## Install
 
@@ -35,27 +36,78 @@ Pure accessibility rule engine with zero browser dependencies. Covers WCAG 2.2 L
 npm install @accesslint/core
 ```
 
+Core ships as ES modules, CommonJS, and a standalone browser script (`@accesslint/core/iife`). In Node.js, supply a document from a DOM environment such as happy-dom or jsdom.
+
 ## Quick start
 
-### Vitest + React Testing Library
+### Check a page
 
-Audit a rendered component in your existing test suite:
+Run this in your browser app after the page has rendered.
+
+```js
+import { runAudit } from "@accesslint/core";
+
+const { violations, skippedRules } = runAudit(document);
+
+for (const { selector, message, fix } of violations) {
+  console.log(selector, message, fix);
+}
+if (skippedRules.length) console.warn(skippedRules);
+```
+
+For example, `<button id="save"></button>` produces a finding for `#save` with the message “Button has no discernible text.” Adding visible text, as in `<button id="save">Save</button>`, gives the button a name. Check `skippedRules` too. It lists any rules that couldn’t finish because of an error.
+
+### Check a component
+
+This example uses Vitest and React Testing Library in a DOM environment. Set `componentMode` to skip page-level checks such as the document title. The audit still checks the whole test document, so render the component in isolation.
 
 ```tsx
+import { expect, test } from "vitest";
 import { render } from "@testing-library/react";
 import { runAudit } from "@accesslint/core";
-import { LoginForm } from "./LoginForm";
 
-test("LoginForm has no accessibility violations", () => {
-  const { container } = render(<LoginForm />);
-  const { violations } = runAudit(container.ownerDocument);
+test("the open settings dialog has no accessibility violations", () => {
+  render(
+    <dialog open aria-labelledby="settings">
+      <h2 id="settings">Settings</h2>
+      <button>Close</button>
+    </dialog>,
+  );
+
+  const { violations, skippedRules } = runAudit(document, { componentMode: true });
+  expect(skippedRules).toEqual([]);
   expect(violations).toEqual([]);
 });
 ```
 
-### Playwright
+Try removing `aria-labelledby="settings"`. The heading is still visible, but the dialog loses its accessible name.
 
-Inject the library into the page and audit the live DOM:
+### Browser extension
+
+In a bundled content script, schedule one batch per animation frame. The browser can handle input and paint the page before the next batch.
+
+```js
+import { createChunkedAudit } from "@accesslint/core";
+
+const audit = createChunkedAudit(document);
+
+function checkNextBatch() {
+  if (audit.processChunk(8)) {
+    requestAnimationFrame(checkNextBatch);
+    return;
+  }
+  console.table(audit.getViolations());
+  console.table(audit.getSkippedRules());
+}
+
+requestAnimationFrame(checkNextBatch);
+```
+
+The 8 ms budget is a target. Core checks the clock between rules and during longer scans. A single expensive step can take longer. If the page changes substantially during the audit, start a new audit to check the new state.
+
+### Inject Core with Playwright
+
+Load the standalone Core script into the page, then return the findings to the test runner.
 
 ```ts
 // a11y.spec.ts
@@ -82,9 +134,9 @@ test("page has no accessibility violations", async ({ page }) => {
 });
 ```
 
-### Cypress
+### Load Core in Cypress
 
-Inject the library into the page and audit the live DOM:
+Create a reusable command that runs Core in the same window as the page under test.
 
 ```js
 // cypress/e2e/a11y.cy.js
@@ -113,10 +165,13 @@ describe("sample.html accessibility audit", () => {
 
 ### `runAudit(doc: Document, options?: AuditOptions): AuditResult`
 
-Run all active rules against a document and return violations. All options are per-call and non-mutating — no global state is touched.
+Run all active rules against a document in one synchronous call. Options apply only to that audit.
+
+Link name and contrast checks include open shadow roots by default. Pass `{ includeShadowDom: false }` to skip targets inside those roots. Text assigned to slots can still be checked.
 
 ```ts
 interface AuditOptions {
+  includeShadowDom?: boolean;
   additionalRules?: Rule[];
   disabledRules?: string[];
   includeAAA?: boolean;
@@ -160,6 +215,7 @@ interface Violation {
   impact: "critical" | "serious" | "moderate" | "minor";
   message: string;
   context?: string;
+  fix?: FixSuggestion;
   element?: Element;
   /** Source-code locations for the violating element, when populated by `attachReactFiberSource`. */
   source?: SourceLocation[];
@@ -206,7 +262,7 @@ import { version } from "@accesslint/core";
 
 ### `createChunkedAudit(doc: Document, options?: AuditOptions): ChunkedAudit`
 
-Create a chunked audit that processes rules in time-boxed batches to avoid long tasks.
+Call `processChunk(budgetMs)` until it returns `false`. Use `getViolations()` and `getSkippedRules()` to read results so far. The [browser extension example](#browser-extension) uses the default rules. This version also checks enhanced contrast.
 
 Each audit reuses its own DOM and style calculations across chunks. Keep the document stable while an audit runs. If the content changes, stop scheduling that audit and start a new one.
 
@@ -278,7 +334,7 @@ Helpers for building custom rules:
 
 ## Rules
 
-Covers WCAG 2.2 Level A and AA, plus best-practice rules. One additional AAA-level rule (`distinguishable/color-contrast-enhanced`) is bundled but excluded by default; include it via `runAudit(doc, { includeAAA: true })`.
+By default, Core runs 94 checks for WCAG 2.2 Level A and AA criteria and accessibility best practices. Enable the 95th rule, enhanced contrast at Level AAA, with `runAudit(document, { includeAAA: true })`. Automated checks cover only part of accessibility testing. For example, a check can detect a missing image description, but a person still needs to judge whether it conveys the image’s purpose.
 
 Rule IDs match the `ruleId` field in violations and are used with the `disabledRules` option and `getRuleById()`.
 
