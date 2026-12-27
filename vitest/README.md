@@ -1,5 +1,7 @@
 # @accesslint/vitest
 
+[![npm version](https://badgen.net/npm/v/@accesslint/vitest)](https://www.npmjs.com/package/@accesslint/vitest)
+
 Accessibility assertions for Vitest. Adds a `toBeAccessible()` matcher powered by [AccessLint](https://www.accesslint.com?ref=readme_vitest) that checks for WCAG 2.2 Level A and AA violations.
 
 ## Installation

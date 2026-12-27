@@ -1,6 +1,6 @@
 # @accesslint/jest
 
-[![npm version](https://img.shields.io/npm/v/@accesslint/jest)](https://www.npmjs.com/package/@accesslint/jest)
+[![npm version](https://badgen.net/npm/v/@accesslint/jest)](https://www.npmjs.com/package/@accesslint/jest)
 [![license](https://img.shields.io/npm/l/@accesslint/jest)](https://github.com/AccessLint/accesslint/blob/main/jest/LICENSE)
 
 Accessibility assertions for Jest. Adds a synchronous `toBeAccessible()` matcher powered by [AccessLint](https://www.accesslint.com?ref=readme_jest) that checks for WCAG 2.2 Level A and AA violations and runs under jsdom and happy-dom.

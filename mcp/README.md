@@ -1,5 +1,7 @@
 # @accesslint/mcp
 
+[![npm version](https://badgen.net/npm/v/@accesslint/mcp)](https://www.npmjs.com/package/@accesslint/mcp)
+
 MCP server for accessible agentic coding — WCAG audit tools for AI coding agents. Built on [@accesslint/core](https://github.com/AccessLint/accesslint/tree/main/core), [@accesslint/cli](https://www.npmjs.com/package/@accesslint/cli), and [@accesslint/chrome](https://www.npmjs.com/package/@accesslint/chrome). From [AccessLint](https://www.accesslint.com).
 
 This server is a thin adapter: it holds no Chrome, CDP, or audit engine of its own. Live-page audits shell out to the `@accesslint/chrome` and `@accesslint/cli` binaries (the same path the AccessLint skills use); HTML-string audits run the `@accesslint/cli` engine in-process. The server exposes those as MCP tools and formats the results for an agent.
