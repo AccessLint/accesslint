@@ -36,11 +36,11 @@ For each paired page, divide axe-core time by AccessLint time. The median of tho
 
 Use the [controlled benchmark](CONTROLLED.md) for repeated trials on fixed pages and separate setup timings.
 
-## Estimating test suite costs
+## Estimating test suite time
 
-For a browser suite that calls these APIs directly, multiply each engine’s mean elapsed time by the number of audits to estimate total audit work. Count each audited state in an end-to-end test. For a browser integration test, choose pages of similar size or measure your own fixture. The default AccessLint Playwright and Jest matchers call the synchronous engine. Use timings from your own tests for those matchers and for simulated DOM environments.
+A checkout suite with 100 end-to-end tests that each audit the cart and checkout page runs 200 audits. Split evenly across four parallel jobs, each job runs 50 audits in sequence. Multiply the mean audit time by 50 and add the time for setup and other test steps. If all jobs start together, the slowest job determines how long the suite takes.
 
-For each CI job, add that job’s audit work to the time spent on setup and other tests. For jobs running in parallel, the slowest job determines when the group finishes. Apply your provider’s billing increments to each job before adding the cost across jobs and runs. Faster audits can leave the bill unchanged if both durations round to the same increment or included usage covers the work.
+This estimate uses calls to the async browser APIs. For test adapters or simulated DOM environments, measure assertion time in the actual suite.
 
 ## Investigating disagreements
 
