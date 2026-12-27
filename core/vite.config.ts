@@ -5,6 +5,7 @@ import { playwright } from "@vitest/browser-playwright";
 const sharedResolve = {
   alias: {
     "@": resolve(__dirname, "src"),
+    "@accesslint/core": resolve(__dirname, "src/index.ts"),
   },
 };
 

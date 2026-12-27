@@ -17,13 +17,25 @@
         "default": "./dist/index.cjs"
       }
     },
-    "./iife": "./dist/index.iife.js"
+    "./iife": "./dist/index.iife.js",
+    "./observe": {
+      "import": {
+        "types": "./dist/observe.d.ts",
+        "default": "./dist/observe.js"
+      },
+      "require": {
+        "types": "./dist/observe.d.cts",
+        "default": "./dist/observe.cjs"
+      }
+    },
+    "./observe/iife": "./dist/observe.iife.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "observe.d.ts"
   ],
   "scripts": {
-    "build": "tsdown && vite build --config vite.iife.config.ts && publint && attw --pack --exclude-entrypoints ./iife",
+    "build": "tsdown && vite build --config vite.iife.config.ts && vite build --config vite.observer.config.ts && publint && attw --pack --exclude-entrypoints ./iife ./observe/iife",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --project unit",
     "test:browser": "vitest run --project browser",

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Added `@accesslint/core/observe` for action-by-action comparisons of accessibility findings, controls and keyboard focus. Reuse completed audits with `record()` or wait for the page to settle with `observe()`.
+
 ## @accesslint/core v1.1.0
 
 Check a single component without removing it from the page. Pass `root` to `runAudit`, `runAuditAsync`, or `createChunkedAudit` to report issues only on that element and its descendants. Core still uses labels and ancestors outside the component when checking it.

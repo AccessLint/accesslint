@@ -17,6 +17,7 @@ See the [package guide](https://github.com/AccessLint/accesslint#packages) for r
 - [Browser benchmarks](#browser-benchmarks)
 - [Install](#install)
 - [Quick start](#quick-start)
+- [Observe changes after an action](#observe-changes-after-an-action)
 - [API](#api)
 - [Source mapping (React)](#attachreactfibersourceviolations-promisevoid)
 - [Rules](#rules)
@@ -134,6 +135,42 @@ requestAnimationFrame(checkNextBatch);
 Each call to `getViolations()` returns all findings from completed rules so far. The example shows only new findings after each batch, including the last one. To limit these updates to a component, pass `{ root: dialog }` as the second argument to `createChunkedAudit()` with the [dialog element](#check-a-component).
 
 The 8 ms budget is a target. Core checks the clock between rules and during longer scans. A single expensive step can take longer. If the page changes substantially during the audit, start a new audit to check the new state.
+
+### Observe changes after an action
+
+Use `@accesslint/core/observe` to find out what changed when a user opened a menu, submitted a form, or moved focus. The observer runs only when you call it. The standard Core entry points stay the same size.
+
+```js
+import { createObserver } from "@accesslint/core/observe";
+
+const observer = createObserver(document, {
+  onReport(report) {
+    if (report.settled) console.log(report.id, report.audit, report.changes);
+  },
+});
+
+try {
+  await observer.observe("before");
+  document.querySelector("#options").click();
+  const focus = observer.preview();
+  const result = await observer.observe("open");
+  if (!result.settled) console.log("Still changing", focus);
+} finally {
+  observer.close();
+}
+```
+
+Use a string or finite number to identify each action. Await one observation before starting another. `preview()` reads the current focus without running rules. `observe(id)` waits for a quiet period (50 ms by default) before a synchronous audit. If the page keeps changing for `timeoutMs` (default 900 ms), you get `settled: false` and `audit.pending: true`. The timeout applies to settling. A pending result skips the scan and preserves the last settled comparison point.
+
+The first settled report lists `audit.existing`. Later reports identify the previous observation in `comparedTo` and group `audit.added` and `audit.cleared` by rule, matching findings by rule ID and selector. A skipped check cannot clear a finding. A finding after a skipped check can have an unknown origin (`audit.unknown`). Replacing the document starts a new baseline.
+
+Reports include up to three example targets per group, six control changes and a count of additional changes. Control changes cover the main document, including expanded, checked, invalid, dialog and live region states. Focus sampling follows open shadow roots. Visibility and outline contrast are estimates that need review. A focus change alone doesn't establish a violation.
+
+If you already have a completed audit, use `await observer.record(id, { violations, skippedRules })`. With the [chunked audit above](#browser-extension), supply `audit.getViolations()` and `audit.getSkippedRules()` after the last batch. This samples the current page immediately, marks the source as `provided` and reports zero scan time. The caller decides when the page is ready.
+
+Options include `quietMs`, `timeoutMs`, `preferTestIds` for unique test IDs, `audit` for rule settings and `includeSnapshot` for all captured control states and finding selectors. Times in `ms.observe` and `ms.scan` describe the observation and its audit respectively. Reports can contain page text, accessible names, selectors and URL paths. Review them before forwarding or storing them.
+
+For browser automation, see [Playwright observations](https://github.com/AccessLint/accesslint/blob/main/playwright/README.md#observe-interactions). The self-contained browser build at `@accesslint/core/observe/iife` exposes `AccessLintObserver.createObserver`.
 
 ### Inject Core with Playwright
 
