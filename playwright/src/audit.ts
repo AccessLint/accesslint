@@ -10,6 +10,7 @@
  * `@playwright/test`. Everything here works against either.
  */
 import { createRequire } from "node:module";
+import { AuditGuard } from "./audit-guard";
 import type { Page, Locator, Frame } from "@playwright/test";
 import {
   applyFailOnFilter,
@@ -26,6 +27,7 @@ const iifePath = require.resolve("@accesslint/core/iife");
 export type { Impact } from "@accesslint/matchers-internal/audit";
 
 export interface AccessibleMatcherOptions extends BaseAccessibleMatcherOptions {
+  asyncAudit?: boolean;
   /** Also audit iframe content. Defaults to true for Page targets. */
   includeFrames?: boolean;
   /** Also audit shadow DOM content. Defaults to true. */
@@ -81,6 +83,52 @@ function normalizeResult(raw: RawAuditResult): AuditResult {
       orientationType: "portrait-primary",
     },
     skippedRules: raw.skippedRules ?? [],
+  };
+}
+
+interface BrowserAuditOptions {
+  coreOpts: CoreAuditOptions;
+  asyncAudit: boolean;
+}
+
+async function auditDocument(
+  input: BrowserAuditOptions | Element,
+  locatorOptions?: BrowserAuditOptions,
+): Promise<RawAuditResult> {
+  const root = input instanceof Element ? input : null;
+  const { coreOpts, asyncAudit } = input instanceof Element ? locatorOptions! : input;
+  const engine = (window as typeof window & { AccessLint: typeof import("@accesslint/core") })
+    .AccessLint;
+  if (asyncAudit && typeof engine.runAuditAsync !== "function") {
+    throw new Error("asyncAudit requires an AccessLint engine with runAuditAsync");
+  }
+  const raw = asyncAudit
+    ? await engine.runAuditAsync(document, coreOpts)
+    : engine.runAudit(document, coreOpts);
+  const violations = root
+    ? raw.violations.filter((v) => {
+        try {
+          const violationEl = root.ownerDocument.querySelector(v.selector);
+          return violationEl && root.contains(violationEl);
+        } catch {
+          return false;
+        }
+      })
+    : raw.violations;
+  return {
+    url: raw.url,
+    timestamp: raw.timestamp,
+    testEngine: raw.testEngine,
+    testEnvironment: raw.testEnvironment,
+    ruleCount: raw.ruleCount,
+    skippedRules: raw.skippedRules,
+    violations: violations.map(({ ruleId, selector, html, impact, message }) => ({
+      ruleId,
+      selector,
+      html,
+      impact,
+      message,
+    })),
   };
 }
 
@@ -263,6 +311,16 @@ export async function auditFrames(
   coreOpts: CoreAuditOptions,
   options?: AuditFramesOptions,
 ): Promise<AuditViolation[]> {
+  return collectFrameViolations(page, includeShadowDom, coreOpts, options);
+}
+
+async function collectFrameViolations(
+  page: Page,
+  includeShadowDom: boolean,
+  coreOpts: CoreAuditOptions,
+  options?: AuditFramesOptions,
+  guard?: AuditGuard,
+): Promise<AuditViolation[]> {
   const violations: AuditViolation[] = [];
   const frameOpts = { ...coreOpts, includeShadowDom };
   const mainFrame = page.mainFrame();
@@ -277,17 +335,11 @@ export async function auditFrames(
       await ensureInjected(frame);
       const prefix = await getFrameSelectorPrefix(frame);
 
-      const frameViolations: AuditViolation[] = await frame.evaluate((opts) => {
-        const { runAudit } = (window as any).AccessLint;
-        const raw = runAudit(document, opts);
-        return raw.violations.map((v: any) => ({
-          ruleId: v.ruleId,
-          selector: v.selector,
-          html: v.html,
-          impact: v.impact,
-          message: v.message,
-        }));
-      }, frameOpts);
+      await guard?.watch(frame, includeShadowDom);
+      const { violations: frameViolations } = await frame.evaluate(auditDocument, {
+        coreOpts: frameOpts,
+        asyncAudit: !!guard,
+      });
 
       for (const v of frameViolations) {
         v.selector = prefix + " " + v.selector;
@@ -301,7 +353,8 @@ export async function auditFrames(
           violations.push(v);
         }
       }
-    } catch {
+    } catch (error) {
+      if (guard && !frame.isDetached()) throw error;
       // Skip detached frames
     }
   }
@@ -313,8 +366,32 @@ export async function accesslintAudit(
   target: Page | Locator,
   options?: AccessibleMatcherOptions,
 ): Promise<AuditResult> {
+  if (!options?.asyncAudit) return auditTarget(target, options);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt > 0) await waitForPageSettle(target);
+    const guard = new AuditGuard();
+    let result: AuditResult;
+    let changed: boolean;
+    try {
+      result = await auditTarget(target, options, guard);
+    } finally {
+      changed = await guard.stop();
+    }
+    if (!changed) return result;
+  }
+  throw new Error(
+    "The DOM changed during both async audit attempts. Wait for the page to settle before auditing.",
+  );
+}
+
+async function auditTarget(
+  target: Page | Locator,
+  options?: AccessibleMatcherOptions,
+  guard?: AuditGuard,
+): Promise<AuditResult> {
   const page = getPage(target);
   await ensureInjected(page);
+  await guard?.watch(page, options?.includeShadowDom !== false);
 
   const coreOpts: CoreAuditOptions = {
     includeShadowDom: options?.includeShadowDom,
@@ -324,72 +401,28 @@ export async function accesslintAudit(
     locale: options?.locale,
   };
 
-  let result: AuditResult;
+  const input = { coreOpts, asyncAudit: !!guard };
+  const raw = isPage(target)
+    ? await page.evaluate(auditDocument, input)
+    : await target.evaluate(auditDocument, input);
+  const result = normalizeResult(raw);
 
   if (isPage(target)) {
-    const rawResult: RawAuditResult = await page.evaluate((opts) => {
-      const { runAudit } = (window as any).AccessLint;
-      const raw = runAudit(document, opts);
-      return {
-        url: raw.url,
-        timestamp: raw.timestamp,
-        testEngine: raw.testEngine,
-        testEnvironment: raw.testEnvironment,
-        ruleCount: raw.ruleCount,
-        skippedRules: raw.skippedRules,
-        violations: raw.violations.map((v: any) => ({
-          ruleId: v.ruleId,
-          selector: v.selector,
-          html: v.html,
-          impact: v.impact,
-          message: v.message,
-        })),
-      };
-    }, coreOpts);
-    result = normalizeResult(rawResult);
-
     if (options?.includeShadowDom !== false) {
       const shadowViolations = await auditShadowDom(page, coreOpts);
       result.violations.push(...shadowViolations);
     }
 
     if (options?.includeFrames !== false) {
-      const frameViolations = await auditFrames(
+      const frameViolations = await collectFrameViolations(
         page,
         options?.includeShadowDom !== false,
         coreOpts,
+        undefined,
+        guard,
       );
       result.violations.push(...frameViolations);
     }
-  } else {
-    const rawResult: RawAuditResult = await target.evaluate((el, opts) => {
-      const { runAudit } = (window as any).AccessLint;
-      const raw = runAudit(document, opts);
-      const scoped = raw.violations.filter((v: any) => {
-        try {
-          const violationEl = el.ownerDocument.querySelector(v.selector);
-          return violationEl && el.contains(violationEl);
-        } catch {
-          return false;
-        }
-      });
-      return {
-        url: raw.url,
-        timestamp: raw.timestamp,
-        testEngine: raw.testEngine,
-        testEnvironment: raw.testEnvironment,
-        ruleCount: raw.ruleCount,
-        skippedRules: raw.skippedRules,
-        violations: scoped.map((v: any) => ({
-          ruleId: v.ruleId,
-          selector: v.selector,
-          html: v.html,
-          impact: v.impact,
-          message: v.message,
-        })),
-      };
-    }, coreOpts);
-    result = normalizeResult(rawResult);
   }
 
   result.violations = applyFailOnFilter(result.violations, options?.failOn);
