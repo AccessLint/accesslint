@@ -32,6 +32,11 @@ const SIZE_BUDGETS: Record<string, { raw: number; gzip: number }> = {
   "index.js": { raw: 410_000, gzip: 100_000 },
   "index.d.ts": { raw: 16_000, gzip: 5_500 },
   "index.d.cts": { raw: 16_000, gzip: 5_500 },
+  "observe.iife.js": { raw: 185_000, gzip: 56_000 },
+  "observe.cjs": { raw: 28_000, gzip: 8_600 },
+  "observe.js": { raw: 28_000, gzip: 8_600 },
+  "observe.d.ts": { raw: 3_500, gzip: 1_200 },
+  "observe.d.cts": { raw: 3_500, gzip: 1_200 },
 };
 
 describe("bundle size budgets", () => {
@@ -44,6 +49,22 @@ describe("bundle size budgets", () => {
       expect(gzip, `${file} gzipped size exceeded budget`).toBeLessThanOrEqual(budget.gzip);
     });
   }
+});
+
+describe("opt-in observer bundles", () => {
+  it("loads both entry points with the installed Core engine", async () => {
+    const { createRequire } = await import("node:module");
+    const load = createRequire(bundlePath);
+    const esm = await import(pathToFileURL(resolve(distDir, "observe.js")).href);
+    const cjs = load("@accesslint/core/observe");
+    expect(load("@accesslint/core")).not.toHaveProperty("createObserver");
+    for (const { createObserver } of [esm, cjs]) {
+      const observer = createObserver(document);
+      const report = await observer.record(0, { violations: [], skippedRules: [] });
+      expect(report).toMatchObject({ baseline: true, source: "provided", audit: { total: 0 } });
+      observer.close();
+    }
+  });
 });
 
 describe("CJS bundle smoke test", () => {

@@ -31,6 +31,36 @@ expect.extend(accesslintMatchers);
 
 ## Usage
 
+### Observe interactions
+
+Use `@accesslint/playwright/observe` with a Playwright page to follow the effects of each action. This entry point works without registering test matchers or installing `@playwright/test`.
+
+```ts
+import { observePage } from "@accesslint/playwright/observe";
+
+const session = await observePage(page, {
+  onEvent(event) {
+    if (event.type === "preview") console.log(event.id, event.focus);
+    else console.log(event.id, event.report.audit);
+  },
+});
+
+try {
+  const report = await session.act("open", () =>
+    page.getByRole("button", { name: "Options" }).click(),
+  );
+  if (!report.settled) await session.act("recheck");
+} finally {
+  await session.close();
+}
+```
+
+`session.initial` is the first report, with ID `0`. Each `act(id, perform)` runs the action once and starts a capture. With `onEvent`, a focus preview is delivered while the page settles, followed by a report with the same ID. Await each call, including asynchronous event handlers, before the next action. Call `act(id)` to inspect the current page without repeating an interaction.
+
+A timeout produces a pending report and preserves the previous settled baseline. Navigation to a new document starts a new baseline. A same-document route change keeps the comparison. If an event handler fails, the action rejects and the next capture starts fresh.
+
+See [Core observations](https://github.com/AccessLint/accesslint/blob/main/core/README.md#observe-changes-after-an-action) for timing options, the meaning of focus estimates and the report fields. Review the page text and paths in events before sending them to external services.
+
 ### Page-level assertions
 
 ```ts
