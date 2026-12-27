@@ -127,15 +127,15 @@ export const labelContentMismatch: Rule = {
     "Interactive elements with visible text must have accessible names that contain that text.",
   guidance:
     "For voice control users who activate controls by speaking their visible label, the accessible name must include the visible text. If aria-label is 'Submit form' but the button shows 'Send', voice users saying 'click Send' won't activate it. Ensure aria-label/aria-labelledby contains or matches the visible text.",
-  run: resumable(function* (doc, shouldPause) {
+  run: resumable(function* (doc, shouldPause, options) {
     // Check buttons
-    const controls = yield* checkElements(doc, labelContentMismatch.id, shouldPause, {
+    const controls = yield* checkElements(doc, labelContentMismatch.id, shouldPause, options, {
       selector: 'button, [role="button"], a[href], input[type="submit"], input[type="button"]',
       check: checkControlText,
     });
 
     // Check labeled form fields
-    const fields = yield* checkElements(doc, labelContentMismatch.id, shouldPause, {
+    const fields = yield* checkElements(doc, labelContentMismatch.id, shouldPause, options, {
       selector: "input, select, textarea",
       check: checkFieldLabel,
     });

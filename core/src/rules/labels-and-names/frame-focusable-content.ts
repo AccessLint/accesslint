@@ -56,12 +56,12 @@ export const frameFocusableContent: Rule = {
   guidance:
     'An <iframe> with tabindex="-1" removes the frame itself from the tab order, but focusable elements inside remain reachable with arrow keys on some browsers and are unreachable on others. Remove tabindex="-1" from the iframe, or add tabindex="-1" to every focusable element inside it. If the frame is decorative, add aria-hidden="true" instead.',
   applicable: (doc) => doc.querySelector('iframe[tabindex="-1"]') !== null,
-  run: resumable(function* (doc, shouldPause) {
+  run: resumable(function* (doc, shouldPause, options) {
     // When a modal dialog is open, the browser's focus trap renders everything
     // outside the dialog unreachable. The iframe's tabindex="-1" is irrelevant
     // in that context — the frame is already inaccessible.
     const hasOpenDialog = doc.querySelector("dialog[open]") !== null;
-    return yield* checkElements(doc, frameFocusableContent.id, shouldPause, {
+    return yield* checkElements(doc, frameFocusableContent.id, shouldPause, options, {
       selector: "iframe",
       skipAriaHidden: false,
       check(frame) {

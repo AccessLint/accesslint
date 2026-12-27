@@ -56,9 +56,9 @@ export const ariaRequiredParent: Rule = {
   description: "Certain ARIA roles must be contained within specific parent roles.",
   guidance:
     "Some ARIA roles represent items that must exist within specific container roles. For example, a listitem must be within a list, a tab must be within a tablist. Wrap the element in the appropriate parent, or use native HTML elements that provide this structure (e.g., <li> inside <ul>).",
-  run: resumable(function* (doc, shouldPause) {
+  run: resumable(function* (doc, shouldPause, options) {
     const ownerRoles = collectOwnerRoles(doc);
-    return yield* checkElements(doc, ariaRequiredParent.id, shouldPause, {
+    return yield* checkElements(doc, ariaRequiredParent.id, shouldPause, options, {
       selector: "[role]",
       check(el) {
         const role = el.getAttribute("role")?.trim().toLowerCase();

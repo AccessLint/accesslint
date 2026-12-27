@@ -129,10 +129,10 @@ export function compileDeclarativeRule(spec: DeclarativeRule): Rule {
     browserHint: spec.browserHint,
     description: spec.description,
     guidance: spec.guidance,
-    run: resumable(function* (doc, shouldPause) {
+    run: resumable(function* (doc, shouldPause, options) {
       const messageFor = createMessageCheck(spec.check, spec.message);
       if (!messageFor) return [];
-      return yield* checkElements(doc, spec.id, shouldPause, {
+      return yield* checkElements(doc, spec.id, shouldPause, options, {
         selector: spec.selector,
         skipAriaHidden,
         check(element) {
