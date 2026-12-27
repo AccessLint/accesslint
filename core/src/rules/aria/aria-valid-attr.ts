@@ -1,5 +1,5 @@
 import type { Rule } from "../types";
-import { hasAriaAttributes, runAriaAttrAudit } from "./aria-attr-audit";
+import { ariaAttrCheck, hasAriaAttributes } from "./aria-attr-audit";
 
 export const ariaValidAttr: Rule = {
   id: "aria/aria-valid-attr",
@@ -12,5 +12,5 @@ export const ariaValidAttr: Rule = {
   guidance:
     "Misspelled ARIA attributes are ignored by assistive technologies. Check the spelling against the WAI-ARIA specification. Common mistakes: aria-labeledby (should be aria-labelledby), aria-role (should be role), aria-description (valid in ARIA 1.3+).",
   applicable: hasAriaAttributes,
-  run: (doc) => runAriaAttrAudit(doc).validAttr,
+  run: ariaAttrCheck("validAttr"),
 };

@@ -1,5 +1,5 @@
 import type { Rule } from "../types";
-import { runAriaAttrAudit } from "./aria-attr-audit";
+import { ariaAttrCheck } from "./aria-attr-audit";
 
 export const ariaProhibitedAttr: Rule = {
   id: "aria/aria-prohibited-attr",
@@ -11,5 +11,5 @@ export const ariaProhibitedAttr: Rule = {
   description: "ARIA attributes must not be prohibited for the element's role.",
   guidance:
     "Some ARIA roles prohibit certain attributes. For example, roles like 'none', 'presentation', 'generic', and text-level roles (code, emphasis, strong) prohibit aria-label and aria-labelledby because naming is not supported for these roles. Remove the prohibited attributes or change the role.",
-  run: (doc) => runAriaAttrAudit(doc).prohibitedAttr,
+  run: ariaAttrCheck("prohibitedAttr"),
 };

@@ -185,12 +185,14 @@ import { runAuditAsync } from "@accesslint/core";
 
 const controller = new AbortController();
 const result = await runAuditAsync(document, {
-  budgetMs: 12,
+  budgetMs: 6,
   signal: controller.signal,
 });
 ```
 
-All `AuditOptions` apply. The optional `budgetMs` defaults to 12 and must be finite and positive. Both automatic and manual chunking check the budget between rules and within the AA and AAA contrast checks. A single expensive target, another rule or result processing can still exceed the budget.
+All `AuditOptions` apply. The optional `budgetMs` defaults to 12 and must be finite and positive. Try 6 ms for interactive previews to give the browser more opportunities to handle input. Shorter budgets can increase total audit time, especially when the browser falls back to timers.
+
+Automatic and manual chunking check the budget between rules and during longer scans, including contrast, nested controls and ARIA attributes. The checks for invalid ARIA attribute names, invalid values and prohibited attributes share one scan. A single expensive target, a rule that runs to completion or result processing can still exceed the budget.
 
 Keep the DOM and styles stable while the audit runs. Call `controller.abort()` when the page changes and start a fresh audit after it settles. Cancellation is cooperative. The promise rejects with the signal's reason at the next cancellation check.
 
