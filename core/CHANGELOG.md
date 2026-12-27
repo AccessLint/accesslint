@@ -1,8 +1,20 @@
 # Changelog
 
-## Unreleased
+## @accesslint/core v1.1.0
 
-Pass `root` to `runAudit`, `runAuditAsync`, or `createChunkedAudit` to [check a component in place](./README.md#check-a-component). Core returns findings on that element and its descendants while keeping external labels and ancestors available to checks.
+Check a single component without removing it from the page. Pass `root` to `runAudit`, `runAuditAsync`, or `createChunkedAudit` to report issues only on that element and its descendants. Core still uses labels and ancestors outside the component when checking it.
+
+For example, [check an open dialog](https://github.com/AccessLint/accesslint/blob/core/v1.1.0/core/README.md#check-a-component) without reporting issues elsewhere on the page.
+
+```js
+const dialog = document.querySelector("dialog[open]");
+if (dialog) {
+  const results = runAudit(document, { root: dialog });
+  console.log(results);
+}
+```
+
+For a live preview, pass the same `root` to `createChunkedAudit()` and [show new findings after each batch](https://github.com/AccessLint/accesslint/blob/core/v1.1.0/core/README.md#browser-extension). Omit `root` to keep checking the whole document.
 
 ## @accesslint/core v1.0.0
 

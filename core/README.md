@@ -14,6 +14,7 @@ See the [package guide](https://github.com/AccessLint/accesslint#packages) for r
 ## Contents
 
 - [When to use Core](#when-to-use-core)
+- [Browser benchmarks](#browser-benchmarks)
 - [Install](#install)
 - [Quick start](#quick-start)
 - [API](#api)
@@ -28,7 +29,24 @@ See the [package guide](https://github.com/AccessLint/accesslint#packages) for r
 - **Browser tests and CI.** Use [Playwright](#inject-core-with-playwright) or [Cypress](#load-core-in-cypress) to check a page after signing in or submitting a form. A real browser can measure layout, colors, and scrolling that a simulated DOM may miss.
 - **Browser extensions and live previews.** [Run checks in batches](#browser-extension) so the browser has time to handle clicks and keystrokes between batches.
 
-Like [axe-core](https://github.com/dequelabs/axe-core), AccessLint checks the page’s DOM. Both `axe.run()` and Core’s `runAuditAsync()` can return a promise. Core also supports synchronous checks with `runAudit()` and manual scheduling with `createChunkedAudit()`. The [AccessLint benchmarks](https://www.accesslint.com/core/benches/) compare audit times and show where the two tools flag the same WCAG criteria.
+Like [axe-core](https://github.com/dequelabs/axe-core), AccessLint checks the page’s DOM. Both `axe.run()` and Core’s `runAuditAsync()` can return a promise. Core also supports synchronous checks with `runAudit()` and manual scheduling with `createChunkedAudit()`.
+
+## Browser benchmarks
+
+In the [December 27 benchmark](https://www.accesslint.com/core/benches/), both tools completed audits on 3,571 of 5,000 pages. AccessLint finished sooner on 3,541 of those pages. Comparing times page by page, axe-core took a median of **5.46 times as long** as AccessLint.
+
+| Measure                    | AccessLint 1.0.0 | axe-core 4.14.1 |
+| -------------------------- | ---------------: | --------------: |
+| Median audit time          |            53 ms |          333 ms |
+| 95th percentile audit time |           468 ms |        1,554 ms |
+| Audits with long tasks     |            4.59% |          91.91% |
+| Median total blocking time |             0 ms |        232.9 ms |
+| Browser bundle             |        172.88 kB |       653.78 kB |
+| Browser bundle with gzip   |         52.52 kB |       182.61 kB |
+
+The benchmark timed `runAuditAsync()` and `axe.run()` on the same document with each tool’s default rules. Times include pauses between batches and exclude page loads and script injection.
+
+A long task keeps the browser’s main thread busy for at least 50 ms, which can delay clicks and keystrokes. Other scripts on the page can also contribute to long tasks.
 
 ## Install
 
@@ -94,18 +112,26 @@ In a bundled content script, schedule one batch per animation frame. The browser
 import { createChunkedAudit } from "@accesslint/core";
 
 const audit = createChunkedAudit(document);
+let shown = 0;
 
 function checkNextBatch() {
-  if (audit.processChunk(8)) {
+  const hasMore = audit.processChunk(8);
+  const findings = audit.getViolations();
+  if (findings.length > shown) {
+    console.table(findings.slice(shown));
+    shown = findings.length;
+  }
+  if (hasMore) {
     requestAnimationFrame(checkNextBatch);
     return;
   }
-  console.table(audit.getViolations());
   console.table(audit.getSkippedRules());
 }
 
 requestAnimationFrame(checkNextBatch);
 ```
+
+Each call to `getViolations()` returns all findings from completed rules so far. The example shows only new findings after each batch, including the last one. To limit these updates to a component, pass `{ root: dialog }` as the second argument to `createChunkedAudit()` with the [dialog element](#check-a-component).
 
 The 8 ms budget is a target. Core checks the clock between rules and during longer scans. A single expensive step can take longer. If the page changes substantially during the audit, start a new audit to check the new state.
 

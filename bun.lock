@@ -71,7 +71,7 @@
     },
     "core": {
       "name": "@accesslint/core",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "devDependencies": {
         "@playwright/test": "^1.66.1",
         "@types/node": "^24.5.0",
