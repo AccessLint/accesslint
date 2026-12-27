@@ -1,3 +1,5 @@
+import { measureAudit } from "../measure-audit.js";
+import { asyncProtocol } from "./performance.js";
 import { AXE_PATH, AL_PATH } from "./bundles.js";
 import type { BrowserContext, Page, Request } from "playwright";
 import type { BrowserAuditResult, SiteAudit, CriterionPageResult } from "./types.js";
@@ -17,21 +19,8 @@ function buildAuditCode(timeout: number, captureEvidence: boolean, axeFirst: boo
   var TIMEOUT = ${auditTimeout};
   var captureEvidence = ${captureEvidence};
 
-  function withTimeout(promise, ms) {
-    return Promise.race([
-      promise,
-      new Promise(function(_, reject) {
-        setTimeout(function() { reject(new Error("audit timeout")); }, ms);
-      })
-    ]);
-  }
-
-  function elapsedSince(start) {
-    const elapsed = performance.now() - start;
-    if (!Number.isFinite(elapsed) || elapsed <= 0) throw new Error("invalid audit duration");
-    if (elapsed > TIMEOUT) throw new Error("audit timeout");
-    return elapsed;
-  }
+  const measure = ${measureAudit.toString()};
+  const protocol = ${JSON.stringify(asyncProtocol)};
 
   const initialElements = new Set(document.querySelectorAll('*'));
 
@@ -44,51 +33,34 @@ function buildAuditCode(timeout: number, captureEvidence: boolean, axeFirst: boo
   }
 
   // --- axe-core audit function ---
-  function runAxe() {
-    var axeTimeMs = 0;
-    var axeViolationsRaw = [];
-    var axeStatus = "ok";
-    var axeError = null;
-    var resultTypes = captureEvidence ? ["violations", "incomplete"] : ["violations"];
-    return withTimeout(window.axe.run(document, { resultTypes, elementRef: true, iframes: false }), TIMEOUT)
-      .then(function(axeResults) {
-        axeTimeMs = elapsedSince(axeStart);
-        axeViolationsRaw = axeResults.violations;
-        return { axeTimeMs, axeViolationsRaw, incomplete: axeResults.incomplete, axeStatus: "ok", axeError: null };
-      })
-      .catch(function(e) {
-        return { axeTimeMs: -1, axeViolationsRaw: [], axeStatus: "error", axeError: e instanceof Error ? e.message : String(e) };
-      });
+  async function runAxe() {
+    try {
+      const { result, timing } = await measure("axe", protocol, TIMEOUT, captureEvidence);
+      return { timing, axeViolationsRaw: result.violations, incomplete: result.incomplete, axeStatus: "ok", axeError: null };
+    } catch (e) {
+      return { axeViolationsRaw: [], axeStatus: "error", axeError: e instanceof Error ? e.message : String(e) };
+    }
   }
 
   // --- @accesslint/core audit function ---
-  function runAl() {
-    var alTimeMs = 0;
-    var alViolationsRaw = [];
-    var alStatus = "ok";
-    var alError = null;
+  async function runAl() {
     try {
-      var alStart = performance.now();
-      var alResultsRaw = window.AccessLintCore.runAudit(document);
-      alTimeMs = elapsedSince(alStart);
-      alViolationsRaw = alResultsRaw.violations;
-      return { alTimeMs, alViolationsRaw, skippedRules: alResultsRaw.skippedRules, alStatus: "ok", alError: null };
+      const { result, timing } = await measure("accesslint", protocol, TIMEOUT);
+      return { timing, alViolationsRaw: result.violations, skippedRules: result.skippedRules, alStatus: "ok", alError: null };
     } catch (e) {
-      return { alTimeMs: -1, alViolationsRaw: [], alStatus: "error", alError: e instanceof Error ? e.message : String(e) };
+      return { alViolationsRaw: [], alStatus: "error", alError: e instanceof Error ? e.message : String(e) };
     }
   }
 
   // Randomize execution order
   var axeFirst = ${axeFirst};
-  var axeStart, axeResult, alResult;
+  var axeResult, alResult;
 
   if (axeFirst) {
-    axeStart = performance.now();
     axeResult = await runAxe();
-    alResult = runAl();
+    alResult = await runAl();
   } else {
-    alResult = runAl();
-    axeStart = performance.now();
+    alResult = await runAl();
     axeResult = await runAxe();
   }
 
@@ -222,8 +194,10 @@ function buildAuditCode(timeout: number, captureEvidence: boolean, axeFirst: boo
     domElementCount: initialElements.size,
     axeFirst,
     frameCount: Array.from(initialElements).filter(el => el.localName === "iframe" || el.localName === "frame").length,
-    axeTimeMs: axeResult.axeTimeMs,
-    alTimeMs: alResult.alTimeMs,
+    axeTiming: axeResult.timing,
+    alTiming: alResult.timing,
+    axeTimeMs: axeResult.timing?.elapsedMs ?? -1,
+    alTimeMs: alResult.timing?.elapsedMs ?? -1,
     axeStatus: axeResult.axeStatus,
     alStatus: alResult.alStatus,
     axeError: axeResult.axeError,
@@ -415,6 +389,9 @@ export async function auditSite(
           domElementCount: raw.domElementCount,
           frameCount: raw.frameCount,
           axeFirst: raw.axeFirst,
+          asyncProtocol,
+          axeTiming: raw.axeTiming,
+          alTiming: raw.alTiming,
           axeTimeMs: raw.axeTimeMs,
           alTimeMs: raw.alTimeMs,
           axeStatus: raw.axeStatus,
@@ -443,6 +420,7 @@ export async function auditSite(
       origin,
       rank,
       status: "error",
+      asyncProtocol,
       auditAttempts,
       evidenceEnabled: captureEvidence,
       error: err instanceof Error ? err.message : String(err),

@@ -1,3 +1,6 @@
+import type { AuditTiming } from "../measure-audit.js";
+import type { asyncProtocol } from "./performance.js";
+
 export interface BenchmarkVersions {
   axe: string;
   accesslint: string;
@@ -36,6 +39,7 @@ export interface AuditEvidence {
 /** Per-site raw result — one line of JSONL output */
 export interface SiteResult {
   versions?: BenchmarkVersions;
+  asyncProtocol?: typeof asyncProtocol;
   bundles?: { axe: BundleSize; al: BundleSize };
   axeIframes?: boolean;
   evidenceEnabled?: boolean;
@@ -48,6 +52,8 @@ export interface SiteResult {
   domElementCount: number;
   frameCount?: number;
   axeFirst?: boolean;
+  axeTiming?: AuditTiming;
+  alTiming?: AuditTiming;
   axeTimeMs: number;
   alTimeMs: number;
   axeStatus: "ok" | "error";
@@ -93,6 +99,8 @@ export interface BrowserAuditResult {
   domElementCount: number;
   frameCount: number;
   axeFirst: boolean;
+  axeTiming?: AuditTiming;
+  alTiming?: AuditTiming;
   axeTimeMs: number;
   alTimeMs: number;
   axeStatus: "ok" | "error";

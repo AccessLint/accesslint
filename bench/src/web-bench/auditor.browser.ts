@@ -86,7 +86,7 @@ async function auditChangingPage(
             observer.disconnect();
             Math.random = () => ${axeFirst ? 0.25 : 0.75};
             const runAxe = axe.run;
-            const runAudit = AccessLintCore.runAudit;
+            const runAudit = AccessLintCore.runAuditAsync;
             let runs = 0;
             axe.run = async (...args) => {
               console.log("audit:axe");
@@ -96,7 +96,7 @@ async function auditChangingPage(
               ${afterAxe}
               return result;
             };
-            AccessLintCore.runAudit = (...args) => {
+            AccessLintCore.runAuditAsync = (...args) => {
               console.log("audit:accesslint");
               return runAudit(...args);
             };
@@ -329,4 +329,37 @@ test("excludes a page with repeatedly replaced targets from comparisons and evid
   assert.deepEqual(result.criteriaDetail, []);
   assert.equal(result.ruleCounts, undefined);
   assert.equal(result.evidence, undefined);
+});
+
+test("measures each async API through settlement, including the final blocked timer", async (t) => {
+  const { result } = await auditChangingPage(t, {
+    onReady: `
+      AccessLintCore.runAudit = () => { throw new Error("unexpected sync call"); };
+      AccessLintCore.runAuditAsync = async (root, options) => {
+        if (root !== document || options.budgetMs !== 12 || !options.signal) throw new Error("audit options");
+        await new Promise(resolve => setTimeout(resolve, 40));
+        const end = performance.now() + 90;
+        while (performance.now() < end) {}
+        return { violations: [] };
+      };
+      axe.run = async () => {
+        const end = performance.now() + 70;
+        while (performance.now() < end) {}
+        return { violations: [] };
+      };
+    `,
+  });
+  assert.equal(result.status, "ok", result.error);
+  assert.deepEqual(result.asyncProtocol, { budgetMs: 12, probeIntervalMs: 4 });
+  assert.ok(result.axeTiming, result.axeError ?? undefined);
+  assert.ok(result.alTiming, result.alError ?? undefined);
+  assert.equal(result.alTimeMs, result.alTiming.elapsedMs);
+  assert.equal(result.axeTimeMs, result.axeTiming.elapsedMs);
+  assert.ok(result.alTimeMs >= 125);
+  assert.ok(result.alTiming.longestTaskMs >= 85);
+  assert.ok(result.alTiming.blockingMs >= 35);
+  assert.ok(result.alTiming.eventLoopDelayMs >= 80);
+  assert.ok(result.axeTiming.longestTaskMs >= 65);
+  assert.ok(result.axeTiming.blockingMs >= 15);
+  assert.ok(result.axeTiming.eventLoopDelayMs >= 60);
 });

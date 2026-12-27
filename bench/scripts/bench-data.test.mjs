@@ -162,3 +162,115 @@ test("verifies per-page ratios separately from the ratio of medians", () => {
   input.summary.performance.medianSpeedup = 8.1;
   assert.throws(() => buildBenchData(input), /Incorrect paired performance/);
 });
+
+function asyncFixture() {
+  const input = fixture();
+  const bundles = {
+    axe: { bytes: 654000, gzipBytes: 182000 },
+    al: { bytes: 171000, gzipBytes: 51000 },
+  };
+  const timing = (elapsedMs, longestTaskMs, blockingMs, eventLoopDelayMs) => ({
+    elapsedMs,
+    longestTaskMs,
+    blockingMs,
+    eventLoopDelayMs,
+  });
+  const measurements = [
+    [120, timing(40, 0, 0, 30), timing(10, 0, 0, 6)],
+    [499, timing(100, 70, 20, 67), timing(20, 0, 0, 11)],
+    [1000, timing(120, 85, 35, 82), timing(40, 0, 0, 14)],
+    [2500, timing(220.5, 120, 70, 118), timing(55.125, 52, 2, 49)],
+    [300, undefined, timing(150, 125, 75, 121)],
+  ];
+  for (const [i, row] of input.results.entries()) {
+    const [domElementCount, axeTiming, alTiming] = measurements[i];
+    Object.assign(row, {
+      bundles,
+      axeIframes: false,
+      asyncProtocol: { budgetMs: 12, probeIntervalMs: 4 },
+      domElementCount,
+      axeTiming,
+      alTiming,
+      axeTimeMs: axeTiming?.elapsedMs ?? -1,
+      alTimeMs: alTiming.elapsedMs,
+    });
+  }
+  input.summary.axeStats = { mean: 120, median: 110, p95: 221, min: 40, max: 221 };
+  input.summary.alStats = { mean: 31, median: 30, p95: 55, min: 10, max: 55 };
+  input.summary.performance = {
+    bundles,
+    medianSpeedup: 4,
+    medianSavedMs: 80,
+    fasterPages: 4,
+    failures: { page: 0, axeOnly: 1, alOnly: 0, both: 0 },
+    asyncAudits: {
+      budgetMs: 12,
+      probeIntervalMs: 4,
+      attemptedPages: 5,
+      axe: {
+        completedPages: 4,
+        meanElapsedMs: 120.13,
+        medianBlockingMs: 27.5,
+        p95LongestTaskMs: 120,
+        noLongTaskPages: 1,
+        p95EventLoopDelayMs: 118,
+      },
+      al: {
+        completedPages: 5,
+        meanElapsedMs: 31.28,
+        medianBlockingMs: 0,
+        p95LongestTaskMs: 52,
+        noLongTaskPages: 3,
+        p95EventLoopDelayMs: 49,
+      },
+    },
+    byDomSize: [
+      {
+        min: 100,
+        max: 499,
+        pages: 2,
+        medianSpeedup: 4.5,
+        axeMeanMs: 70,
+        alMeanMs: 15,
+        axeNoLongTaskPages: 1,
+        alNoLongTaskPages: 2,
+      },
+      {
+        min: 1000,
+        max: 2999,
+        pages: 2,
+        medianSpeedup: 3.5,
+        axeMeanMs: 170.25,
+        alMeanMs: 47.56,
+        axeNoLongTaskPages: 0,
+        alNoLongTaskPages: 1,
+      },
+    ],
+  };
+  return input;
+}
+
+test("exports paired async timings by DOM size and counts all completed audits", () => {
+  const input = asyncFixture();
+  const { summary } = buildBenchData(input);
+  assert.deepEqual(summary.performance, input.summary.performance);
+  assert.deepEqual(summary.speedChart.values, [110, 30]);
+});
+
+test("recomputes async statistics from the raw audits before export", () => {
+  for (const change of [
+    (p) => p.asyncAudits.attemptedPages++,
+    (p) => p.asyncAudits.al.completedPages--,
+    (p) => p.asyncAudits.axe.meanElapsedMs++,
+    (p) => p.asyncAudits.al.p95LongestTaskMs++,
+    (p) => p.asyncAudits.axe.medianBlockingMs++,
+    (p) => p.asyncAudits.al.p95EventLoopDelayMs++,
+    (p) => p.byDomSize[0].alMeanMs++,
+    (p) => p.byDomSize[1].axeNoLongTaskPages++,
+    (p) => delete p.asyncAudits,
+  ]) {
+    const input = asyncFixture();
+    change(input.summary.performance);
+    assert.throws(() => buildBenchData(input), /Incorrect paired performance/);
+  }
+});
