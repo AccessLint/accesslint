@@ -151,9 +151,9 @@ export const focusVisible: Rule = {
     doc.querySelector(
       'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
     ) !== null,
-  run: resumable(function* (doc, shouldPause) {
+  run: resumable(function* (doc, shouldPause, options) {
     let rules: IndicatorRule[] | undefined;
-    return yield* checkElements(doc, focusVisible.id, shouldPause, {
+    return yield* checkElements(doc, focusVisible.id, shouldPause, options, {
       selector: FOCUSABLE_SELECTOR,
       check(el) {
         if (!(el instanceof HTMLElement)) return;

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+Pass `root` to `runAudit`, `runAuditAsync`, or `createChunkedAudit` to [check a component in place](./README.md#check-a-component). Core returns findings on that element and its descendants while keeping external labels and ancestors available to checks.
+
 ## @accesslint/core v1.0.0
 
 `@accesslint/core` helps you catch accessibility issues in web pages and components as you build them. One call to `runAudit(document)` checks for problems like unnamed buttons and hard-to-read text, points you to the affected elements, and suggests fixes where possible. The JavaScript library includes 95 rules and has no runtime dependencies.

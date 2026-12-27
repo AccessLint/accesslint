@@ -59,7 +59,7 @@ For example, `<button id="save"></button>` produces a finding for `#save` with t
 
 ### Check a component
 
-This example uses Vitest and React Testing Library in a DOM environment. Set `componentMode` to skip page-level checks such as the document title. The audit still checks the whole test document, so render the component in isolation.
+Pass the rendered element as `root` to check a component alongside the rest of the page. Set `componentMode: true` to skip page-level checks such as the document title. This example uses Vitest and React Testing Library in a DOM environment.
 
 ```tsx
 import { expect, test } from "vitest";
@@ -67,20 +67,24 @@ import { render } from "@testing-library/react";
 import { runAudit } from "@accesslint/core";
 
 test("the open settings dialog has no accessibility violations", () => {
-  render(
+  const { getByRole } = render(
     <dialog open aria-labelledby="settings">
       <h2 id="settings">Settings</h2>
       <button>Close</button>
     </dialog>,
   );
 
-  const { violations, skippedRules } = runAudit(document, { componentMode: true });
+  const dialog = getByRole("dialog");
+  const { violations, skippedRules } = runAudit(dialog.ownerDocument, {
+    root: dialog,
+    componentMode: true,
+  });
   expect(skippedRules).toEqual([]);
   expect(violations).toEqual([]);
 });
 ```
 
-Try removing `aria-labelledby="settings"`. The heading is still visible, but the dialog loses its accessible name.
+Try removing `aria-labelledby="settings"`. Core reports the unnamed dialog because the root itself is in scope. An unnamed button elsewhere on the page won’t appear in the results.
 
 ### Browser extension
 
@@ -171,6 +175,7 @@ Link name and contrast checks include open shadow roots by default. Pass `{ incl
 
 ```ts
 interface AuditOptions {
+  root?: Element;
   includeShadowDom?: boolean;
   additionalRules?: Rule[];
   disabledRules?: string[];
@@ -179,6 +184,13 @@ interface AuditOptions {
   locale?: string;
 }
 ```
+
+**Choose what to check.** [Pass a root element](#check-a-component) to `runAudit`, `runAuditAsync`, or `createChunkedAudit`. It must belong to the document you pass to the audit. Omit `root` to check the whole document.
+
+- `root` limits findings to the element itself and its DOM descendants. A dialog rendered through a portal outside the root needs its own audit. Findings without a resolved target are omitted.
+- `componentMode` skips built-in page-level rules. You can use it independently of `root`.
+
+Element checks can still follow `aria-labelledby` to a heading outside the root and read styles inherited from ancestors. Some rules, such as duplicate ID checks, still inspect the whole document, so page size can affect audit time.
 
 ```ts
 interface AuditResult {

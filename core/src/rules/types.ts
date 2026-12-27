@@ -18,6 +18,11 @@ export interface DeprecatedInfo {
   replacedBy?: string[];
 }
 
+export interface RuleOptions {
+  includeShadowDom?: boolean;
+  root?: Element;
+}
+
 export interface Rule {
   id: string;
   category: string;
@@ -41,7 +46,7 @@ export interface Rule {
    * Never called during regular audits; only invoked by `runRuleByActId`.
    */
   applicable?: (doc: Document) => boolean;
-  run(doc: Document, options?: { includeShadowDom?: boolean }): Violation[];
+  run(doc: Document, options?: RuleOptions): Violation[];
 }
 
 /** Structured fix suggestion for agents and automated tooling */

@@ -1,4 +1,4 @@
-import type { Rule, Violation, AuditResult, DiffResult } from "./types";
+import type { Rule, RuleOptions, Violation, AuditResult, DiffResult } from "./types";
 import { getTestMetadata } from "../metadata";
 import { clearAllCaches, createAuditScope } from "./utils/audit-cache";
 import { applyLocale, translateViolations } from "../i18n/registry";
@@ -273,8 +273,7 @@ export interface ChunkedAudit {
   getSkippedRules(): { ruleId: string; error: string }[];
 }
 
-export interface AuditOptions {
-  includeShadowDom?: boolean;
+export interface AuditOptions extends RuleOptions {
   /** Additional rules to include (e.g. compiled declarative rules) */
   additionalRules?: Rule[];
   /** Rule IDs to disable */
@@ -322,6 +321,10 @@ export function createChunkedAudit(doc: Document, options?: AuditOptions): Chunk
 }
 
 function createAuditSession(doc: Document, options?: AuditOptions, signal?: AbortSignal) {
+  const root = options?.root;
+  if (root && root.ownerDocument !== doc) {
+    throw new TypeError("The audit root must belong to the audited document");
+  }
   const inAudit = createAuditScope();
   const activeRules = getActiveRules(options);
   const locale = options?.locale;
@@ -368,7 +371,10 @@ function createAuditSession(doc: Document, options?: AuditOptions, signal?: Abor
     },
     getViolations() {
       backfillElements(violations, doc);
-      return locale ? translateViolations(violations, locale) : violations;
+      const findings = root
+        ? violations.filter(({ element }) => element && root.contains(element))
+        : violations;
+      return locale ? translateViolations(findings, locale) : findings;
     },
     getSkippedRules() {
       return skippedRules;
