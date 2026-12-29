@@ -20,12 +20,11 @@ npx -y @accesslint/cli init                       # scaffold accesslint.config.j
 # Audit a local file
 npx -y @accesslint/cli scan index.html
 
-# Audit a URL (requires a debuggable Chrome; start one first)
-npx @accesslint/chrome ensure
+# Audit a URL
 npx -y @accesslint/cli scan https://example.com
 
 # Pipe HTML via stdin
-curl -s https://example.com | npx -y @accesslint/cli scan
+curl -s https://example.com | npx -y @accesslint/cli scan --stdin
 
 # Audit a named target from accesslint.config.json (see `init` below)
 npx -y @accesslint/cli scan dev
@@ -48,13 +47,21 @@ unknown name lists the available targets. To pipe HTML in a project that has a c
 --version             Show version
 ```
 
-URL audits connect to a debuggable Chrome over CDP. Start one with
-`npx @accesslint/chrome ensure`, then pass the port if it differs from the default.
+All scans use Chrome. The CLI tries to connect over CDP and launches headless
+Chrome locally if needed. For an existing session, pass its debugging port.
+Use `--attach` with a URL to require a matching tab.
+
+For agent workflows, use `--format json`. Read `violations` even when the CLI
+exits with code 1. Check `ruleCount` and `skippedRules` before reporting a clean
+scan. Each finding includes a rule ID, message and selector, with a description,
+WCAG criteria and source locations when available.
 
 ```
--p, --port <n>          CDP port (URL audits only, default: 9222)
---host <host>           CDP host (URL audits only, default: 127.0.0.1)
--s, --selector <sel>    CSS selector to scope the audit; auto-waits for element (URL only)
+-p, --port <n>          CDP port (default: 9222)
+--host <host>           CDP host (default: 127.0.0.1)
+--stdin                 Read HTML from stdin even when a default target is configured
+--component-mode        Treat HTML as a fragment and skip page-level rules
+-s, --selector <sel>    Wait for a selector and filter findings to matching subtrees (URL only)
 --wait-for <s>          Selector or visible text to wait for before auditing (URL only)
 --wait-timeout <ms>     Max ms to wait for --wait-for or --selector (default: 10000)
 --attach                Only attach to an existing tab matching the URL; fail if not found

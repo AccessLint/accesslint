@@ -59,7 +59,7 @@ These packages use AccessLint under the hood. Each pins its own version of Core,
 
 - Add accessibility checks to [Jest](https://www.npmjs.com/package/@accesslint/jest), [Vitest](https://www.npmjs.com/package/@accesslint/vitest), or [Playwright](https://www.npmjs.com/package/@accesslint/playwright) tests.
 - Check components in [Storybook](https://www.npmjs.com/package/@accesslint/storybook-addon) or scan [JSX and TSX source](https://www.npmjs.com/package/@accesslint/source) without running the component.
-- Audit a URL or HTML file with the [CLI](https://www.npmjs.com/package/@accesslint/cli), or connect a coding assistant through the [MCP server](https://www.npmjs.com/package/@accesslint/mcp).
+- Audit a URL or HTML file with the [CLI](https://www.npmjs.com/package/@accesslint/cli), or use the [AccessLint skills](https://github.com/AccessLint/skills#accesslint) with a coding assistant.
 
 ### What’s new since [v0.21.0](https://github.com/AccessLint/accesslint/releases/tag/core/v0.21.0)
 

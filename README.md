@@ -30,9 +30,17 @@ Start with the [Core README](./core/README.md) for a first audit, or choose a pa
 
 **Inspect a story.** Add `@accesslint/storybook-addon` to your Storybook configuration. Each story gets checked when it renders. Open the AccessLint panel and select **Highlight** to locate a reported element in the preview.
 
-### [`@accesslint/mcp`](./mcp/README.md)
+## Using AccessLint with a coding assistant
 
-**Work with a coding assistant.** Connect your assistant to the AccessLint Model Context Protocol server with `npx @accesslint/mcp`. Ask it to check a page on localhost, fix an unnamed button, and scan the page again. The [Claude Code plugin](https://github.com/AccessLint/claude-marketplace) includes the server.
+The local `@accesslint/mcp` server is retired. Remove its `npx` entry from your MCP client. The [AccessLint skills plugin](https://github.com/AccessLint/skills#accesslint) uses the [CLI](./cli/README.md) for automated checks on files, development servers and live URLs.
+
+```sh
+npx -y @accesslint/cli scan http://localhost:3000 --format json
+npx -y @accesslint/cli scan index.html --format json
+npx -y @accesslint/cli scan --stdin --format json < index.html
+```
+
+For VoiceOver in Safari, add `https://mcp.accesslint.com/mcp` as a hosted MCP connector and [connect your AccessLint workspace](https://app.accesslint.com/settings/voiceover_workers/chat). The hosted connector has its own tools and cannot reuse your local Chrome session.
 
 ## Development
 

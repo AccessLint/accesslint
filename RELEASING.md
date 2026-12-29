@@ -1,39 +1,24 @@
 # Releasing
 
-Each package publishes from its own tag. Pushing `mcp/v0.11.0` runs
-`.github/workflows/publish-mcp.yml`, which builds, tests, pins dependencies,
-and publishes to npm.
+Each package publishes from its own tag. For example, pushing `cli/v0.13.0` runs
+`.github/workflows/publish-cli.yml` to build the CLI, pin its dependencies and publish it to npm.
 
 ## Order matters
 
-Publish in dependency order, bottom up:
+Publish changed dependencies before their consumers. Release Core and Chrome
+before the CLI when they change. Use each package's manifest to check its
+workspace dependencies.
 
-```
-core  →  chrome  →  cli  →  mcp
-```
+`scripts/prepare-publish.mjs` pins workspace dependencies to exact versions.
+It rejects ranges and conflicting versions of the same AccessLint package.
+For example, `^0.10.0` excludes fixes in `0.11.x`, as in [AccessLint/skills#8].
 
-Everything else (`jest`, `vitest`, `playwright`, `source`,
-`storybook-addon`) depends only on `core`, so it can go any time after `core`.
-
-The reason is that dependencies are pinned to **exact** versions at publish
-time. If `mcp` pins `core@0.21.0` but the `cli` it also pins was published
-against `core@0.16.0`, npm installs both copies. The engine that runs the audit
-is then a different build from the one supplying rule metadata, which silently
-drops fields from output and lets rules slip past `rules` and `wcag`
-allow-lists.
-
-`scripts/prepare-publish.mjs` runs in every publish workflow and fails the
-build when that would happen, naming the package to release first. It also
-fails on any `@accesslint/*` dependency left as a range, because on a `0.x`
-version a caret pins the minor: `@accesslint/mcp@0.10.0` shipped
-`cli: ^0.10.0` and stayed on the one CLI release with the Windows path bug for
-six weeks after the fix went out, which is [AccessLint/skills#8].
-
-Run it locally before tagging to see what the workflow will see:
+To check the CLI release from a clean checkout, run the following commands.
+The script rewrites the manifest in place.
 
 ```sh
-node scripts/prepare-publish.mjs mcp
-git checkout mcp/package.json   # it rewrites in place
+node scripts/prepare-publish.mjs cli
+git restore cli/package.json
 ```
 
 ## Cutting a release
