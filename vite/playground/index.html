@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AccessLint · Vite playground</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./main.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1><img src="./accesslint.svg" alt="AccessLint" /> Vite playground</h1>
+        <button id="reset">
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M3 4v6h6M3.5 10a9 9 0 1 1 1 7" />
+          </svg>
+          Reset
+        </button>
+      </header>
+      <div class="playground">
+        <section>
+          <h2>Icon button</h2>
+          <div class="preview">
+            <button id="copy-link">
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <rect x="8" y="8" width="13" height="13" rx="3" />
+                <path d="M15 8V6a3 3 0 0 0-3-3H6a3 3 0 0 0-3 3v6a3 3 0 0 0 3 3h2" />
+              </svg>
+            </button>
+            <span role="status"></span>
+          </div>
+          <label for="name">Accessible name</label>
+          <input id="name" placeholder="Enter a button label" autocomplete="off" />
+        </section>
+        <section class="source">
+          <h2>HTML</h2>
+          <pre><code>&lt;<b>button</b>
+  id=<i>"copy-link"</i><span id="attribute" hidden>
+  aria-label=<i></i></span>
+&gt;
+  &lt;<b>svg</b> aria-hidden=<i>"true"</i>&gt;
+    …
+  &lt;/<b>svg</b>&gt;
+&lt;/<b>button</b>&gt;</code></pre>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>
