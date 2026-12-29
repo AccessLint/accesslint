@@ -10,7 +10,6 @@
     "heal-diff",
     "jest",
     "matchers-internal",
-    "mcp",
     "playwright",
     "source",
     "storybook-addon",
