@@ -1,5 +1,7 @@
 import { test, expect } from "@playwright/test";
-import { accesslintAudit } from "./index";
+import { existsSync } from "node:fs";
+import { accesslintAudit, toBeAccessible } from "./index";
+import { ensureInjected } from "./audit";
 
 const ACCESSIBLE_HTML = `
 <!DOCTYPE html>
@@ -384,5 +386,132 @@ test.describe("toBeAccessible matcher", () => {
   test("fails when shadow DOM content is inaccessible", async ({ page }) => {
     await page.setContent(SHADOW_DOM_INACCESSIBLE_HTML);
     await expect(page).not.toBeAccessible();
+  });
+});
+
+test.describe("async audits", () => {
+  test("uses the async engine only when requested and preserves scoped results", async ({
+    page,
+  }) => {
+    await page.setContent(SCOPED_HTML);
+    await ensureInjected(page);
+    const calls: string[] = [];
+    page.on("console", (event) => {
+      if (event.text().startsWith("runAudit")) calls.push(event.text());
+    });
+    await page.evaluate(() => {
+      const engine = (window as any).AccessLint;
+      for (const name of ["runAudit", "runAuditAsync"]) {
+        const run = engine[name];
+        engine[name] = (...args: any[]) => {
+          console.log(name);
+          return run(...args);
+        };
+      }
+    });
+    const options = { includeAAA: true, failOn: "serious", locale: "en" } as const;
+    const baseline = await accesslintAudit(page, options);
+    const result = await accesslintAudit(page, { ...options, asyncAudit: true });
+    expect(result).toEqual({ ...baseline, timestamp: expect.any(Number) });
+    await expect(page.locator("#good")).toBeAccessible({ asyncAudit: true });
+    await expect(page.locator("#bad")).not.toBeAccessible({ asyncAudit: true });
+    await expect(page).toBeAccessible({
+      asyncAudit: true,
+      componentMode: true,
+      disabledRules: ["text-alternatives/img-alt"],
+    });
+    expect(calls).toEqual([
+      "runAudit",
+      "runAuditAsync",
+      "runAuditAsync",
+      "runAuditAsync",
+      "runAuditAsync",
+    ]);
+  });
+
+  test("audits iframes asynchronously and preserves shadow findings", async ({ page }) => {
+    await page.setContent(IFRAME_SHADOW_DOM_HTML);
+    const baseline = await accesslintAudit(page);
+    const frame = page.frames()[1];
+    await frame.evaluate(() => {
+      const engine = (window as any).AccessLint;
+      engine.runAudit = () => {
+        throw new Error("unexpected sync audit");
+      };
+    });
+    const result = await accesslintAudit(page, { asyncAudit: true });
+    expect(result).toEqual({ ...baseline, timestamp: expect.any(Number) });
+    expect(result.violations.some((v) => v.selector.includes(">>>iframe>"))).toBe(true);
+    const topOnly = await accesslintAudit(page, { asyncAudit: true, includeFrames: false });
+    expect(topOnly.violations.every((v) => !v.selector.includes(">>>iframe>"))).toBe(true);
+  });
+
+  test("reacquires a replaced locator and discards the stale findings", async ({ page }) => {
+    await page.setContent(SCOPED_HTML);
+    await ensureInjected(page);
+    await page.evaluate(() => {
+      const engine = (window as any).AccessLint;
+      const run = engine.runAuditAsync;
+      engine.runAuditAsync = async (...args: any[]) => {
+        const result = await run(...args);
+        document.querySelector("#bad")!.outerHTML = '<div id="bad"><p>New content</p></div>';
+        engine.runAuditAsync = run;
+        return result;
+      };
+    });
+    await expect(page.locator("#bad")).toBeAccessible({ asyncAudit: true });
+    await expect(page.locator("#bad")).toHaveText("New content");
+  });
+
+  test("reuses a synchronous snapshot on a stable page", async ({ page }, testInfo) => {
+    await page.setContent(INACCESSIBLE_HTML);
+    const snapshot = {
+      snapshot: "stable",
+      snapshotDir: testInfo.outputDir,
+      visualSnapshots: false,
+    };
+    await expect(page).toBeAccessible(snapshot);
+    await expect(page).toBeAccessible({ ...snapshot, asyncAudit: true });
+  });
+
+  test("rejects a changing shadow tree in a frame before writing a snapshot", async ({
+    page,
+  }, testInfo) => {
+    await page.setContent(IFRAME_SHADOW_DOM_HTML);
+    const frame = page.frames()[1];
+    await ensureInjected(frame);
+    await frame.evaluate(() => {
+      const engine = (window as any).AccessLint;
+      const run = engine.runAuditAsync;
+      engine.runAuditAsync = async (...args: any[]) => {
+        const result = await run(...args);
+        document
+          .querySelector("#host")!
+          .shadowRoot!.querySelector("img")!
+          .toggleAttribute("hidden");
+        return result;
+      };
+    });
+    await expect(
+      toBeAccessible(page, {
+        asyncAudit: true,
+        snapshot: "unstable",
+        snapshotDir: testInfo.outputDir,
+        visualSnapshots: false,
+      }),
+    ).rejects.toThrow(/DOM changed during both async audit attempts/);
+    expect(existsSync(testInfo.outputPath("unstable.json"))).toBe(false);
+  });
+
+  test("reports when a pre-injected bundle lacks async support", async ({ page }) => {
+    await page.setContent(ACCESSIBLE_HTML);
+    await ensureInjected(page);
+    await page.evaluate(() => {
+      delete (window as any).AccessLint.runAuditAsync;
+    });
+    await expect(page).toBeAccessible();
+    await expect(accesslintAudit(page, { asyncAudit: true })).rejects.toThrow(
+      /requires an AccessLint engine with runAuditAsync/,
+    );
   });
 });

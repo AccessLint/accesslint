@@ -86,6 +86,19 @@ test("navigation is accessible", async ({ page }) => {
 });
 ```
 
+### Yielding during large audits
+
+For a responsive browser during a long audit, opt into async batching on a page or locator.
+
+```ts
+await expect(page).toBeAccessible({ asyncAudit: true });
+const result = await accesslintAudit(page.locator("main"), { asyncAudit: true });
+```
+
+Both calls use the same rules and result format as the default audit. The engine aims to yield every 12 ms while processing the document, including each audited frame. An individual check can take longer. The separate shadow-root sweep still runs synchronously. Yielding can increase elapsed time.
+
+Wait for the UI state you want to test. If the DOM changes during the audit, Playwright waits for the page to settle and retries once. If it changes again, the assertion fails without writing a snapshot. The observer covers markup, text and attributes in the document and existing open shadow roots included in the audit. Changes to layout or JavaScript properties alone can go undetected.
+
 ## Options
 
 ```ts
@@ -126,6 +139,7 @@ await expect(page).toBeAccessible({
 | `componentMode`    | Skip page-level rules. Defaults to `true` for Locator targets, `false` for Page. |
 | `locale`           | Language for violation messages.                                                 |
 | `failOn`           | Minimum impact to fail on: `critical`, `serious`, `moderate`, `minor`.           |
+| `asyncAudit`       | Yield between batches of checks. Defaults to `false`.                            |
 | `includeFrames`    | Also audit iframe content.                                                       |
 | `includeShadowDom` | Also audit shadow DOM content.                                                   |
 | `snapshot`         | Compare against a baseline; see [Snapshot baselines](#snapshot-baselines) below. |
