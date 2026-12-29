@@ -1,0 +1,148 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  padding: 3rem 5vw 6rem;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background: #f5f6fa;
+  color: #191b26;
+  font:
+    1rem/1.5 system-ui,
+    sans-serif;
+}
+main {
+  width: min(100%, 56rem);
+  min-width: 0;
+}
+header,
+h1,
+button,
+.preview {
+  display: flex;
+  align-items: center;
+}
+header {
+  justify-content: space-between;
+  margin-bottom: 1.4rem;
+}
+h1 {
+  flex-wrap: wrap;
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 500;
+  color: #525569;
+}
+img {
+  height: 1.75rem;
+  margin-right: 1rem;
+  padding-right: 1rem;
+  border-right: 1px solid #bdc1ce;
+}
+button {
+  cursor: pointer;
+  font: inherit;
+  font-weight: 500;
+  border: 0;
+}
+svg {
+  width: 1.1em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#reset {
+  gap: 0.4em;
+  color: #414659;
+  background: none;
+  padding: 0.5rem;
+}
+#reset:hover {
+  color: #4836ca;
+}
+.playground {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr));
+  background: white;
+  border-radius: 1.2rem;
+  overflow: hidden;
+  box-shadow:
+    0 18px 60px #16183812,
+    0 1px 4px #16183815;
+}
+section {
+  padding: clamp(1.25rem, 4vw, 2.5rem);
+  min-width: 0;
+}
+h2 {
+  margin: 0 0 1.5rem;
+  font-size: 1.25rem;
+  letter-spacing: -0.025em;
+}
+.preview {
+  position: relative;
+  height: 10.5rem;
+  justify-content: center;
+  border: 1px solid #e0e0ee;
+  border-radius: 0.75rem;
+  background: radial-gradient(#d6d5ed 1px, transparent 1.3px) center / 15px 15px #f7f7ff;
+}
+[role="status"] {
+  position: absolute;
+  bottom: 0.6rem;
+  font-size: 0.875rem;
+}
+#copy-link {
+  padding: 1rem;
+  color: white;
+  font-size: 1.65rem;
+  background: #5542db;
+  box-shadow: 0 4px 10px #4534cc38;
+  border-radius: 0.95rem;
+}
+#copy-link:hover {
+  background: #3824ba;
+}
+label {
+  display: block;
+  font-weight: 600;
+  margin: 1.5rem 0 0.5rem;
+}
+input {
+  font: inherit;
+  width: 100%;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid #898da2;
+  border-radius: 0.5rem;
+}
+input::placeholder {
+  color: #666b7d;
+}
+:focus-visible {
+  outline: 3px solid #5340ce;
+  outline-offset: 3px;
+}
+.source {
+  background: #181a2b;
+  color: #f1f2ff;
+}
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font:
+    1.1rem/1.85 Menlo,
+    monospace;
+  color: #c8c7ff;
+}
+b {
+  color: #ffaba9;
+  font-weight: 500;
+}
+i {
+  font-style: normal;
+  color: #a0edd0;
+}

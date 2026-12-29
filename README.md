@@ -18,6 +18,10 @@ Start with the [Core README](./core/README.md) for a first audit, or choose a pa
 
 **Test a rendered component.** Add `@accesslint/jest` to `setupFilesAfterEnv`. After rendering a form in jsdom or happy-dom, use `expect(container).toBeAccessible()` to check it alongside your other Jest assertions.
 
+### [`@accesslint/vite`](./vite/README.md)
+
+**Check a running app.** Open a dialog or trigger a validation error, then choose AccessLint in the Vite DevTools dock. Review findings in Messages and rerun the check after a fix. Chrome DevTools MCP can also [audit the same page](./vite/README.md#chrome-devtools-mcp).
+
 ### [`@accesslint/vitest`](./vitest/README.md)
 
 **Check component states.** Add `@accesslint/vitest` to Vitest’s `setupFiles`. Call `expect(container).toBeAccessible()` before and after submitting a form to check both the initial view and the validation errors.
