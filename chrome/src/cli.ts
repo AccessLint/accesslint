@@ -60,11 +60,20 @@ const stopCmd = defineCommand({
   },
 });
 
+const action = process.argv[2];
+if (action === "ensure") {
+  console.error(
+    "Deprecated: accesslint-chrome ensure. Run accesslint scan directly for standalone audits.",
+  );
+} else if (action === "stop") {
+  console.error("Deprecated: accesslint-chrome stop. Only detached sessions need this cleanup.");
+}
+
 runMain(
   defineCommand({
     meta: {
       name: "accesslint-chrome",
-      description: "Ensure and manage a debuggable Chrome for AccessLint live audits",
+      description: "Deprecated. Use accesslint scan directly for standalone audits.",
     },
     subCommands: { ensure: ensureCmd, stop: stopCmd },
   }),

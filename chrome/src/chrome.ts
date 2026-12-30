@@ -1,10 +1,10 @@
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync } from "node:fs";
-import { rm } from "node:fs/promises";
+import { constants, mkdtempSync } from "node:fs";
+import { access, realpath, rm, stat } from "node:fs/promises";
 import net from "node:net";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { Launcher } from "chrome-launcher";
 import { listStates, readState, removeState, writeState, type ChromeState } from "./state.js";
@@ -58,13 +58,35 @@ export interface StoppedInstance {
   pid: number;
 }
 
+export async function launchTemporary() {
+  const browser = new Launcher({
+    chromePath: await resolveChromePath(resolveDownload()),
+    chromeFlags: ["--headless=new"],
+    handleSIGINT: false,
+  });
+  try {
+    await browser.launch();
+    if (!browser.port || !browser.pid) throw new Error("Chrome did not start.");
+    return { host: HOST, port: browser.port, close: () => browser.kill() };
+  } catch (error) {
+    browser.kill();
+    throw error;
+  }
+}
+
 interface DiscoveryInfo {
   Browser?: string;
 }
 
 export function resolvePort(opts: EnsureOptions = {}): number {
   if (opts.port !== undefined) return opts.port;
-  if (process.env.ACCESSLINT_CDP_PORT) return Number(process.env.ACCESSLINT_CDP_PORT);
+  const value = process.env.ACCESSLINT_CDP_PORT;
+  if (value !== undefined) {
+    if (!/^[1-9]\d{0,4}$/.test(value) || Number(value) > 65535) {
+      throw new Error("ACCESSLINT_CDP_PORT must be an integer from 1 to 65535");
+    }
+    return Number(value);
+  }
   return DEFAULT_PORT;
 }
 
@@ -103,7 +125,9 @@ async function freePort(preferred: number): Promise<number> {
   for (let port = preferred; port < preferred + 10; port++) {
     if (!(await tcpOpen(port))) return port;
   }
-  throw new Error(`No free port in ${preferred}..${preferred + 9}. Free one or pass --port.`);
+  throw new Error(
+    `No free port in ${preferred}..${preferred + 9}. Free one or choose another debugging port.`,
+  );
 }
 
 /** A Chrome we launched that still answers discovery; prunes dead records as it scans. */
@@ -148,7 +172,7 @@ export async function ensure(opts: EnsureOptions = {}): Promise<EnsureResult> {
       throw new Error(
         `Port ${port} is held by a process that doesn't serve CDP discovery ` +
           `(likely a DevTools-checkbox or chrome-devtools-mcp Chrome). ` +
-          `Free it, or pick another port with --port.`,
+          `Free it or choose another debugging port.`,
       );
     }
     return launchOn(port, opts.headed, download);
@@ -233,35 +257,66 @@ export async function stop(
   return stopped;
 }
 
-async function resolveChromePath(download: boolean): Promise<string> {
-  // chrome-launcher honors CHROME_PATH and searches platform-specific locations.
-  const found = Launcher.getFirstInstallation();
-  if (found) return found;
-  if (!download) {
+async function isExecutable(path: string): Promise<boolean> {
+  try {
+    if (!(await stat(path)).isFile()) return false;
+    await access(path, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function resolveChromePath(download = false): Promise<string> {
+  if (process.env.CHROME_PATH !== undefined) {
+    const path = resolve(process.env.CHROME_PATH);
+    if (await isExecutable(path)) return process.platform === "darwin" ? realpath(path) : path;
     throw new Error(
-      "No Chrome/Chromium found. Install Chrome, set CHROME_PATH, or re-run with --download " +
-        "(or ACCESSLINT_CHROME_DOWNLOAD=1) to fetch a managed Chrome for Testing build.",
+      "CHROME_PATH must point to an executable Chrome or Chromium file. Fix or unset CHROME_PATH.",
     );
   }
-  return downloadChrome();
+
+  // chrome-launcher honors CHROME_PATH and searches platform-specific locations.
+  try {
+    const found = Launcher.getFirstInstallation();
+    if (found && (await isExecutable(found))) return found;
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException;
+    if (code !== "ERR_LAUNCHER_PATH_NOT_SET" && code !== "ERR_LAUNCHER_NOT_INSTALLED") throw error;
+  }
+  return (await managedChrome(download)).executablePath;
 }
 
 function chromeCacheDir(): string {
   return process.env.ACCESSLINT_CHROME_CACHE_DIR ?? join(homedir(), ".cache", "accesslint-chrome");
 }
 
+export function installChrome() {
+  return managedChrome(true);
+}
+
 /** Locate or download a Chrome for Testing build, reusing the cache before any network call. */
-async function downloadChrome(): Promise<string> {
+async function managedChrome(download: boolean) {
   const browsers = await import("@puppeteer/browsers");
   const platform = browsers.detectBrowserPlatform();
   if (!platform)
-    throw new Error("Could not detect a platform to download Chrome for. Set CHROME_PATH instead.");
+    throw new Error(
+      "Chrome for Testing is unavailable on this platform. Set CHROME_PATH to a local Chrome or Chromium executable.",
+    );
   const cacheDir = chromeCacheDir();
 
-  const cached = (await browsers.getInstalledBrowsers({ cacheDir })).find(
-    (b) => b.browser === browsers.Browser.CHROME,
-  );
-  if (cached) return cached.executablePath;
+  const cached = (await browsers.getInstalledBrowsers({ cacheDir }))
+    .filter((b) => b.browser === browsers.Browser.CHROME && b.platform === platform)
+    .sort((a, b) => b.buildId.localeCompare(a.buildId, "en", { numeric: true }));
+  for (const { executablePath, buildId } of cached) {
+    if (await isExecutable(executablePath)) return { executablePath, buildId, cached: true };
+  }
+
+  if (!download) {
+    throw new Error(
+      "No Chrome or Chromium found. Run accesslint browser install if your CLI supports it, or set CHROME_PATH to a local executable.",
+    );
+  }
 
   const buildId = await browsers.resolveBuildId(browsers.Browser.CHROME, platform, "stable");
   process.stderr.write(
@@ -273,8 +328,13 @@ async function downloadChrome(): Promise<string> {
     buildId,
     cacheDir,
   });
+  if (!(await isExecutable(installed.executablePath))) {
+    throw new Error(
+      `Chrome for Testing at ${installed.executablePath} is not executable. Check its permissions or set CHROME_PATH.`,
+    );
+  }
   process.stderr.write(`@accesslint/chrome: Chrome ready at ${installed.executablePath}\n`);
-  return installed.executablePath;
+  return { executablePath: installed.executablePath, buildId, cached: false };
 }
 
 function hasExited(child: ChildProcess): boolean {

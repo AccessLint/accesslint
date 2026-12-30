@@ -31,7 +31,7 @@
     },
     "chrome": {
       "name": "@accesslint/chrome",
-      "version": "0.2.1",
+      "version": "0.3.0",
       "bin": {
         "accesslint-chrome": "./dist/cli.js",
       },

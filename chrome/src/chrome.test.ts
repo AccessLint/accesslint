@@ -25,6 +25,11 @@ describe("resolvePort", () => {
     process.env.ACCESSLINT_CDP_PORT = "9001";
     expect(resolvePort()).toBe(9001);
   });
+
+  it.each(["", "0", "9222.1", "65536", "invalid"])("rejects invalid port %j", (value) => {
+    process.env.ACCESSLINT_CDP_PORT = value;
+    expect(() => resolvePort()).toThrow(/ACCESSLINT_CDP_PORT/);
+  });
 });
 
 describe("resolveDownload", () => {

@@ -1,7 +1,7 @@
 {
   "name": "@accesslint/chrome",
-  "version": "0.2.1",
-  "description": "Ensure a debuggable Chrome that serves the CDP HTTP discovery API, and manage its lifecycle. Launches detached so it outlives the launcher process; exposes ensure/stop/status.",
+  "version": "0.3.0",
+  "description": "Discover and launch Chrome for AccessLint scans, or install a cached Chrome for Testing.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/AccessLint/accesslint.git",

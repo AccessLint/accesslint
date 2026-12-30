@@ -1,29 +1,67 @@
 # @accesslint/chrome
 
-Ensure a **debuggable Chrome** that AccessLint's live-DOM audits can drive, and
-manage its lifecycle.
+This package provides the [AccessLint CLI](https://github.com/AccessLint/accesslint/tree/main/cli)
+with browser discovery and lifecycle helpers. The [library API](#library-api)
+remains supported. The `accesslint-chrome` executable is deprecated.
 
-The AccessLint CLI (`@accesslint/cli`) is a pure CDP client: give it a debug
-endpoint and a URL, and it injects `@accesslint/core` and audits. It does not
-launch Chrome. This package fills that gap — and launches Chrome **detached** so
-it outlives the one-shot launcher process that started it.
+For a standalone audit, run the AccessLint CLI directly.
 
-## Why a separate package
+```sh
+npx -y @accesslint/cli scan https://example.com
+```
 
-`chrome-launcher`'s `launch()` ties Chrome's lifetime to the calling process,
-which is wrong for a `npx`-style one-shot: when the command exits, Chrome would
-die before the audit connects. So this package spawns Chrome detached, records
-its pid + throwaway profile to a state file, and exposes explicit `stop`.
+Check `accesslint --help` for the `browser` command. CLI 1.0.0 uses
+`scan --port PORT` and can leave a detached browser running. With that
+version, keep using the [legacy commands](#deprecated-browser-commands)
+to download Chrome or clean up detached sessions.
 
-It also encodes the **HTTP-discovery trap**: a Chrome opened via the DevTools
-checkbox (or `chrome-devtools-mcp`) holds the debug port open but serves only a
-WebSocket — `chrome-remote-interface` can't drive it. This package treats a
-Chrome as usable only when `/json/version` answers, never on a bare TCP probe.
-When you pin a port (`--port` or `ACCESSLINT_CDP_PORT`) it fails if that port is
-squatted, so callers stay pointed at the port they asked for; an unpinned
-`ensure` steps to the next free port instead.
+## Scans with a CLI that supports `browser install`
 
-## Usage
+The CLI launches headless Chrome with a temporary profile and cleans it up
+after the audit. It checks `CHROME_PATH`, then system Chrome or Chromium,
+then the local Chrome for Testing cache. An invalid `CHROME_PATH` stops the
+scan. Fix it or unset it to use automatic discovery.
+
+If Chrome is missing, install Chrome for Testing once. This command reuses
+the newest usable cached build for the platform. If there is none, it
+downloads the current stable build without launching it. To select a
+specific version for scans, point `CHROME_PATH` at its executable.
+Use `--format json` to read `ok`, `buildId`, `executablePath` and `cached`.
+
+```sh
+npx -y @accesslint/cli browser install
+```
+
+### Reuse a browser
+
+To inspect a page after interacting with it, start a browser that exposes the
+Chrome DevTools Protocol (CDP) HTTP discovery API. Pass its port and the exact
+URL of the open tab.
+
+```sh
+npx -y @accesslint/cli scan https://example.com/cart --cdp-port 9223 --attach
+```
+
+`--attach` requires exactly one matching tab and leaves it open. Omit
+`--attach` to open a fresh tab in the selected browser and close it after
+the scan. The browser stays running in either case.
+
+Scans only connect to a running browser when you specify `--cdp-port`,
+`ACCESSLINT_CDP_PORT`, `--host` or `--attach`. An explicit `--cdp-port` overrides
+`ACCESSLINT_CDP_PORT`. With `--host` or `--attach` alone, the port defaults to 9222. If the
+requested endpoint is unavailable, the scan fails.
+
+## Deprecated browser commands
+
+`accesslint-chrome ensure` and `accesslint-chrome stop` still work and warn
+on stderr. Once your CLI supports `browser install`, remove both steps for
+standalone scans. Replace `ensure --download` with a one-time
+`accesslint browser install` if needed.
+
+If your script still uses `ensure`, read the actual `port` from its JSON
+output. Pass it to `scan --cdp-port PORT` (`scan --port PORT` in CLI 1.0.0)
+even when it is 9222. Use `stop` to clean up detached instances the script
+launched. The standalone `accesslint-chrome` binary accepts `--port`.
 
 ```bash
 # Get-or-launch a driveable Chrome; prints its endpoint as JSON.
@@ -47,34 +85,35 @@ npx @accesslint/chrome stop --all
 ### Options
 
 ```
--p, --port <n>   CDP port to attach to / launch on (default 9222)
+--port <n>       CDP port to attach to / launch on (default 9222)
     --headed     Launch a visible Chrome instead of headless (ensure)
     --download   Download a managed Chrome for Testing if none is installed (ensure)
     --all        Stop every managed instance (stop)
 ```
 
-If the default port is occupied by an **undriveable** Chrome (checkbox mode),
-an unpinned `ensure` steps to a free port and reports the actual one — read
-`port` from its JSON output. If you pinned that port with `--port`, `ensure`
-fails instead; free the port or pass a different one.
+If another process uses the default port without serving `/json/version`,
+an unpinned `ensure` can select a different port. If you requested that port
+explicitly, `ensure` fails. Free the port or pass a different one.
 
-By default `ensure` uses the system Chrome (`CHROME_PATH` or a platform search)
-and fails if none is found. Pass `--download` (or set `ACCESSLINT_CHROME_DOWNLOAD=1`)
-to fall back to a pinned **Chrome for Testing** build fetched via
-`@puppeteer/browsers` into a cache dir. The download (~170MB) happens once on
-first use; later runs reuse the cached binary. A system Chrome, when present,
-always wins — the download is only a fallback.
-
-### Environment
+## Environment
 
 ```
-ACCESSLINT_CDP_PORT         default port
-CHROME_PATH                 override Chrome binary discovery
-ACCESSLINT_CHROME_DOWNLOAD   1/true to enable the Chrome for Testing fallback
-ACCESSLINT_CHROME_CACHE_DIR  where downloaded Chrome is cached (default ~/.cache/accesslint-chrome)
+ACCESSLINT_CDP_PORT          Use a running browser on this debugging port for scans
+CHROME_PATH                  Path to a Chrome or Chromium executable
+ACCESSLINT_CHROME_DOWNLOAD   Set to 1 or true to let scans download a missing browser
+ACCESSLINT_CHROME_CACHE_DIR  Chrome for Testing cache (default ~/.cache/accesslint-chrome)
 ```
 
 ## Library API
+
+`resolveChromePath(false)` checks local executables without downloading.
+`installChrome()` provisions Chrome for Testing in the cache.
+`launchTemporary()` returns `host`, `port` and a `close()` function for a
+single browser with its own profile. Call `close()` in a `finally` block.
+
+For sessions that must outlive the launcher, `ensure()` attaches to an
+existing browser or starts a detached instance. The latter records its
+process ID and profile in a state file so `stop()` can clean them up later.
 
 ```ts
 import { ensure, stop } from "@accesslint/chrome";
