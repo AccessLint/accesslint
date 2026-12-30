@@ -1,0 +1,81 @@
+name: NVDA usability benchmark
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/nvda-accessibility-benchmark]
+    paths:
+      - ".github/workflows/nvda-benchmark.yml"
+      - "bench/at-navigation/live/nvda/**"
+      - "bench/at-navigation/live/companion.mjs"
+      - "bench/at-navigation/live/pages.mjs"
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    name: NVDA / ${{ matrix.task }} / ${{ matrix.version }}
+    runs-on: windows-2025
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [invoice, alerts]
+        version: [broken, fixed]
+    env:
+      LAB_REVISION: 95e7b37b1d2bf37a3f8a48c974cc5e7d1d18f5bb
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: screen-reader-lab/packages/voiceover-session/windows
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: AccessLint/screen-reader-lab
+          ref: ${{ env.LAB_REVISION }}
+          path: screen-reader-lab
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Check for a free Windows desktop
+        run: pwsh -NoProfile -NonInteractive -File desktop.ps1 -Mode empty
+      - name: Install the session dependencies
+        working-directory: screen-reader-lab/packages/voiceover-session
+        run: npm ci --ignore-scripts --workspaces=false
+      - name: Validate commands against the NVDA driver
+        working-directory: .
+        run: |
+          $env:NVDA_CHECKOUT = Join-Path $env:GITHUB_WORKSPACE 'screen-reader-lab'
+          node --test bench/at-navigation/live/nvda/probe.test.mjs
+      - name: Install the Windows dependencies
+        run: npm ci --ignore-scripts --workspaces=false
+      - name: Set up Guidepup and NVDA
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm exec --offline -- guidepup setup --ci
+          npm exec --offline -- guidepup install nvda
+      - name: Capture speech, Chrome focus and application state
+        timeout-minutes: 3
+        working-directory: .
+        env:
+          CASE_TASK: ${{ matrix.task }}
+          CASE_VERSION: ${{ matrix.version }}
+          NVDA_REPORT: ${{ runner.temp }}/nvda-${{ matrix.task }}-${{ matrix.version }}.json
+        run: node bench/at-navigation/live/nvda/run.mjs screen-reader-lab $env:CASE_TASK $env:CASE_VERSION
+      - name: Verify Chrome and NVDA exited
+        if: always()
+        run: pwsh -NoProfile -NonInteractive -File desktop.ps1 -Mode cleanup
+      - name: Save synthetic evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nvda-${{ matrix.task }}-${{ matrix.version }}
+          path: ${{ runner.temp }}/nvda-${{ matrix.task }}-${{ matrix.version }}.json
+          if-no-files-found: error
+          retention-days: 30
