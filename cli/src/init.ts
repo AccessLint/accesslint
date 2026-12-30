@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
+import { outputArgs, printResult } from "./options.js";
 import { defineCommand } from "citty";
 import { inferDefaults, type InferredDefaults, type PackageJsonish } from "./framework.js";
 import {
@@ -90,6 +91,7 @@ async function promptAnswers(defaults: InferredDefaults, flags: InitFlags): Prom
 export interface InitOptions {
   cwd: string;
   yes?: boolean;
+  dryRun?: boolean;
   force?: boolean;
   devUrl?: string;
   storybook?: boolean;
@@ -122,6 +124,8 @@ export async function runInit(opts: InitOptions): Promise<InitResult> {
     : resolveAnswers(defaults, flags);
 
   const { base, local } = buildConfig(answers);
+  if (opts.dryRun)
+    return { base, local, wrote: [], gitignoreUpdated: false, framework: defaults.framework };
   const { wrote, gitignoreUpdated } = await writeConfigFiles({
     cwd: opts.cwd,
     base,
@@ -143,7 +147,8 @@ export const initCommand = defineCommand({
       description: "Accept framework-aware defaults without prompting",
       default: false,
     },
-    cwd: { type: "string", description: "Project directory (default: current directory)" },
+    ...outputArgs,
+    "dry-run": { type: "boolean", description: "Preview the configuration without writing files" },
     "dev-url": { type: "string", description: "Dev server URL (overrides the framework default)" },
     storybook: { type: "boolean", description: "Add a Storybook target", default: false },
     "skip-storybook": {
@@ -164,8 +169,9 @@ export const initCommand = defineCommand({
   },
   async run({ args }) {
     const result = await runInit({
-      cwd: args.cwd ? String(args.cwd) : process.cwd(),
-      yes: args.yes,
+      cwd: process.cwd(),
+      yes: args.yes || args["dry-run"] || args.format === "json",
+      dryRun: args["dry-run"],
       force: args.force,
       devUrl: args["dev-url"],
       storybook: args.storybook,
@@ -174,6 +180,14 @@ export const initCommand = defineCommand({
       defaultTarget: args.default,
     });
 
+    if (args["dry-run"] || args.format === "json") {
+      printResult(
+        args,
+        result,
+        JSON.stringify({ base: result.base, local: result.local }, null, 2),
+      );
+      return;
+    }
     const fwNote = result.framework ? ` (detected ${result.framework})` : "";
     console.log(`\n✓ Wrote ${CONFIG_FILENAME}${fwNote}`);
     console.log(`  default: ${result.base.default}`);

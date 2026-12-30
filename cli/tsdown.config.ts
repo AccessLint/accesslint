@@ -11,7 +11,7 @@ export default defineConfig([
   {
     entry: ["./src/cli.ts"],
     deps: {
-      neverBundle: ["chrome-remote-interface", "@accesslint/chrome"],
+      neverBundle: ["chrome-remote-interface", "@accesslint/chrome", "oauth4webapi", "ws"],
       onlyBundle: false,
     },
     ...nodeDefaults,

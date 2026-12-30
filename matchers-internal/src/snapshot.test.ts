@@ -153,6 +153,16 @@ describe("evaluateSnapshot", () => {
     if (dir) rmSync(dir, { recursive: true, force: true });
   });
 
+  it("protects an existing baseline and its history during exclusive creation", () => {
+    dir = tempDir();
+    const path = join(dir, "checkout.json");
+    const original = [{ ruleId: "a", selector: "img" }];
+    evaluateSnapshot(original, path, { createOnly: true });
+    expect(() => evaluateSnapshot([], path, { createOnly: true })).toThrow(/EEXIST/);
+    expect(loadSnapshot(path)).toEqual(original);
+    expect(readHistory(path)).toHaveLength(1);
+  });
+
   it("creates baseline on first run", () => {
     dir = tempDir();
     const path = join(dir, "first.json");

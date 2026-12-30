@@ -196,12 +196,16 @@ export function loadSnapshot(path: string): SnapshotViolation[] | null {
   }
 }
 
-export function saveSnapshot(path: string, violations: SnapshotViolation[]): void {
+export function saveSnapshot(
+  path: string,
+  violations: SnapshotViolation[],
+  createOnly = false,
+): void {
   const sorted = [...violations].sort(
     (a, b) => a.ruleId.localeCompare(b.ruleId) || a.selector.localeCompare(b.selector),
   );
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, JSON.stringify(sorted, null, 2) + "\n");
+  writeFileSync(path, JSON.stringify(sorted, null, 2) + "\n", { flag: createOnly ? "wx" : "w" });
   runScreenshotGC(path, sorted);
 }
 
@@ -437,15 +441,15 @@ export function compareViolations(
 export function evaluateSnapshot(
   currentViolations: SnapshotViolation[],
   snapshotPath: string,
-  options?: { update?: boolean; name?: string },
+  options?: { update?: boolean; name?: string; createOnly?: boolean },
 ): SnapshotResult {
   const update = options?.update ?? false;
   const name = options?.name ?? snapshotNameFromPath(snapshotPath);
-  const baseline = loadSnapshot(snapshotPath);
+  const baseline = options?.createOnly ? null : loadSnapshot(snapshotPath);
 
   // First run — create baseline, test passes
   if (baseline === null) {
-    saveSnapshot(snapshotPath, currentViolations);
+    saveSnapshot(snapshotPath, currentViolations, options?.createOnly);
     appendHistory(snapshotPath, {
       ts: new Date().toISOString(),
       name,

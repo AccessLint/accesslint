@@ -28,6 +28,7 @@ export function buildAuditExpression(
   coreOptions: CoreAuditExprOptions,
   selector?: string,
   engineVersion = "unknown",
+  readySelector?: string,
 ): string {
   const optsJson = JSON.stringify(coreOptions);
   const selectorJson = selector ? JSON.stringify(selector) : "null";
@@ -35,6 +36,8 @@ export function buildAuditExpression(
   return `${iifeBytes}
 ;(async () => {
   try {
+    const __ready = ${JSON.stringify(readySelector ?? null)};
+    if (__ready && !document.querySelector(__ready)) throw new Error("Readiness selector disappeared: " + __ready);
     const __r = window.AccessLint.runAudit(document, ${optsJson});
     if (typeof window.AccessLint.attachReactFiberSource === "function") {
       try { await window.AccessLint.attachReactFiberSource(__r.violations); } catch (_e) {}

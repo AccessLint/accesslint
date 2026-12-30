@@ -18,11 +18,10 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 const repoRoot = path.resolve(import.meta.dirname, "..");
-const chromeBin = path.join(repoRoot, "chrome", "dist", "cli.js");
 const cliBin = path.join(repoRoot, "cli", "dist", "cli.js");
 
 const portArg = process.argv.indexOf("--port");
-const port = portArg === -1 ? 9455 : Number(process.argv[portArg + 1]);
+const port = portArg === -1 ? undefined : Number(process.argv[portArg + 1]);
 
 const HTML = '<html lang="en"><head><title>t</title></head><body><img src="a.png"></body></html>';
 const EXPECTED_RULE = "text-alternatives/img-alt";
@@ -43,8 +42,9 @@ function fail(message, detail) {
 }
 
 function stopChrome() {
+  if (endpoint?.mode !== "launched") return;
   try {
-    execFileSync(process.execPath, [chromeBin, "stop", "--port", String(port)], {
+    execFileSync(process.execPath, [cliBin, "browser", "stop", "--cdp-port", String(port)], {
       stdio: "ignore",
     });
   } catch {
@@ -52,18 +52,20 @@ function stopChrome() {
   }
 }
 
-console.log(`smoke-scan: launching Chrome on port ${port}`);
-const ensure = node([chromeBin, "ensure", "--port", String(port)]);
+const portArgs = port === undefined ? [] : ["--cdp-port", String(port)];
 let endpoint;
-try {
-  endpoint = JSON.parse(ensure.stdout.trim());
-} catch {
-  fail("could not parse `accesslint-chrome ensure` output", ensure.stdout + ensure.stderr);
+if (port !== undefined) {
+  const ensure = node([cliBin, "browser", "ensure", ...portArgs]);
+  try {
+    endpoint = JSON.parse(ensure.stdout.trim());
+  } catch {
+    fail("could not parse `accesslint browser ensure` output", ensure.stdout + ensure.stderr);
+  }
+  if (!endpoint.ok) fail("Chrome did not start", JSON.stringify(endpoint));
+  console.log(`smoke-scan: ${endpoint.browser} on ${endpoint.host}:${endpoint.port}`);
 }
-if (!endpoint.ok) fail("Chrome did not start", JSON.stringify(endpoint));
-console.log(`smoke-scan: ${endpoint.browser} on ${endpoint.host}:${endpoint.port}`);
 
-const scan = node([cliBin, "scan", "--stdin", "--format", "json", "--port", String(port)], {
+const scan = node([cliBin, "scan", "--stdin", "--format", "json", ...portArgs], {
   input: HTML,
 });
 

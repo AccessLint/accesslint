@@ -1,5 +1,6 @@
+import { lookup } from "node:dns/promises";
 import CDP from "chrome-remote-interface";
-import { ensure } from "@accesslint/chrome";
+import { launchTemporary, resolvePort } from "@accesslint/chrome";
 import type { AuditResult, Violation } from "@accesslint/core";
 import type { SnapshotViolation } from "@accesslint/matchers-internal/snapshot";
 import { loadCoreIIFE } from "./iife-source.js";
@@ -11,7 +12,6 @@ import {
 } from "./cdp-audit.js";
 
 const DEFAULT_HOST = "127.0.0.1";
-const DEFAULT_PORT = 9222;
 const NAVIGATION_TIMEOUT_MS = 15_000;
 const WAIT_FOR_DEFAULT_MS = 10_000;
 const WAIT_POLL_INTERVAL_MS = 100;
@@ -24,6 +24,8 @@ export interface RunLiveAuditOptions {
   host?: string;
   port?: number;
   attachExisting?: boolean;
+  isolated?: boolean;
+  signal?: AbortSignal;
   waitFor?: string;
   waitTimeoutMs?: number;
   selector?: string;
@@ -45,13 +47,16 @@ interface TargetInfo {
 }
 
 async function listTargets(host: string, port: number): Promise<TargetInfo[]> {
-  return (await CDP.List({ host, port })) as TargetInfo[];
-}
-
-function findPageTarget(targets: TargetInfo[], url: string): TargetInfo | undefined {
-  const exact = targets.find((t) => t.type === "page" && t.url === url);
-  if (exact) return exact;
-  return targets.find((t) => t.type === "page" && t.url.startsWith(url));
+  const { address, family } = await lookup(host);
+  const ip = family === 6 ? `[${address}]` : address;
+  const response = await fetch(`http://${ip}:${port}/json/list`, {
+    redirect: "error",
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) throw new Error("Chrome debugging endpoint unavailable");
+  const targets = await response.json();
+  if (!Array.isArray(targets)) throw new Error("Invalid Chrome debugging response");
+  return targets;
 }
 
 function summarizeException(detail: {
@@ -62,17 +67,38 @@ function summarizeException(detail: {
   return detail.text ?? "Unknown in-page exception";
 }
 
-async function waitForLoadEvent(client: CDP.Client, timeoutMs: number): Promise<void> {
+async function navigate(
+  client: CDP.Client,
+  url: string,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<void> {
+  const statuses = new Map<string, number>();
+  await client.Network.enable();
+  client.Network.responseReceived(({ type, loaderId, response }) => {
+    if (type === "Document") statuses.set(loaderId, response.status);
+  });
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<void>((_, reject) => {
+  let interrupt: () => void;
+  const timeout = new Promise<never>((_, reject) => {
+    interrupt = () => reject(signal?.reason);
+    signal?.addEventListener("abort", interrupt);
     timer = setTimeout(
       () => reject(new Error(`Timed out after ${timeoutMs}ms waiting for page load`)),
       timeoutMs,
     );
   });
   try {
-    await Promise.race([client.Page.loadEventFired().then(() => undefined), timeout]);
+    const loaded = client.Page.loadEventFired();
+    const page = await Promise.race([client.Page.navigate({ url }), timeout]);
+    if (page.errorText) throw new Error(page.errorText);
+    await Promise.race([loaded, timeout]);
+    const status = page.loaderId && statuses.get(page.loaderId);
+    if (!status || status < 200 || status >= 300) {
+      throw new Error(status ? `Page returned HTTP ${status}` : "No document response");
+    }
   } finally {
+    signal?.removeEventListener("abort", interrupt!);
     if (timer) clearTimeout(timer);
   }
 }
@@ -99,10 +125,15 @@ async function waitForExpression(
   waitFor: string,
   timeoutMs: number,
 ): Promise<void> {
-  const looksLikeSelector = /^[#.[\]:>~+*\-_a-zA-Z0-9 ]+$/.test(waitFor) && !/\s\s/.test(waitFor);
-  const probe = looksLikeSelector
-    ? `Boolean(document.querySelector(${JSON.stringify(waitFor)}))`
-    : `document.body && document.body.innerText && document.body.innerText.includes(${JSON.stringify(waitFor)})`;
+  const probe = `(() => {
+    const value = ${JSON.stringify(waitFor)};
+    try {
+      if (document.querySelector(value)) return true;
+    } catch (error) {
+      if (error.name !== "SyntaxError") throw error;
+    }
+    return document.body?.innerText.includes(value) ?? false;
+  })()`;
 
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
@@ -115,88 +146,60 @@ async function waitForExpression(
   throw new Error(`Timed out after ${timeoutMs}ms waiting for "${waitFor}"`);
 }
 
-type Session = { host: string; port: number; targets: TargetInfo[] } | { error: string };
+type Session = { host: string; port: number; targets?: TargetInfo[]; close?: () => void };
 
-// Attach to a reachable CDP session; if none answers, launch one via @accesslint/chrome.
-async function connectOrLaunch(explicitPort: number | undefined, host: string): Promise<Session> {
-  const port = explicitPort ?? DEFAULT_PORT;
+export async function requestedSession(
+  opts: Pick<RunLiveAuditOptions, "host" | "port" | "attachExisting" | "isolated">,
+) {
+  if (
+    opts.isolated ||
+    (!opts.attachExisting &&
+      !opts.host &&
+      opts.port === undefined &&
+      process.env.ACCESSLINT_CDP_PORT === undefined)
+  )
+    return;
+  const host = opts.host ?? DEFAULT_HOST;
+  const port = resolvePort({ port: opts.port });
   try {
     return { host, port, targets: await listTargets(host, port) };
   } catch {
-    let res: Awaited<ReturnType<typeof ensure>>;
-    try {
-      res = await ensure(explicitPort !== undefined ? { port: explicitPort } : {});
-    } catch (err) {
-      return {
-        error:
-          `No Chrome debug session at ${host}:${port}, and auto-launch failed: ` +
-          `${err instanceof Error ? err.message : String(err)}\n` +
-          `  Try: npx @accesslint/chrome ensure`,
-      };
-    }
-    try {
-      return { host: res.host, port: res.port, targets: await listTargets(res.host, res.port) };
-    } catch (err) {
-      return {
-        error: `Launched Chrome but could not reach it at ${res.host}:${res.port}: ${err instanceof Error ? err.message : String(err)}`,
-      };
-    }
+    throw new Error(`No Chrome debug session at ${host}:${port}`);
   }
+}
+
+// Attach to a reachable CDP session; if none answers, launch one via @accesslint/chrome.
+async function connectOrLaunch(opts: RunLiveAuditOptions): Promise<Session> {
+  return (await requestedSession(opts)) ?? launchTemporary();
 }
 
 export async function runLiveAudit(opts: RunLiveAuditOptions): Promise<RunLiveAuditOutcome> {
   const contentMode = opts.html != null;
-
-  const session = await connectOrLaunch(opts.port, opts.host ?? DEFAULT_HOST);
-  if ("error" in session) return { ok: false, error: session.error };
-  const { host, port, targets } = session;
-
-  let target: TargetInfo | undefined;
+  let session: Session | undefined;
   let createdTargetId: string | undefined;
-
-  if (contentMode) {
-    try {
-      const created = (await CDP.New({ host, port })) as TargetInfo;
-      target = created;
-      createdTargetId = created.id;
-    } catch (err) {
-      return {
-        ok: false,
-        error: `Failed to open a tab for the HTML audit: ${err instanceof Error ? err.message : String(err)}`,
-      };
-    }
-  } else {
-    const url = opts.url!;
-    target = findPageTarget(targets, url);
-    if (!target) {
-      if (opts.attachExisting) {
-        const pageList = targets
-          .filter((t) => t.type === "page")
-          .map((t) => `  - ${t.url}`)
-          .join("\n");
-        return {
-          ok: false,
-          error:
-            `--attach set but no open tab matches "${url}". Open it first.\n\n` +
-            (pageList ? `Currently open pages:\n${pageList}` : "No page targets are open."),
-        };
-      }
-      try {
-        const created = (await CDP.New({ host, port })) as TargetInfo;
-        target = created;
-        createdTargetId = created.id;
-      } catch (err) {
-        return {
-          ok: false,
-          error: `Failed to create new tab for "${url}": ${err instanceof Error ? err.message : String(err)}`,
-        };
-      }
-    }
-  }
-
   let client: CDP.Client | undefined;
+  const interrupt = () => void client?.close().catch(() => {});
   try {
+    if (opts.attachExisting && !opts.url) throw new Error("--attach requires a URL");
+    opts.signal?.throwIfAborted();
+    session = await connectOrLaunch(opts);
+    opts.signal?.throwIfAborted();
+    const { host, port } = session;
+    let target: TargetInfo;
+    if (opts.attachExisting) {
+      const url = new URL(opts.url!).href;
+      const matches = session.targets?.filter((t) => t.type === "page" && t.url === url);
+      if (!matches || matches.length !== 1) {
+        throw new Error(`--attach requires exactly one tab matching "${url}"`);
+      }
+      target = matches[0];
+    } else {
+      target = (await CDP.New({ host, port })) as TargetInfo;
+      createdTargetId = target.id;
+    }
     client = await CDP({ host, port, target: target.id });
+    opts.signal?.throwIfAborted();
+    opts.signal?.addEventListener("abort", interrupt);
     await client.Page.enable();
     await client.Runtime.enable();
 
@@ -204,12 +207,12 @@ export async function runLiveAudit(opts: RunLiveAuditOptions): Promise<RunLiveAu
       const { frameTree } = await client.Page.getFrameTree();
       await client.Page.setDocumentContent({ frameId: frameTree.frame.id, html: opts.html! });
     } else if (createdTargetId) {
-      await client.Page.navigate({ url: opts.url! });
-      await waitForLoadEvent(client, NAVIGATION_TIMEOUT_MS);
+      await navigate(client, opts.url!, NAVIGATION_TIMEOUT_MS, opts.signal);
     }
 
     if (opts.waitFor) {
-      await waitForExpression(client, opts.waitFor, opts.waitTimeoutMs ?? WAIT_FOR_DEFAULT_MS);
+      const wait = opts.isolated ? waitForSelector : waitForExpression;
+      await wait(client, opts.waitFor, opts.waitTimeoutMs ?? WAIT_FOR_DEFAULT_MS);
     }
 
     if (opts.selector) {
@@ -217,7 +220,13 @@ export async function runLiveAudit(opts: RunLiveAuditOptions): Promise<RunLiveAu
     }
 
     const { bytes, version } = loadCoreIIFE();
-    const expression = buildAuditExpression(bytes, opts.coreOptions, opts.selector, version);
+    const expression = buildAuditExpression(
+      bytes,
+      opts.coreOptions,
+      opts.selector,
+      version,
+      opts.isolated ? opts.waitFor : undefined,
+    );
 
     const evalResult = await client.Runtime.evaluate({
       expression,
@@ -252,6 +261,9 @@ export async function runLiveAudit(opts: RunLiveAuditOptions): Promise<RunLiveAu
       return { ok: false, error: `In-page audit threw: ${parsed.error}` };
     }
 
+    if ((opts.attachExisting || opts.isolated) && parsed.url !== new URL(opts.url!).href) {
+      throw new Error(`Expected "${opts.url}" but observed "${parsed.url}"`);
+    }
     const snapshotViolations: SnapshotViolation[] = mapInPageToSnapshot(parsed.violations);
 
     return {
@@ -270,17 +282,26 @@ export async function runLiveAudit(opts: RunLiveAuditOptions): Promise<RunLiveAu
   } catch (err) {
     return { ok: false, error: `CDP error: ${err instanceof Error ? err.message : String(err)}` };
   } finally {
+    opts.signal?.removeEventListener("abort", interrupt);
     try {
       await client?.close();
     } catch {
       /* best-effort */
     }
-    if (createdTargetId) {
+    if (createdTargetId && session) {
+      const { host, port } = session;
       try {
         await CDP.Close({ host, port, id: createdTargetId });
+        if (!session.close) {
+          for (let i = 0; i < 20; i++) {
+            if (!(await listTargets(host, port)).some((t) => t.id === createdTargetId)) break;
+            await new Promise((resolve) => setTimeout(resolve, 25));
+          }
+        }
       } catch {
         /* best-effort */
       }
     }
+    session?.close?.();
   }
 }
